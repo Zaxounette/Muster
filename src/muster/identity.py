@@ -1,0 +1,516 @@
+"""Identity join health (S6, 2026-11-16; v0.63.0).
+
+The people directory joins every app account to an IdP person by email. A
+join that breaks makes every other check wrong for that person, so on each
+full pass the core checks the joins it made. Vendor-neutral: only the
+directory rows, never a vendor name. The findings are configuration rows
+(plugin id ``directory``) with types from the core catalog.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from collections import defaultdict
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .connectors.plugin import ConfigIssue, app_label, idp_label
+from .models import DirectoryAccount, utcnow
+from .spec import Spec
+from .textkeys import canonical_base_email, email_key
+from .timeutil import iso_z, parse_instant
+from .wording import idp_title
+
+IDP = "idp"
+ACTIVE = "active"
+PLUGIN_ID = "directory"
+
+_PLACEHOLDER_LOCAL = re.compile(
+    r"^(no-?e?mail|no-?reply|none|null|n/?a|tbd|tba|unknown|placeholder|changeme|dummy|temp|todo)[0-9._+-]*$")
+_RESERVED_DOMAINS = ("example.com", "example.org", "example.net")
+_RESERVED_SUFFIXES = (".invalid", ".example", ".localhost")
+
+
+def normal_name(name: str | None) -> str:
+    """A name with case, accents and extra spaces ignored."""
+    text = unicodedata.normalize("NFKD", name or "")
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return " ".join(text.casefold().split())
+
+
+def is_placeholder(email: str | None) -> bool:
+    if not email or "@" not in email:
+        return bool(email is not None and email.strip() == "")
+    local, _, domain = email.strip().lower().rpartition("@")
+    return bool(_PLACEHOLDER_LOCAL.match(local)) or domain in _RESERVED_DOMAINS or \
+        domain.endswith(_RESERVED_SUFFIXES) or domain in ("invalid", "localhost")
+
+
+def _rows(session: Session, tenant: str) -> list[DirectoryAccount]:
+    return list(session.scalars(select(DirectoryAccount).where(DirectoryAccount.tenant == tenant)))
+
+
+def idp_names(rows: list[DirectoryAccount]) -> dict[str, list[DirectoryAccount]]:
+    """Active IdP people by normalized name."""
+    out: dict[str, list[DirectoryAccount]] = defaultdict(list)
+    for row in rows:
+        if row.app == IDP and row.status == ACTIVE and normal_name(row.name):
+            out[normal_name(row.name)].append(row)
+    return out
+
+
+def _account_emails(row: DirectoryAccount) -> set[str]:
+    """Primary email plus any lower-cased aliases stored in attributes."""
+    emails = {row.email.strip().lower()} if row.email else set()
+    if row.attributes:
+        try:
+            attrs = json.loads(row.attributes)
+        except ValueError:
+            attrs = []
+        raw_aliases: object = None
+        if isinstance(attrs, dict):
+            raw_aliases = attrs.get("Aliases")
+        elif isinstance(attrs, list):
+            for pair in attrs:
+                if isinstance(pair, (list, tuple)) and len(pair) == 2 and pair[0] == "Aliases":
+                    raw_aliases = pair[1]
+                    break
+        if isinstance(raw_aliases, str):
+            emails.update(a.strip().lower() for a in raw_aliases.split(",") if a.strip())
+        elif isinstance(raw_aliases, list):
+            emails.update(str(a).strip().lower() for a in raw_aliases if str(a).strip())
+    return emails
+
+
+def likely_person(row: DirectoryAccount, idp_emails: set[str],
+                  names: dict[str, list[DirectoryAccount]]) -> DirectoryAccount | None:
+    """The one IdP person an unjoined active app account most likely is (same name)."""
+    if row.app == IDP or row.status != ACTIVE or (_account_emails(row) & idp_emails):
+        return None
+    matches = names.get(normal_name(row.name), [])
+    return matches[0] if len(matches) == 1 else None
+
+
+def _issue(code: str, subject: str, item: str, *, app: str = IDP, people: tuple[str, ...] = (),
+           raw: dict[str, Any] | None = None, shown: str | None = None,
+           severity: str | None = None) -> ConfigIssue:
+    return ConfigIssue(code=code, subject=subject[:120], item=item[:180], app=app, people=people,
+                       severity=severity,
+                       raw=json.dumps(raw, default=str) if raw is not None else None, shown=shown)
+
+
+def join_issues(session: Session, tenant: str) -> list[tuple[str, ConfigIssue]]:
+    rows = _rows(session, tenant)
+    idp_rows = [r for r in rows if r.app == IDP]
+    if not idp_rows:
+        return []  # no IdP read yet: nothing to join against
+    idp_emails = {r.email for r in idp_rows if r.email}
+    idp_by_email = {r.email: r for r in idp_rows if r.email}
+    names = idp_names(rows)
+    issues: list[ConfigIssue] = []
+
+    # An app account that lost its join (an email change that did not reach the app).
+    for row in rows:
+        person = likely_person(row, idp_emails, names)
+        if person is None:
+            continue
+        issues.append(_issue(
+            "email_mismatch", f"{row.app} account {row.email or row.external_id}",
+            f"the name matches {person.email}; the emails differ", app=row.app, people=(person.external_id,),
+            raw={"account": {"app": row.app, "id": row.external_id, "email": row.email, "name": row.name},
+                 "idp_person": {"id": person.external_id, "email": person.email, "name": person.name}}))
+
+    # Two active accounts in one app with one email: the join picks one.
+    by_app_email: dict[tuple[str, str], list[DirectoryAccount]] = defaultdict(list)
+    for row in rows:
+        if row.app != IDP and row.status == ACTIVE and row.email:
+            by_app_email[(row.app, row.email)].append(row)
+    for (app, email), found in sorted(by_app_email.items()):
+        if len(found) < 2:
+            continue
+        person = idp_by_email.get(email)
+        issues.append(_issue(
+            "duplicate_app_accounts", f"{app} accounts {email}",
+            f"{len(found)} active accounts: {', '.join(sorted(r.external_id for r in found))}", app=app,
+            people=(person.external_id,) if person else (),
+            raw={"app": app, "email": email, "accounts": sorted(r.external_id for r in found)}))
+
+    # Two active IdP people with one name.
+    for _name, found in sorted(names.items()):
+        if len(found) < 2:
+            continue
+        issues.append(_issue(
+            "duplicate_people", f"name {found[0].name}",
+            f"{len(found)} active {idp_title()} users: {', '.join(sorted(r.email or r.external_id for r in found))}",
+            people=tuple(sorted(r.external_id for r in found)),
+            raw={"name": found[0].name, "people": sorted(r.external_id for r in found)}))
+
+    # A placeholder email: no app account can join it.
+    for row in idp_rows:
+        if row.status == ACTIVE and is_placeholder(row.email):
+            issues.append(_issue(
+                "placeholder_email", f"email {row.email or '(empty)'}", "a placeholder; no app account can join it",
+                people=(row.external_id,), raw={"id": row.external_id, "email": row.email}))
+
+    # #237: +tag sub-addressed shadow accounts in downstream apps.
+    idp_by_base: dict[str, DirectoryAccount] = {}
+    for r in idp_rows:
+        if r.email:
+            idp_by_base.setdefault(canonical_base_email(r.email), r)
+    active_app_emails = {
+        (r.app, email_key(r.email))
+        for r in rows if r.app != IDP and r.status == ACTIVE and r.email
+    }
+    for row in rows:
+        if row.app == IDP or row.status != ACTIVE or not row.email:
+            continue
+        norm = email_key(row.email)
+        base = canonical_base_email(row.email)
+        if base == norm:
+            continue
+        base_person = idp_by_base.get(base)
+        if base_person is None:
+            continue
+        raw_payload = {
+            "account": {"app": row.app, "id": row.external_id, "email": row.email, "name": row.name, "status": row.status},
+            "base_email": base,
+            "idp_person": {
+                "id": base_person.external_id, "email": base_person.email,
+                "name": base_person.name, "status": base_person.status,
+            },
+        }
+        if base_person.status != ACTIVE:
+            issues.append(_issue(
+                "subaddress_leaver_shadow",
+                f"{row.app} account {row.email}",
+                f"+tag sub-address of {base_person.status} {idp_title()} user {base_person.email}",
+                app=row.app,
+                people=(base_person.external_id,),
+                severity="high",
+                raw=raw_payload,
+            ))
+        elif (row.app, base) in active_app_emails:
+            issues.append(_issue(
+                "subaddress_leaver_shadow",
+                f"{row.app} account {row.email}",
+                f"shadow +tag seat alongside primary account {base} in {row.app}",
+                app=row.app,
+                people=(base_person.external_id,),
+                severity="medium",
+                raw=raw_payload,
+            ))
+    issues.extend(_dormant_active_account_issues(rows, utcnow()))
+    return [(PLUGIN_ID, issue) for issue in issues]
+
+
+def _attr_map(row: DirectoryAccount) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    if row.attributes:
+        try:
+            attrs = json.loads(row.attributes)
+        except ValueError:
+            attrs = []
+        if isinstance(attrs, dict):
+            out.update(attrs)
+        elif isinstance(attrs, list):
+            for pair in attrs:
+                if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                    out[str(pair[0])] = pair[1]
+    return out
+
+
+def _raw_map(row: DirectoryAccount) -> dict[str, Any]:
+    if not row.raw:
+        return {}
+    try:
+        data = json.loads(row.raw)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _dormant_active_account_issues(rows: list[DirectoryAccount], now: datetime) -> list[ConfigIssue]:
+    """#236: Active Okta/Workspace accounts with >90d no sign-in or >90d created & never signed in."""
+    cutoff = now - timedelta(days=90)
+    issues: list[ConfigIssue] = []
+    for row in rows:
+        if row.status != ACTIVE or row.app not in (IDP, "workspace"):
+            continue
+        attrs = _attr_map(row)
+        raw_obj = _raw_map(row)
+        last_login = parse_instant(
+            attrs.get("Last sign-in") or raw_obj.get("lastLogin") or raw_obj.get("lastLoginTime")
+        )
+        if last_login is not None and last_login.year <= 1970:
+            last_login = None
+        created = parse_instant(
+            attrs.get("Created") or raw_obj.get("created") or raw_obj.get("creationTime")
+        )
+        if last_login is not None:
+            if last_login >= cutoff:
+                continue
+            item = f"last sign-in {iso_z(last_login)[:10]} (>90 days ago)"
+        elif created is not None:
+            if created >= cutoff:
+                continue
+            item = f"never signed in; created {iso_z(created)[:10]} (>90 days ago)"
+        else:
+            continue
+        issues.append(_issue(
+            "dormant_active_account",
+            f"{row.app} account {row.email or row.external_id}",
+            item,
+            app=row.app,
+            people=(row.external_id,) if row.app == IDP else (),
+            severity="medium",
+            raw=raw_obj or {"app": row.app, "id": row.external_id, "email": row.email, "status": row.status},
+        ))
+    return issues
+
+
+# -- S7: admin roles need an approved exception (v0.64.0) -----------------------------
+
+
+def privilege_unread_issues(world: object) -> list[tuple[str, ConfigIssue]]:
+    """#46: a plugin that could not read admin roles; without this row its admins look like none."""
+    reads = getattr(world, "privilege_reads", None)
+    if not callable(reads):
+        return []
+    out: list[tuple[str, ConfigIssue]] = []
+    for plugin_id, plugin in reads():
+        reason = plugin.privilege_unread()
+        if not reason:
+            continue
+        app = str(getattr(plugin, "privilege_app", IDP) or IDP)
+        tool = idp_label() if app == IDP else app_label(app)
+        out.append((plugin_id, _issue(
+            "admin_role_not_read", f"{tool} admin roles", reason, app=app,
+            raw={"plugin": plugin_id, "reason": reason}, shown=tool)))
+    return out
+
+
+def config_unread_issues(unread: dict[str, list[Any]]) -> list[tuple[str, ConfigIssue]]:
+    """#60: one row per part of a plugin's configuration check whose read failed.
+
+    The part's last risks are kept (not judged this pass); this row says why, so
+    a failed read is never only a log line.
+    """
+    from .connectors.plugin import discover_plugins
+
+    specs = discover_plugins()
+    out: list[tuple[str, ConfigIssue]] = []
+    for plugin_id, parts in sorted(unread.items()):
+        spec = specs.get(plugin_id)
+        tool = idp_label() if spec is None or getattr(spec, "idp_label", None) else str(
+            getattr(spec, "label", "") or plugin_id)
+        for part in parts:
+            out.append((plugin_id, _issue(
+                "config_not_read", f"{tool} configuration: {part.what}", part.reason,
+                raw={"plugin": plugin_id, "part": part.what, "reason": part.reason, "kept": list(part.codes)},
+                shown=f"{tool}: {part.what}")))
+    return out
+
+
+def admin_issues(session: Session, tenant: str) -> list[tuple[str, ConfigIssue]]:
+    """One row per active account with an admin role; a waiver on it is the exception."""
+    rows = _rows(session, tenant)
+    idp_by_email = {r.email: r for r in rows if r.app == IDP and r.email}
+    issues: list[ConfigIssue] = []
+    for row in sorted(rows, key=lambda r: (r.app != IDP, r.app, r.email or r.external_id)):
+        if row.status != ACTIVE or not row.privilege:
+            continue
+        person = row if row.app == IDP else idp_by_email.get(row.email)
+        who = row.email or row.external_id
+        try:
+            attrs = dict(json.loads(row.attributes or "[]"))
+        except (TypeError, ValueError):
+            attrs = {}
+        path = str(attrs.get("Admin assignment") or "")
+        assigned_by = str(attrs.get("Admin assigned by") or "")
+        is_direct = attrs.get("Admin direct") == "yes"
+        edition_unsupported = attrs.get("Admin group assignment unsupported") == "yes"
+        tool = idp_label() if row.app == IDP else app_label(row.app)
+        item = f"{row.privilege} in {tool}"
+        if path:
+            item += f" — {path}"
+        if assigned_by:
+            item += f" (assigned by {assigned_by})"
+        raw: dict[str, Any] = {"app": row.app, "id": row.external_id, "email": row.email, "privilege": row.privilege}
+        if path:
+            raw["assignment_path"] = path
+        if assigned_by:
+            raw["assigned_by"] = assigned_by
+        severity = "high" if is_direct else "low" if edition_unsupported else None
+        issues.append(_issue(
+            "admin_role", f"{row.app} {who}", item,
+            app=row.app, people=(person.external_id,) if person else (),
+            raw=raw, shown=who, severity=severity))  # the subject keeps the app for a stable id; people see the account
+    return [(PLUGIN_ID, issue) for issue in issues]
+
+
+def unprovisioned_issues(
+    session: Session, tenant: str, world: object,
+) -> tuple[list[tuple[str, ConfigIssue]], dict[tuple[str, str], str], dict[str, str]]:
+    """#53: active app accounts whose email matches an active IdP user with no app assignment.
+
+    Returns (issues, account_proof_limits, app_proof_limits).
+    - Assigned and PROVISIONED -> no row.
+    - Assigned but not PROVISIONED (e.g. STAGED) -> proof_limit='app_user_not_provisioned', no finding.
+    - Not assigned -> unprovisioned_account ConfigIssue.
+    - Unknown to IdP -> skipped here (unmanaged_account owns it).
+    - App users unreadable (missing_scope) -> app_proof_limits[app] = proof_limit, no finding.
+    """
+    lister = getattr(world, "app_assignments", None)
+    if not callable(lister):
+        return [], {}, {}
+    rows = _rows(session, tenant)
+    idp_active = {r.email: r for r in rows if r.app == IDP and r.status == ACTIVE and r.email}
+    if not idp_active:
+        return [], {}, {}
+
+    issues: list[tuple[str, ConfigIssue]] = []
+    account_limits: dict[tuple[str, str], str] = {}
+    app_limits: dict[str, str] = {}
+
+    creator_fn = getattr(world, "account_creator", None)
+    for app in sorted({r.app for r in rows if r.app != IDP}):
+        assignments = lister(app)
+        if assignments is None:
+            continue
+        if assignments.proof_limit:
+            app_limits[app] = assignments.proof_limit
+            continue
+        by_uid = {a.user_id: a for a in assignments.users if a.user_id}
+        by_email = {a.email: a for a in assignments.users if a.email}
+        for row in sorted((r for r in rows if r.app == app and r.status == ACTIVE),
+                          key=lambda r: (r.email or "", r.external_id)):
+            idp_person = idp_active.get(row.email) if row.email else None
+            if idp_person is None:
+                continue  # unknown to IdP -> unmanaged_account owns it
+            assignment = by_uid.get(idp_person.external_id) or (by_email.get(row.email) if row.email else None)
+            if assignment is None:
+                item = f"active in {app_label(app)} and {idp_label()}, but not assigned to the {app_label(app)} app in {idp_label()}"
+                severity: str | None = None
+                raw: dict[str, Any] = {
+                    "account": {"app": app, "id": row.external_id, "email": row.email, "name": row.name},
+                    "idp_person": {"id": idp_person.external_id, "email": idp_person.email},
+                }
+                if callable(creator_fn) and row.email:
+                    creator = creator_fn(app, row.email)
+                    if creator is not None:
+                        kind, detail, _when, ev_raw = creator
+                        if kind in ("okta", "person"):
+                            item = f"{item} · {detail}"
+                            raw["create_event"] = ev_raw
+                            if kind == "person":
+                                severity = "high"
+                        elif kind == "missing":
+                            account_limits[(app, row.email)] = "usage_not_observed"
+                        elif kind == "unreadable":
+                            account_limits[(app, row.email)] = "missing_scope"
+                issues.append((PLUGIN_ID, _issue(
+                    "unprovisioned_account",
+                    f"{app} account {row.email or row.external_id}",
+                    item,
+                    app=app,
+                    people=(idp_person.external_id,),
+                    raw=raw,
+                    severity=severity,
+                )))
+            elif assignment.status != "PROVISIONED":
+                if row.email:
+                    account_limits[(app, row.email)] = "app_user_not_provisioned"
+
+    return issues, account_limits, app_limits
+
+
+def _created_at_from_row(row: DirectoryAccount) -> datetime | None:
+    if row.raw:
+        try:
+            body = json.loads(row.raw)
+            if isinstance(body, dict):
+                for key in ("created", "creationTime", "createdAt"):
+                    dt = parse_instant(body.get(key))
+                    if dt is not None:
+                        return dt
+        except ValueError:
+            pass
+    if row.attributes:
+        try:
+            pairs = json.loads(row.attributes)
+            if isinstance(pairs, list):
+                for pair in pairs:
+                    if isinstance(pair, (list, tuple)) and len(pair) == 2 and str(pair[0]).lower() == "created":
+                        dt = parse_instant(pair[1])
+                        if dt is not None:
+                            return dt
+        except ValueError:
+            pass
+    return None
+
+
+def rehire_inherited_access_issues(
+    session: Session,
+    tenant: str,
+    spec: Spec,
+) -> list[tuple[str, ConfigIssue]]:
+    """Detect rehired IdP accounts linked to older app accounts with non-baseline groups."""
+    rows = _rows(session, tenant)
+    idp_active = {email_key(r.email): r for r in rows if r.app == IDP and r.status == ACTIVE and r.email}
+    if not idp_active:
+        return []
+
+    baseline_groups: dict[str, set[str]] = defaultdict(set)
+    for baseline in spec.baselines:
+        for target in baseline.grants:
+            baseline_groups[target.app].add(target.group.lower())
+
+    issues: list[tuple[str, ConfigIssue]] = []
+    for row in sorted((r for r in rows if r.app != IDP and r.status == ACTIVE and r.email),
+                      key=lambda r: (r.app, email_key(r.email), r.external_id)):
+        email = email_key(row.email)
+        idp_row = idp_active.get(email)
+        if idp_row is None:
+            continue
+        idp_created = _created_at_from_row(idp_row)
+        app_created = _created_at_from_row(row)
+        if idp_created is None or app_created is None:
+            continue
+        if (idp_created - app_created) <= timedelta(days=7):
+            continue
+        try:
+            app_groups = json.loads(row.groups) if row.groups else []
+        except ValueError:
+            app_groups = []
+        if not isinstance(app_groups, list):
+            app_groups = []
+        expected = baseline_groups.get(row.app, set())
+        non_baseline = sorted({
+            str(g) for g in app_groups
+            if str(g).lower() not in expected and str(g).lower().split("@", 1)[0] not in expected
+        })
+        if not non_baseline:
+            continue
+        gap_days = (idp_created - app_created).days
+        issues.append((PLUGIN_ID, _issue(
+            "rehire_inherited_access",
+            f"{row.app} account {email}",
+            f"{idp_label()} account created {gap_days}d after {app_label(row.app)} account; "
+            f"retains non-baseline groups: {', '.join(non_baseline[:5])}",
+            app=row.app,
+            people=(idp_row.external_id,),
+            severity="high",
+            raw={
+                "email": email,
+                "app": row.app,
+                "idp_created": idp_created.isoformat(),
+                "app_created": app_created.isoformat(),
+                "non_baseline_groups": non_baseline,
+            },
+        )))
+    return issues

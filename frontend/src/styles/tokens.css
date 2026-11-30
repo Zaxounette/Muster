@@ -1,0 +1,118 @@
+:root {
+  --bg: #f5f6f8;
+  --panel: #fff;
+  --line: #e4e7ec;
+  --line-soft: #f0f1f4;
+  --ink: #101828;
+  --ink-2: #344054;
+  --muted: #667085;
+  /* Decoration only (2.6:1 on white): never text. Text uses --muted (5.0:1). */
+  --faint: #98a2b3;
+  --brand: #4f46e5;
+  --brand-ink: #3730a3;
+  --brand-soft: #eef2ff;
+  --ok: #067647;
+  --ok-bg: #ecfdf3;
+  --drift: #b42318;
+  --drift-bg: #fef3f2;
+  --warn: #b54708;
+  --warn-bg: #fffaeb;
+  --unk: #6941c6;
+  --unk-bg: #f4f3ff;
+  --neutral-bg: #f2f4f7;
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --sans: -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-lg: -12px 0 40px rgba(16, 24, 40, 0.16);
+
+  /* Type scale (design critique, board 4): six sizes. */
+  --text-xs: 11px; /* uppercase labels only */
+  --text-sm: 12px; /* secondary text, pills, meta */
+  --text-base: 14px; /* body text, table cells */
+  --text-md: 16px; /* card titles */
+  --text-lg: 20px; /* key sentences */
+  --text-xl: 28px; /* page titles, KPI values */
+  /* Radius: controls, buttons, cards, pills. */
+  --radius-control: 6px;
+  --radius-btn: 8px;
+  --radius-card: 12px;
+  --radius-pill: 999px;
+  /* Role colors: every color outside :root is one of these. */
+  --on-brand: #fff;
+  --brand-strong: #4338ca;
+  --brand-line: #a5b4fc;
+  --brand-2: #a78bfa;
+  --brand-ring: rgba(79, 70, 229, 0.12);
+  --surface-2: #fcfcfd;
+  --line-strong: #c7cdd8;
+  --line-heavy: #b9c0cc;
+  --ok-line: #a6f4c5;
+  --ok-bar: #12b76a;
+  --drift-line: #fecdca;
+  --warn-line: #fedf89;
+  --warn-ink: #93370d;
+  --cause-line: #f7c948;
+  --unk-line: #d9d6fe;
+  --unk-ink: #4a1fb8;
+  --unk-bar: #9e77ed;
+  --info: #175cd3;
+  --info-bg: #eff8ff;
+  --info-line: #b2ddff;
+  --info-bar: #2e90fa;
+  /* Sequential scale for proof levels (light to dark, one hue). */
+  --seq-1: #e0e4fd;
+  --seq-2: #b4bdfb;
+  --seq-3: #818cf8;
+  --seq-4: #4f46e5;
+  --seq-5: #312e81;
+  /* Shades for shadows and overlays, and glows on dark marks. */
+  --shade-06: rgba(16, 24, 40, 0.06);
+  --shade-10: rgba(16, 24, 40, 0.1);
+  --shade-12: rgba(16, 24, 40, 0.12);
+  --shade-14: rgba(16, 24, 40, 0.14);
+  --shade-16: rgba(16, 24, 40, 0.16);
+  --shade-20: rgba(16, 24, 40, 0.2);
+  --shade-24: rgba(16, 24, 40, 0.24);
+  --shade-35: rgba(16, 24, 40, 0.35);
+  --shade-40: rgba(16, 24, 40, 0.4);
+  --glow-18: rgba(255, 255, 255, 0.18);
+  --glow-35: rgba(255, 255, 255, 0.35);
+  --glow-55: rgba(255, 255, 255, 0.55);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--text-base)/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: var(--brand);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+

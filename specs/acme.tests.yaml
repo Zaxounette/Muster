@@ -1,0 +1,41 @@
+# Baseline unit tests for specs/acme.yaml (B2). Run:
+#   python -m muster.spec_test specs/acme.yaml specs/acme.tests.yaml
+# Each persona states the access that its attributes must give.
+personas:
+  - name: Sales rep in EMEA
+    attributes: {department: Sales, jobLevel: L2, region: EMEA, workerType: Employee}
+    gets: [slack/sales-emea, workspace/emea-oncall]
+    only: true
+    baselines: [sales-emea, emea-oncall]
+
+  - name: Sales rep in AMER
+    attributes: {department: Sales, jobLevel: L2, region: AMER, workerType: Employee}
+    never: [slack/sales-emea, workspace/emea-oncall]
+    baselines: []
+
+  - name: Engineer in APAC
+    attributes: {department: Engineering, jobLevel: L5, region: APAC, workerType: Employee}
+    gets: [workspace/eng-platform, gcp/eng-platform]
+    never: [workspace/emea-oncall]
+    only: true
+
+  - name: Support L1
+    attributes: {department: Support, jobLevel: L1, region: AMER, workerType: Employee}
+    gets: [workspace/app-support-l1]
+    only: true
+
+  - name: Support L2 gets no support group
+    attributes: {department: Support, jobLevel: L2, region: AMER, workerType: Employee}
+    never: [workspace/app-support-l1]
+
+  - name: Contractor in EMEA is not on call
+    attributes: {department: Contractors, jobLevel: L1, region: EMEA, workerType: Contractor}
+    gets: [slack/contractors]
+    never: [workspace/emea-oncall]
+    only: true
+
+  - name: Finance analyst
+    attributes: {department: Finance, jobLevel: L2, region: AMER, workerType: Employee}
+    gets: [gcp/fin-analysts]
+    never: [gcp/eng-platform]
+    only: true

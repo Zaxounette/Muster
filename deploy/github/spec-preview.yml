@@ -1,0 +1,59 @@
+# Example GitHub Actions workflow: preview every change to the baseline spec.
+#
+# Copy to .github/workflows/spec-preview.yml in the repository that holds the
+# spec. It asks a running Muster to compute the preview (so the
+# pipeline holds no Okta/Google/Slack credentials), posts the result as a
+# pull request comment, and fails the check on high risks such as removals.
+#
+# Secrets: MUSTER_URL and MUSTER_TOKEN (a tenant API token or static token
+# whose role has spec:read).
+name: Spec preview
+
+on:
+  pull_request:
+    paths: ["specs/**.yaml"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Muster CLI
+        # Replace Zaxounette/muster and pin to the release tag or commit SHA you trust.
+        run: pip install "muster @ git+https://github.com/Zaxounette/muster.git@v0.1.0"
+
+      - name: Base spec from the target branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git show "origin/${BASE_REF}:specs/acme.yaml" > base.yaml
+
+      - name: Preview
+        id: preview
+        env:
+          MUSTER_API_TOKEN: ${{ secrets.MUSTER_TOKEN }}
+          MUSTER_URL: ${{ secrets.MUSTER_URL }}
+        run: |
+          set +e
+          python -m muster.spec_preview specs/acme.yaml --base base.yaml \
+            --api "$MUSTER_URL" --fail-on high --output preview.md
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Comment on the pull request
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          path: preview.md
+
+      - name: Fail on high risks
+        if: steps.preview.outputs.exit != '0'
+        run: exit 1
