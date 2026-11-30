@@ -5,7 +5,7 @@
 # every target, so a multi-arch build does not run Node under emulation.
 # Debian slim (glibc), not Alpine: the native build tools ship gnu builds first.
 # Base images by digest (multi-arch index); Dependabot proposes updates.
-FROM --platform=$BUILDPLATFORM node:25-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS frontend
+FROM --platform=$BUILDPLATFORM node:26-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS frontend
 
 WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
