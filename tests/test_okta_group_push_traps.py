@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import httpx
-import yaml
 
 from muster.connectors.demo_data.world import DemoDataWorld
 from muster.connectors.okta.client import OktaConnector
@@ -40,14 +38,15 @@ def _okta(routes: dict[str, Any]) -> OktaConnector:
 
 
 def test_okta_types_catalog_includes_new_traps():
-    raw = (Path(__file__).resolve().parents[1] / "src/muster/connectors/okta_types.yaml").read_text(encoding="utf-8")
-    catalog = yaml.safe_load(raw)["types"]
+    from muster.finding_types import catalog as finding_catalog
+
+    cat = finding_catalog()
     for code in ("group_push_and_assign_conflict", "baseline_group_app_mastered", "app_group_priority_conflict"):
         assert code in OKTA_FINDING_TYPES
-        entry = catalog[code]
-        assert len(entry["short"]) <= 40
-        assert entry["severity"] in ("low", "medium", "high", "critical")
-        assert entry["fix"]
+        entry = cat[code]
+        assert len(entry.short) <= 40
+        assert entry.severity in ("low", "medium", "high", "critical")
+        assert entry.fix
 
 
 def test_detects_all_three_group_traps_via_okta_connector():

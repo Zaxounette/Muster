@@ -36,9 +36,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Pull Debian security patches for base OS libraries (e.g. zlib1g, libzstd1).
+# Pull Debian security patches and libatomic1 (required by regopy's native library).
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Dependencies first, from the lockfiles only: exact versions, and pip checks
@@ -54,7 +55,7 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 RUN pip install --no-cache-dir --no-deps --no-build-isolation . \
     && pip check \
-    && python -c "import muster, cryptography, psycopg; print('muster', muster.__version__)"
+    && python -c "import muster, cryptography, psycopg, regopy; print('muster', muster.__version__)"
 
 COPY alembic.ini ./
 COPY migrations ./migrations

@@ -90,16 +90,21 @@ class SlackPlugin:
     def config_issues(self, context: ConfigAuditContext) -> list[ConfigIssue]:
         """S8: apps from leavers; #239: guest lifecycle; #257: inactive admins, primary owner, guest usergroups."""
         users = {str(u.get("id")): u for u in self._connector.users()}
-        issues = guest_lifecycle_issues(users, context.active_emails)
-        issues.extend(admin_and_owner_issues(users, context.active_emails))
-        usergroups = sorted({g for app, path, g in context.grants if app == "slack" and path == "usergroup" and g})
-        for ug_name in usergroups:
+        usergroups: list[tuple[str, dict[str, Any]]] = []
+        ug_names = sorted({g for app, path, g in context.grants if app == "slack" and path == "usergroup" and g})
+        for ug_name in ug_names:
             try:
                 ug = self._connector.find_user_group(ug_name)
             except ConnectorError:
                 break
             if ug is not None and not ug.get("date_delete"):
-                issues.extend(guest_in_usergroup_issues(ug_name, ug, users))
+                usergroups.append((ug_name, ug))
+        issues = _evaluate_slack_rego(
+            users,
+            context.active_emails,
+            usergroups=usergroups,
+            only=_SLACK_REGO_CODES,
+        )
         logs = self._connector.integration_logs()
         if logs is not None:
             issues.extend(app_owner_issues(logs, users))
@@ -328,116 +333,97 @@ SLACK_FINDING_TYPES = (
 )
 
 
+_GUEST_LIFECYCLE_CODES = frozenset({
+    "slack_guest_no_expiration",
+    "slack_guest_past_expiration",
+    "slack_guest_orphaned_sponsor",
+})
+_ADMIN_OWNER_CODES = frozenset({
+    "slack_inactive_admin_role",
+    "slack_primary_owner_unmanaged",
+})
+_USERGROUP_CODES = frozenset({"slack_guest_in_usergroup"})
+_SLACK_REGO_CODES = _GUEST_LIFECYCLE_CODES | _ADMIN_OWNER_CODES | _USERGROUP_CODES
+
+
+def _parse_guest_exp(raw_value: Any) -> float | None:
+    if raw_value in (None, "", 0, "0"):
+        return None
+    try:
+        return float(raw_value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _evaluate_slack_rego(
+    users_by_id: dict[str, dict[str, Any]],
+    active_emails: frozenset[str] = frozenset(),
+    *,
+    usergroups: list[tuple[str, dict[str, Any]]] = (),  # type: ignore[assignment]
+    now_ts: float | None = None,
+    only: frozenset[str] | set[str],
+) -> list[ConfigIssue]:
+    from ...rego.engine import BUILTIN_CHECKS_DIR, RegoEngine
+
+    now = time.time() if now_ts is None else now_ts
+    normalized_users: dict[str, dict[str, Any]] = {}
+    for uid, user in sorted(users_by_id.items()):
+        profile = user.get("profile") or {}
+        email = email_key(profile.get("email"))
+        normalized_users[uid] = {
+            "id": uid,
+            "name": str(user.get("name") or ""),
+            "email": email,
+            "subject": email or str(user.get("name") or uid),
+            "deleted": bool(user.get("deleted")),
+            "is_bot": bool(user.get("is_bot")),
+            "is_app_user": bool(user.get("is_app_user")),
+            "is_restricted": bool(user.get("is_restricted")),
+            "is_ultra_restricted": bool(user.get("is_ultra_restricted")),
+            "is_guest": bool(user.get("is_restricted") or user.get("is_ultra_restricted")),
+            "guest_kind": "single-channel guest" if user.get("is_ultra_restricted") else "multi-channel guest",
+            "guest_expiration_ts": _parse_guest_exp(profile.get("guest_expiration_ts")),
+            "guest_invited_by": str(profile.get("guest_invited_by") or "").strip(),
+            "is_primary_owner": bool(user.get("is_primary_owner")),
+            "is_owner": bool(user.get("is_owner")),
+            "is_admin": bool(user.get("is_admin")),
+            "raw": user,
+        }
+    normalized_usergroups = [
+        {
+            "handle": ug.get("handle") or ug.get("name") or group_name,
+            "members": sorted({str(u) for u in (ug.get("users") or []) if u}),
+            "raw": ug,
+        }
+        for group_name, ug in usergroups
+    ]
+    inventory = {
+        "now_ts": now,
+        "active_emails": sorted(active_emails),
+        "has_active_emails": bool(active_emails),
+        "users": normalized_users,
+        "usergroups": normalized_usergroups,
+    }
+    engine = RegoEngine((BUILTIN_CHECKS_DIR / "slack",))
+    return engine.evaluate(inventory, only=set(only))
+
+
 def guest_lifecycle_issues(
     users_by_id: dict[str, dict[str, Any]],
     active_emails: frozenset[str] = frozenset(),
     *,
     now_ts: float | None = None,
 ) -> list[ConfigIssue]:
-    """#239: detect Slack guest expiration and orphaned sponsor gaps from users.list."""
-    now = time.time() if now_ts is None else now_ts
-    issues: list[ConfigIssue] = []
-    for uid, user in sorted(users_by_id.items()):
-        if user.get("deleted") or user.get("is_bot") or user.get("is_app_user") or uid == "USLACKBOT":
-            continue
-        if not (user.get("is_restricted") or user.get("is_ultra_restricted")):
-            continue
-        profile = user.get("profile") or {}
-        guest_email = email_key(profile.get("email")) or str(user.get("name") or uid)
-        kind = "single-channel guest" if user.get("is_ultra_restricted") else "multi-channel guest"
-
-        exp_raw = profile.get("guest_expiration_ts")
-        exp_ts: float | None = None
-        if exp_raw not in (None, "", 0, "0"):
-            try:
-                exp_ts = float(exp_raw)
-            except (TypeError, ValueError):
-                exp_ts = None
-        if exp_ts is None or exp_ts <= 0:
-            issues.append(ConfigIssue(
-                code="slack_guest_no_expiration",
-                subject=guest_email,
-                app="slack",
-                item=f"active {kind} has no guest_expiration_ts",
-                raw=raw_json(user),
-            ))
-        elif exp_ts < now:
-            issues.append(ConfigIssue(
-                code="slack_guest_past_expiration",
-                subject=guest_email,
-                app="slack",
-                item=f"active {kind} expired at {int(exp_ts)}",
-                raw=raw_json(user),
-            ))
-
-        sponsor_id = str(profile.get("guest_invited_by") or "").strip()
-        if sponsor_id:
-            sponsor = users_by_id.get(sponsor_id)
-            sponsor_profile = (sponsor or {}).get("profile") or {}
-            sponsor_email = email_key(sponsor_profile.get("email"))
-            reason: str | None = None
-            if sponsor is None:
-                reason = "sponsor missing or deleted in Slack"
-            elif sponsor.get("deleted"):
-                reason = "sponsor deactivated in Slack"
-            elif active_emails and sponsor_email and sponsor_email not in active_emails:
-                reason = "sponsor inactive in identity provider"
-            if reason is not None:
-                issues.append(ConfigIssue(
-                    code="slack_guest_orphaned_sponsor",
-                    subject=guest_email,
-                    app="slack",
-                    item=f"active {kind} invited by {sponsor_email or sponsor_id}: {reason}",
-                    raw=raw_json({"guest": user, "sponsor": sponsor, "sponsor_id": sponsor_id}),
-                ))
-    return issues
+    """#239: detect Slack guest expiration and orphaned sponsor gaps via OPA/Rego."""
+    return _evaluate_slack_rego(users_by_id, active_emails, now_ts=now_ts, only=_GUEST_LIFECYCLE_CODES)
 
 
 def admin_and_owner_issues(
     users_by_id: dict[str, dict[str, Any]],
     active_emails: frozenset[str] = frozenset(),
 ) -> list[ConfigIssue]:
-    """#257: flag deactivated Slack admins/owners and unmanaged primary owners."""
-    issues: list[ConfigIssue] = []
-    for uid, user in sorted(users_by_id.items()):
-        if user.get("is_bot") or user.get("is_app_user") or uid == "USLACKBOT":
-            continue
-        profile = user.get("profile") or {}
-        email = email_key(profile.get("email"))
-        subject = email or str(user.get("name") or uid)
-        is_deleted = bool(user.get("deleted"))
-        flags = [
-            label for field, label in (
-                ("is_primary_owner", "primary owner"),
-                ("is_owner", "owner"),
-                ("is_admin", "admin"),
-            ) if user.get(field)
-        ]
-        if is_deleted and flags:
-            issues.append(ConfigIssue(
-                code="slack_inactive_admin_role",
-                subject=subject,
-                app="slack",
-                severity="high",
-                item=f"deactivated Slack account still holds {', '.join(flags)} flag(s)",
-                raw=raw_json(user),
-            ))
-        if user.get("is_primary_owner"):
-            reason: str | None = None
-            if is_deleted:
-                reason = "is deactivated in Slack"
-            elif active_emails and (not email or email not in active_emails):
-                reason = "is missing or inactive in the identity provider"
-            if reason is not None:
-                issues.append(ConfigIssue(
-                    code="slack_primary_owner_unmanaged",
-                    subject=subject,
-                    app="slack",
-                    severity="high",
-                    item=f"Slack primary owner {reason}",
-                    raw=raw_json(user),
-                ))
-    return issues
+    """#257: flag deactivated Slack admins/owners and unmanaged primary owners via OPA/Rego."""
+    return _evaluate_slack_rego(users_by_id, active_emails, only=_ADMIN_OWNER_CODES)
 
 
 def guest_in_usergroup_issues(
@@ -445,27 +431,12 @@ def guest_in_usergroup_issues(
     usergroup: dict[str, Any],
     users_by_id: dict[str, dict[str, Any]],
 ) -> list[ConfigIssue]:
-    """#257: flag active Slack guests listed inside an internal baseline User Group."""
-    issues: list[ConfigIssue] = []
-    handle = usergroup.get("handle") or usergroup.get("name") or group_name
-    for uid in sorted(str(u) for u in (usergroup.get("users") or []) if u):
-        user = users_by_id.get(uid)
-        if user is None or user.get("deleted") or user.get("is_bot") or user.get("is_app_user"):
-            continue
-        if not (user.get("is_restricted") or user.get("is_ultra_restricted")):
-            continue
-        profile = user.get("profile") or {}
-        guest_email = email_key(profile.get("email")) or str(user.get("name") or uid)
-        kind = "single-channel guest" if user.get("is_ultra_restricted") else "multi-channel guest"
-        issues.append(ConfigIssue(
-            code="slack_guest_in_usergroup",
-            subject=f"{guest_email} in @{handle}",
-            app="slack",
-            severity="high",
-            item=f"active {kind} is a member of baseline Slack user group @{handle}",
-            raw=raw_json({"usergroup": usergroup, "guest": user}),
-        ))
-    return issues
+    """#257: flag active Slack guests listed inside an internal baseline User Group via OPA/Rego."""
+    return _evaluate_slack_rego(
+        users_by_id,
+        usergroups=[(group_name, usergroup)],
+        only=_USERGROUP_CODES,
+    )
 _ON = {"added", "enabled", "expanded", "updated"}
 _OFF = {"removed", "disabled"}
 
@@ -545,7 +516,7 @@ PLUGIN = PluginSpec(
     app_labels={"slack": "Slack"},
     settings_defaults={"slack_token": "", "slack_scim_token": "", "slack_admin_token": ""},
     finding_types=SLACK_FINDING_TYPES,
-    finding_catalog=str(Path(__file__).resolve().parent.parent / "slack_types.yaml"),
+    finding_catalog=str(Path(__file__).resolve().parent.parent.parent / "checks" / "slack"),
     contracts=CONTRACTS,
     group_path="usergroup",
     live_preset=True,

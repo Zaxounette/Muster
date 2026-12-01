@@ -1,0 +1,19 @@
+# METADATA
+# title: Project-wide SSH keys in Compute Engine metadata
+# description: Compute Engine commonInstanceMetadata defines project-wide ssh-keys that grant direct SSH
+#   access to virtual machines outside the identity provider, groups, and IAM policies, and persist after
+#   offboarding.
+# custom:
+#   id: gcp_project_ssh_metadata_key
+#   kind: type
+#   short: Project-wide SSH metadata key
+#   severity: high
+#   step: app_state
+#   updated: '2026-11-29'
+#   fix:
+#   - Remove project-wide ssh-keys from Compute Engine metadata and enforce OS Login with IAM group bindings.
+#   - If a break-glass SSH key is required, accept the row with a waiver (an owner, a reason, and an end
+#     date).
+package muster.checks.gcp_project_ssh_metadata_key
+
+import rego.v1

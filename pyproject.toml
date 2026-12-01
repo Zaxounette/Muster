@@ -31,6 +31,8 @@ dependencies = [
   "defusedxml>=0.7.1,<1",
   # CEL evaluator for baseline `when` expressions.
   "cel-expr-python>=0.1.4,<1",
+  # OPA/Rego v1 engine (in-process Rust runtime) for risk & compliance checks.
+  "regopy>=1.5,<2",
 ]
 
 [project.scripts]
@@ -51,7 +53,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-muster = ["*.yaml", "connectors/*.yaml"]
+muster = ["*.yaml", "connectors/*.yaml", "checks/**/*.rego"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
@@ -63,6 +65,10 @@ python_version = "3.12"
 strict = true
 files = ["src"]
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["regopy", "regopy.*"]
+ignore_missing_imports = true
 
 [tool.ruff]
 target-version = "py312"

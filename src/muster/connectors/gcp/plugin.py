@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any, cast
 
 import httpx
-import yaml
 
 from ...config import Settings
 from ...spec import GrantTarget
@@ -1359,9 +1358,12 @@ def _custom_role_escalation_perms(
 
 @lru_cache(maxsize=1)
 def _sensitive_permissions() -> tuple[str, ...]:
-    """#57: load sensitive IAM/impersonation permissions from gcp_types.yaml, never hardcoded."""
-    data = yaml.safe_load((Path(__file__).resolve().parent.parent / "gcp_types.yaml").read_text(encoding="utf-8")) or {}
-    perms = ((data.get("types") or {}).get("direct_user_bindings") or {}).get("sensitive_permissions") or []
+    """#57: load sensitive IAM/impersonation permissions from direct_user_bindings.rego, never hardcoded."""
+    from ...rego.metadata import _extract_metadata_yaml
+
+    rego_path = Path(__file__).resolve().parent.parent.parent / "checks" / "gcp" / "direct_user_bindings.rego"
+    meta = _extract_metadata_yaml(rego_path.read_text(encoding="utf-8"), rego_path.name)
+    perms = (meta.get("custom") or {}).get("sensitive_permissions") or []
     return tuple(str(p).strip() for p in perms if str(p).strip())
 
 
@@ -1583,7 +1585,7 @@ PLUGIN = PluginSpec(
     id="gcp",
     app_labels={"gcp": "Google Cloud (GCP)"},
     finding_types=GCP_FINDING_TYPES,
-    finding_catalog=str(Path(__file__).resolve().parent.parent / "gcp_types.yaml"),
+    finding_catalog=str(Path(__file__).resolve().parent.parent.parent / "checks" / "gcp"),
     settings_defaults={"google_service_account_file": "", "google_service_account_json": "", "google_workspace_domain": "",
                        "gcp_effective_access": False, "google_organization": "", "gcp_bigquery_audit": True},
     optional_settings=("gcp_effective_access", "google_organization", "gcp_bigquery_audit"),
