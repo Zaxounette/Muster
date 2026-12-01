@@ -61,6 +61,9 @@ table.pane-table { min-width: 0; table-layout: auto; }
 .config-test ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
 .config-test li { display: flex; gap: 6px; align-items: baseline; overflow-wrap: anywhere; }
 .config-warnings { margin: 0; padding-left: 18px; font-size: var(--text-sm); }
+.config-file-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.config-file-ok { font-size: var(--text-sm); color: var(--ok); }
+.config-file-err { font-size: var(--text-sm); color: var(--bad); }
 
 /* Zero connectors: a normal state, said plainly */
 .no-connector {

@@ -197,7 +197,9 @@ def fields_of(spec: PluginSpec) -> list[tuple[str, bool, bool]]:
         out.append((name, True, name in spec.secret_settings))
         if name in alternatives:
             alt = alternatives[name]
-            out.append((alt, False, alt in spec.secret_settings))
+            # Server-side file paths are env-var fallbacks only; the UI uses the JSON secret + file picker.
+            if alt != "google_service_account_file":
+                out.append((alt, False, alt in spec.secret_settings))
     for name in spec.optional_settings:
         out.append((name, False, name in spec.secret_settings))
     return out
@@ -307,14 +309,19 @@ class ConfigRequest(BaseModel):
 def config_view(spec: PluginSpec, row: ConnectorConfig | None, effective: Settings) -> dict[str, Any]:
     values = json.loads(row.values or "{}") if row else {}
     secrets = json.loads(row.secrets or "{}") if row else {}
+    spec_fields = fields_of(spec)
+    field_names = {n for n, _, _ in spec_fields}
+    alternatives = dict(spec.setting_alternatives)
     fields = []
-    for name, required, secret in fields_of(spec):
+    for name, required, secret in spec_fields:
         env_value = plugin_setting(settings, name)
+        alt = alternatives.get(name)
+        alt_env = plugin_setting(settings, alt) if (alt and alt not in field_names) else None
         item = {"name": name, "env": f"MUSTER_{name.upper()}", "label": setting_label(spec, name),
                 "required": required, "secret": secret}
         if secret:
             entry = secrets.get(name)
-            item["origin"] = "database" if entry else "environment" if env_value else "unset"
+            item["origin"] = "database" if entry else "environment" if (env_value or alt_env) else "unset"
             item["secret_state"] = None if not entry else {
                 "kind": entry["kind"],
                 # A reference says where the secret lives; it is not the secret.
@@ -324,9 +331,12 @@ def config_view(spec: PluginSpec, row: ConnectorConfig | None, effective: Settin
             }
         else:
             stored = values.get(name)
-            item["origin"] = "database" if stored else "environment" if env_value else "unset"
+            item["origin"] = "database" if stored else "environment" if (env_value or alt_env) else "unset"
             item["value"] = stored or (str(env_value) if env_value else "")
-        item["configured"] = bool(getattr(effective, name, None))
+        item["configured"] = bool(
+            plugin_setting(effective, name)
+            or (alt and alt not in field_names and plugin_setting(effective, alt))
+        )
         fields.append(item)
     return {
         "source": "database" if row else "environment",

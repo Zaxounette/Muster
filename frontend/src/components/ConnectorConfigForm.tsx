@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Input } from '@ui-sdk/react/input'
@@ -9,6 +9,19 @@ import { SelectFilter } from './SelectFilter'
 import { label } from '../labels'
 
 type SecretMode = 'keep' | 'value' | 'ref' | 'clear'
+
+const SECRET_FILE_PICKERS: Record<string, { label: string; accept: string; kind: 'json' | 'pem' }> = {
+  google_service_account_json: {
+    label: 'Choose JSON key file…',
+    accept: '.json,application/json',
+    kind: 'json',
+  },
+  okta_private_key: {
+    label: 'Choose PEM key file…',
+    accept: '.pem,.key',
+    kind: 'pem',
+  },
+}
 
 interface ConnectorConfigFormProps {
   connector: Connector
@@ -71,10 +84,43 @@ export function ConnectorConfigForm({
     Object.fromEntries(fields.filter((f) => f.secret).map((f) => [f.name, 'keep' as SecretMode])),
   )
   const [inputs, setInputs] = useState<Record<string, string>>({})
+  const [fileStatus, setFileStatus] = useState<Record<string, { ok: boolean; text: string }>>({})
+  const fileRefs = useRef<Record<string, HTMLInputElement | null>>({})
   const [test, setTest] = useState<(ConnectorTest & { status: string }) | null>(null)
   const [failed, setFailed] = useState(false)
   const [pending, setPending] = useState(false)
   const [warnings, setWarnings] = useState<string[]>([])
+
+  const handleSecretFile = async (fieldName: string, kind: 'json' | 'pem', file: File | undefined) => {
+    if (!file) return
+    const text = await file.text()
+    if (!text.trim()) {
+      setFileStatus((s) => ({ ...s, [fieldName]: { ok: false, text: `${file.name}: file is empty.` } }))
+      return
+    }
+    if (kind === 'json') {
+      try {
+        const parsed = JSON.parse(text) as unknown
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          setFileStatus((s) => ({ ...s, [fieldName]: { ok: false, text: `${file.name}: invalid JSON key file.` } }))
+          return
+        }
+        const email =
+          'client_email' in parsed && typeof parsed.client_email === 'string' ? parsed.client_email.trim() : ''
+        setFileStatus((s) => ({
+          ...s,
+          [fieldName]: { ok: true, text: email ? `✓ ${file.name} (${email})` : `✓ ${file.name}` },
+        }))
+      } catch {
+        setFileStatus((s) => ({ ...s, [fieldName]: { ok: false, text: `${file.name}: invalid JSON file.` } }))
+        return
+      }
+    } else {
+      setFileStatus((s) => ({ ...s, [fieldName]: { ok: true, text: `✓ ${file.name}` } }))
+    }
+    setModes((m) => ({ ...m, [fieldName]: 'value' }))
+    setInputs((i) => ({ ...i, [fieldName]: text }))
+  }
 
   const body = (extra: Partial<ConnectorSaveRequest>): ConnectorSaveRequest => {
     const secrets: ConnectorSaveRequest['secrets'] = {}
@@ -102,6 +148,7 @@ export function ConnectorConfigForm({
       setWarnings(result.warnings ?? [])
       if (result.saved && result.connector) {
         setInputs({})
+        setFileStatus({})
         onSaved(
           result.connector,
           result.changes.length
@@ -153,6 +200,40 @@ export function ConnectorConfigForm({
               </span>
             </span>
             <span className="hint">{secretState(field)}</span>
+            {SECRET_FILE_PICKERS[field.name] && (
+              <div className="config-file-row">
+                <input
+                  ref={(el) => {
+                    fileRefs.current[field.name] = el
+                  }}
+                  type="file"
+                  hidden
+                  accept={SECRET_FILE_PICKERS[field.name].accept}
+                  disabled={!keyConfigured}
+                  aria-label={SECRET_FILE_PICKERS[field.name].label}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    void handleSecretFile(field.name, SECRET_FILE_PICKERS[field.name].kind, file)
+                    e.target.value = ''
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={!keyConfigured}
+                  onClick={() => fileRefs.current[field.name]?.click()}
+                >
+                  {SECRET_FILE_PICKERS[field.name].label}
+                </button>
+                {fileStatus[field.name] ? (
+                  <span className={fileStatus[field.name].ok ? 'config-file-ok' : 'config-file-err'}>
+                    {fileStatus[field.name].text}
+                  </span>
+                ) : (
+                  !keyConfigured && <span className="hint">Set MUSTER_SECRET_KEY to upload a key file</span>
+                )}
+              </div>
+            )}
             <SelectFilter
               label="Change"
               value={modes[field.name]}

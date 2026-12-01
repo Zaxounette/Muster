@@ -405,8 +405,8 @@ PLUGIN = PluginSpec(
     provides=frozenset({"app:workspace", GROUP_DIRECTORY, GROUP_EXPANSION}),
     # The domain is required: a service account that holds an admin role (no
     # delegation) gets HTTP 400 for customer=my_customer (found against a live tenant).
-    requires_settings=("google_service_account_file", "google_workspace_domain"),
-    setting_alternatives=(("google_service_account_file", "google_service_account_json"),),
+    requires_settings=("google_workspace_domain", "google_service_account_json"),
+    setting_alternatives=(("google_service_account_json", "google_service_account_file"),),
     optional_settings=(),
     secret_settings=("google_service_account_json",),
     description="Google Workspace: group membership and account state; also the group directory.",

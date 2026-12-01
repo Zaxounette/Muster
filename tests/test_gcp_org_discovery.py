@@ -102,7 +102,7 @@ def test_gcp_and_workspace_fields_omit_google_organization() -> None:
     plugins = discover_plugins()
     gcp_fields = [name for name, _, _ in fields_of(plugins["gcp"])]
     ws_fields = [name for name, _, _ in fields_of(plugins["workspace"])]
-    assert gcp_fields == ["google_service_account_file", "google_service_account_json"]
-    assert ws_fields == ["google_service_account_file", "google_service_account_json", "google_workspace_domain"]
+    assert gcp_fields == ["google_service_account_json"]
+    assert ws_fields == ["google_workspace_domain", "google_service_account_json"]
     assert "google_organization" in plugins["gcp"].settings_defaults
     assert "google_organization" in plugins["workspace"].settings_defaults
