@@ -1,0 +1,39 @@
+# Example GitHub Actions workflow: baseline unit tests on every spec change.
+#
+# Copy to .github/workflows/spec-tests.yml in the repository that holds the
+# spec. It needs no secret and reads no directory: it checks the personas in
+# specs/acme.tests.yaml against the `when` rules of specs/acme.yaml, and
+# fails the check when a persona does not get the access it states.
+name: Spec tests
+
+on:
+  pull_request:
+    paths: ["specs/**.yaml"]
+  push:
+    paths: ["specs/**.yaml"]
+
+permissions:
+  contents: read
+
+jobs:
+  personas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Muster CLI
+        # Replace Zaxounette/muster and pin to the release tag or commit SHA you trust.
+        run: pip install "muster @ git+https://github.com/Zaxounette/muster.git@v0.1.0"
+
+      - name: Baseline unit tests
+        run: >-
+          python -m muster.spec_test specs/acme.yaml specs/acme.tests.yaml
+          --output spec-tests.md
+
+      - name: Report
+        if: always()
+        run: cat spec-tests.md >> "$GITHUB_STEP_SUMMARY"

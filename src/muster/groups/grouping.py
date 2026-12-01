@@ -1,0 +1,449 @@
+"""Root-cause grouping and blast radius.
+
+Findings are per grant, so one broken Group Push strands every new hire behind
+it as a separate finding. A root-cause group collects the findings that share
+(tenant, baseline, app, group, root hop kind), where the root hop is the
+culprit's ``caused_by`` when a connector knows it, else the culprit itself.
+
+Group actions (acknowledge, mute, assign, reopen) apply to the member findings
+that exist now. A person who joins the group later arrives as an open finding:
+new impact is news, so it is never silently covered by an earlier decision.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections import Counter
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from fastapi import APIRouter
+from sqlalchemy import func, select, tuple_
+from sqlalchemy.orm import Session
+
+from ..api import _effective_status, get_spec
+from ..changes import CAUSE_AFTER, CAUSE_BEFORE, RELATED_WINDOW, change_dict
+from ..config import settings
+from ..models import (
+    PHASE_RANK,
+    ChangeEventRow,
+    Finding,
+    Grant,
+    GrantPeriod,
+    HopState,
+    Risk,
+    RiskStep,
+    phase_of,
+    product_lifecycle,
+    sla_minutes_for,
+    utcnow,
+)
+from ..spec import Spec
+from ..status import incident_dict
+from ..subjects import Subject
+from ..textkeys import email_key
+
+router = APIRouter(prefix="/api/v1", tags=["findings"])
+
+log = logging.getLogger(__name__)
+
+SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+# Finding types (v0.55.0): one root cause per type, one row per affected item.
+TYPED_LIFECYCLES = ("unexplained", "config")
+
+
+ISSUES_PATTERN = "^(breaks|risks|all)$"
+
+
+def issue_of(finding: Finding) -> str:
+    """M2: a finding about an access is a break; one about a risk is a risk."""
+    return "risk" if finding.risk_id else "break"
+
+
+def issue_matches(issue: str, wanted: str) -> bool:
+    return wanted == "all" or (wanted == "breaks" and issue == "break") or (wanted == "risks" and issue == "risk")
+
+
+def group_key(finding: Finding) -> str:
+    # Rows written before root-cause grouping have no group yet; they stand
+    # alone until the next reconcile fills group_id.
+    return finding.group_id or f"f-{finding.id}"
+
+
+def _aggregate_status(statuses: list[str]) -> str:
+    if "open" in statuses:
+        return "open"
+    if "acknowledged" in statuses:
+        return "acknowledged"
+    if "muted" in statuses:
+        return "muted"
+    return "accepted"
+
+
+def _active_members(db: Session, product: str = "all") -> list[tuple[Finding, Subject]]:
+    # M1: an issue is about access or about a risk; both subjects come back.
+    from ..subjects import finding_rows
+
+    return finding_rows(db, settings.tenant, Finding.status != "closed", lifecycles=product_lifecycle(product))
+
+
+def _root_hop(db: Session, grant_ids: list[str], kind: str) -> HopState | RiskStep | None:
+    from ..subjects import first_step
+
+    return first_step(db, grant_ids, kind)
+
+
+def _worded(group: dict[str, Any]) -> dict[str, Any]:
+    """The issue as it is: texts are exact where they are written (no rewriting)."""
+    return group
+
+
+def _chunks[T](items: Iterable[T], size: int = 500) -> Iterator[list[T]]:
+    buf: list[T] = []
+    for item in items:
+        buf.append(item)
+        if len(buf) >= size:
+            yield buf
+            buf = []
+    if buf:
+        yield buf
+
+
+@dataclass
+class _ParsedChange:
+    row: ChangeEventRow
+    groups: set[str]
+    people: set[str]
+
+
+@dataclass
+class _GroupBatchContext:
+    now: datetime
+    spec: Spec
+    links: dict[str, list[dict[str, Any]]]
+    steps_by_key: dict[tuple[str, str], HopState | RiskStep]
+    target_people: dict[tuple[str, str, str], set[str]]
+    changes: list[_ParsedChange]
+    problem_starts: dict[str, datetime | None]
+
+
+def _group_keys(group: str) -> set[str]:
+    key = email_key(group)
+    if not key:
+        return set()
+    return {key, key.split("@", 1)[0]}
+
+
+def _touches_parsed(change: _ParsedChange, group: str, email: str | None) -> bool:
+    group_hit = bool(_group_keys(group) & change.groups)
+    person_hit = bool(email and email_key(email) in change.people)
+    if group_hit and change.people:
+        return person_hit
+    return group_hit or (person_hit and not change.groups)
+
+
+def _compute_problem_starts(db: Session, grant_ids: set[str]) -> dict[str, datetime | None]:
+    if not grant_ids:
+        return {}
+    periods_by_grant: dict[str, list[GrantPeriod]] = {}
+    for chunk in _chunks(grant_ids, 500):
+        rows = db.scalars(
+            select(GrantPeriod)
+            .where(GrantPeriod.grant_id.in_(chunk))
+            .order_by(GrantPeriod.grant_id, GrantPeriod.first_seen_at.desc())
+        ).all()
+        for row in rows:
+            periods_by_grant.setdefault(row.grant_id, []).append(row)
+
+    finding_first_seen: dict[str, datetime] = {}
+    for chunk in _chunks(grant_ids, 500):
+        f_rows = db.execute(
+            select(Finding.grant_id, func.min(Finding.first_seen))
+            .where(Finding.grant_id.in_(chunk), Finding.status != "closed")
+            .group_by(Finding.grant_id)
+        ).all()
+        for gid, first_seen in f_rows:
+            if gid is not None and first_seen is not None:
+                finding_first_seen[gid] = first_seen
+
+    starts: dict[str, datetime | None] = {}
+    for gid in grant_ids:
+        candidates: list[datetime] = []
+        periods = periods_by_grant.get(gid, [])
+        active_period = next((p for p in periods if p.ended_at is None), None)
+        if active_period is not None:
+            earliest = active_period.first_seen_at
+            for older in periods:
+                if older.ended_at is None:
+                    continue
+                if older.result == "conformant" or older.ended_at != earliest:
+                    break
+                earliest = older.first_seen_at
+            candidates.append(earliest)
+        if gid in finding_first_seen:
+            candidates.append(finding_first_seen[gid])
+        starts[gid] = min(candidates) if candidates else None
+    return starts
+
+
+def _build_group_context(
+    db: Session,
+    grouped: dict[str, list[tuple[Finding, Subject]]],
+) -> _GroupBatchContext:
+    from ..remediation import links_by_group
+
+    now = utcnow()
+    spec = get_spec(db)
+    links = links_by_group(db, set(grouped)) if grouped else {}
+
+    grant_ids: set[str] = set()
+    risk_ids: set[str] = set()
+    root_kinds: set[str] = set()
+    targets: set[tuple[str, str, str]] = set()
+    change_grant_ids: set[str] = set()
+
+    for members in grouped.values():
+        if not members:
+            continue
+        sorted_members = sorted(
+            members,
+            key=lambda pair: (SEVERITY_RANK.get(pair[0].severity, 9), -pair[0].age_minutes, pair[1].person_name),
+        )
+        first, first_grant = sorted_members[0]
+        root_kind = first.root_kind or first.hop_kind
+        root_kinds.add(root_kind)
+        typed = first_grant.lifecycle in TYPED_LIFECYCLES
+        for _, subject in members:
+            if isinstance(subject, Risk):
+                risk_ids.add(subject.id)
+            else:
+                grant_ids.add(subject.id)
+                if subject.result != "conformant":
+                    change_grant_ids.add(subject.id)
+            if not typed:
+                targets.add((subject.baseline_id, subject.app, subject.group_name))
+
+    steps_by_key: dict[tuple[str, str], HopState | RiskStep] = {}
+    if grant_ids and root_kinds:
+        for chunk in _chunks(grant_ids, 500):
+            for hop in db.scalars(
+                select(HopState)
+                .where(HopState.grant_id.in_(chunk), HopState.kind.in_(root_kinds))
+                .order_by(HopState.grant_id, HopState.ordinal)
+            ):
+                steps_by_key.setdefault((hop.grant_id, hop.kind), hop)
+    if risk_ids and root_kinds:
+        for chunk in _chunks(risk_ids, 500):
+            for step in db.scalars(
+                select(RiskStep)
+                .where(RiskStep.risk_id.in_(chunk), RiskStep.kind.in_(root_kinds))
+                .order_by(RiskStep.risk_id, RiskStep.ordinal)
+            ):
+                steps_by_key.setdefault((step.risk_id, step.kind), step)
+
+    target_people: dict[tuple[str, str, str], set[str]] = {}
+    if targets:
+        for target_chunk in _chunks(targets, 200):
+            rows = db.execute(
+                select(Grant.baseline_id, Grant.app, Grant.group_name, Grant.person_id)
+                .where(
+                    Grant.tenant == settings.tenant,
+                    tuple_(Grant.baseline_id, Grant.app, Grant.group_name).in_(target_chunk),
+                )
+                .distinct()
+            ).all()
+            for baseline_id, app, group_name, person_id in rows:
+                target_people.setdefault((baseline_id, app, group_name), set()).add(person_id)
+
+    parsed_changes: list[_ParsedChange] = []
+    problem_starts: dict[str, datetime | None] = {}
+    if change_grant_ids:
+        raw_changes = db.scalars(
+            select(ChangeEventRow)
+            .where(
+                ChangeEventRow.tenant == settings.tenant,
+                ChangeEventRow.occurred_at >= now - RELATED_WINDOW,
+            )
+            .order_by(ChangeEventRow.occurred_at.desc())
+        ).all()
+        if raw_changes:
+            for row in raw_changes:
+                raw_groups = json.loads(row.groups or "[]")
+                groups_set = {g.split("@", 1)[0] for g in raw_groups} | set(raw_groups)
+                people_set = set(json.loads(row.people or "[]"))
+                parsed_changes.append(_ParsedChange(row=row, groups=groups_set, people=people_set))
+            problem_starts = _compute_problem_starts(db, change_grant_ids)
+
+    return _GroupBatchContext(
+        now=now,
+        spec=spec,
+        links=links,
+        steps_by_key=steps_by_key,
+        target_people=target_people,
+        changes=parsed_changes,
+        problem_starts=problem_starts,
+    )
+
+
+def _likely_cause_from_ctx(ctx: _GroupBatchContext, grant: Subject) -> dict[str, Any] | None:
+    if isinstance(grant, Risk) or grant.result == "conformant" or not ctx.changes:
+        return None
+    start = ctx.problem_starts.get(grant.id)
+    if start is None:
+        return None
+    low = start - CAUSE_BEFORE
+    high = start + CAUSE_AFTER
+    for parsed in ctx.changes:
+        if not (low <= parsed.row.occurred_at <= high):
+            continue
+        if _touches_parsed(parsed, grant.group_name, grant.person_email):
+            return change_dict(parsed.row, likely_cause=True)
+    return None
+
+
+def _group_dict(
+    db: Session,
+    gid: str,
+    members: list[tuple[Finding, Subject]],
+    incidents: dict[str, Any],
+    *,
+    ctx: _GroupBatchContext | None = None,
+) -> dict[str, Any]:
+    if ctx is None:
+        ctx = _build_group_context(db, {gid: members})
+    now = ctx.now
+    members = sorted(
+        members,
+        key=lambda pair: (SEVERITY_RANK.get(pair[0].severity, 9), -pair[0].age_minutes, pair[1].person_name),
+    )
+    first, first_grant = members[0]
+    root_kind = first.root_kind or first.hop_kind
+    grant_ids = [g.id for _, g in members]
+    sorted_ids = sorted(grant_ids)
+    root = next((ctx.steps_by_key[(sid, root_kind)] for sid in sorted_ids if (sid, root_kind) in ctx.steps_by_key), None)
+    root_note = root.note if root else None
+    if not root_note and len(grant_ids) > 1:
+        for gid_item in grant_ids:
+            hop = ctx.steps_by_key.get((gid_item, root_kind))
+            if hop and hop.note:
+                root_note = hop.note
+                break
+    impacted = sorted({(f.hop_kind, f.hop_name) for f, _ in members if f.hop_kind != root_kind})
+
+    # People, not grants: one person can hold two grants for the same group
+    # (GCP group path and federation path).
+    typed = first_grant.lifecycle in TYPED_LIFECYCLES
+    if typed:
+        expected = len(members)
+    else:
+        targets = {(g.baseline_id, g.app, g.group_name) for _, g in members}
+        people_in_targets: set[str] = set()
+        for target in targets:
+            people_in_targets |= ctx.target_people.get(target, set())
+        expected = len(people_in_targets) or len(members)
+    displayed_app = "idp" if root_kind in {"push", "rule", "idp_group", "idp_profile"} else first_grant.app
+
+    statuses = [_effective_status(f, now) for f, _ in members]
+    assignees = sorted({f.assignee for f, _ in members if f.assignee})
+    severity = min((f.severity for f, _ in members), key=lambda s: SEVERITY_RANK.get(s, 9))
+    computed = min((f.computed_severity or f.severity for f, _ in members), key=lambda s: SEVERITY_RANK.get(s, 9))
+    kind = Counter(f.kind for f, _ in members).most_common(1)[0][0]
+    incident = incidents.get(first_grant.app)
+    # The worst phase among the people it affects, and the SLA that applies.
+    phase = min((phase_of(g) for _, g in members), key=lambda p: PHASE_RANK[p])
+    sla = sla_minutes_for(first_grant.lifecycle, ctx.spec) if phase != "no_sla" else None
+    # M3: one title for the list, the issue page, and the Overview.
+    from ..finding_types import get as finding_type
+    from ..titles import issue_title
+
+    ftype = finding_type(first.type_id) if first.type_id else None
+    title, line = issue_title(
+        issue=issue_of(first), kind=kind, root_kind=root_kind,
+        root_name=root.name if root else first.hop_name, app=displayed_app, group=first_grant.group_name,
+        short=ftype.short if ftype and ftype.kind == "type" else None,
+        members=[(g.person_id, g.person_name, g.actual if typed else None) for _, g in members],
+        impacted=[n for k, n in impacted] if impacted else None,
+        baseline_id=first_grant.baseline_id,
+    )
+
+    return _worded({
+        "id": gid,
+        "title": title,
+        "line": line,
+        "root": {
+            "kind": root_kind,
+            "name": root.name if root else first.hop_name,
+            "status": root.status if root else None,
+            "detail": root.detail if root else None,
+            "evidence": root.evidence if root else None,
+            "note": root_note,
+            # True when the root is upstream of what failed (e.g. a push that
+            # stranded app memberships), not the failing hop itself.
+            "upstream": bool(impacted),
+        },
+        "impacted": [{"kind": k, "name": n} for k, n in impacted],
+        "app": displayed_app,
+        "group": first_grant.group_name,
+        "baseline_id": first_grant.baseline_id,
+        "chain": first_grant.chain,
+        "kind": kind,
+        # M2: break (an access) or risk (a configuration or account problem).
+        "issue": issue_of(first),
+        # M8: the lifecycle of the access (active, mover, leaver); a risk's source.
+        "lifecycle": first_grant.lifecycle,
+        "phase": phase,
+        "sla_minutes": sla,
+        "severity": severity,
+        "computed_severity": computed,
+        "type_id": first.type_id,
+        "status": _aggregate_status(statuses),
+        "by_status": dict(Counter(statuses)),
+        "assignees": assignees,
+        "blast_radius": {"affected": len(members), "expected": expected},
+        "oldest_age_minutes": max(f.age_minutes for f, _ in members),
+        "first_seen": min(f.first_seen for f, _ in members),
+        "last_seen": max(f.last_seen for f, _ in members),
+        "vendor_incident": incident_dict(incident),
+        # The change most likely behind this root cause, if one was recorded.
+        "likely_cause": next((lc for _, g in members if (lc := _likely_cause_from_ctx(ctx, g)) is not None), None),
+        # S3: tickets and messages where the team handles this root cause.
+        "links": ctx.links.get(gid, []),
+        "members": [
+            {
+                "finding_id": f.id,
+                # M1: the subject is an access or a risk; the other id is None.
+                "grant_id": f.grant_id,
+                "risk_id": f.risk_id,
+                "person": {"id": g.person_id, "name": g.person_name, "email": g.person_email},
+                # A finding type's row: what is specific to this item (v0.55.0), or the affected group/resource.
+                "detail": g.actual if typed else (
+                    f"{g.app} · {g.group_name}" if g.app != displayed_app and g.group_name else (g.group_name or None)
+                ),
+                "hop": {"kind": f.hop_kind, "name": f.hop_name},
+                "kind": f.kind,
+                "severity": f.severity,
+                "status": status,
+                "age_minutes": f.age_minutes,
+                "assignee": f.assignee,
+                "note": f.note,
+                "muted_until": f.muted_until,
+            }
+            for (f, g), status in zip(members, statuses, strict=True)
+        ],
+    })
+
+
+def _grouped(db: Session, product: str = "all") -> dict[str, list[tuple[Finding, Subject]]]:
+    groups: dict[str, list[tuple[Finding, Subject]]] = {}
+    for finding, grant in _active_members(db, product):
+        groups.setdefault(group_key(finding), []).append((finding, grant))
+    return groups
+
+
+def _links(db: Session, gid: str) -> list[dict[str, Any]]:
+    from ..remediation import links_by_group
+
+    return links_by_group(db, {gid}).get(gid, [])

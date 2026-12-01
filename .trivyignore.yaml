@@ -1,0 +1,16 @@
+# Accepted container image vulnerabilities (#8).
+# Add entries under `vulnerabilities:` only with a clear `statement` (reason)
+# and `expired_at` (YYYY-MM-DD) review date:
+#
+# vulnerabilities:
+#   - id: CVE-2026-0000
+#     expired_at: 2026-12-31
+#     statement: Reason the finding does not apply or is accepted until upstream fix.
+vulnerabilities:
+  - id: CVE-2025-47273
+    expired_at: 2027-05-25
+    statement: >-
+      False positive on Trivy Target "Python" reporting setuptools 70.3.0;
+      requirements/build.txt installs setuptools 84.2.1 (verified in
+      sbom.spdx.json and site-packages/setuptools-84.2.1.dist-info) and
+      setuptools is not used at runtime.

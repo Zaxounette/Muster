@@ -1,0 +1,331 @@
+name: ci
+
+# Every push and pull request: tests on SQLite and on Postgres, the frontend,
+# E2E browser checks, the image for amd64 and arm64 (not pushed), and a smoke
+# test of the image.
+# A v* tag (created by a person, never by CI) also publishes the image to GHCR,
+# with SBOM and provenance attestations and a keyless Sigstore cosign signature.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/zaxounette/muster
+
+# Actions are pinned to a commit SHA (the tag in the comment); Dependabot
+# proposes updates (.github/dependabot.yml).
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      postgres: ${{ steps.filter.outputs.postgres }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+      image: ${{ steps.filter.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: github.event_name == 'pull_request'
+      - id: filter
+        run: |
+          set_all_true() {
+            for k in backend postgres frontend e2e image; do
+              echo "$k=true" >> "$GITHUB_OUTPUT"
+            done
+          }
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            set_all_true
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          changed="$(git diff --name-only FETCH_HEAD HEAD)"
+          echo "Changed files:"
+          echo "$changed"
+          if echo "$changed" | grep -qE '^\.github/workflows/ci\.yml$'; then
+            set_all_true
+            exit 0
+          fi
+          check_match() {
+            if echo "$changed" | grep -qE "$2"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          check_match backend '^(src/|tests/|migrations/|specs/|scripts/|requirements/|pyproject\.toml$|alembic\.ini$)'
+          check_match postgres '^(migrations/|src/muster/|requirements/|pyproject\.toml$|alembic\.ini$)'
+          check_match frontend '^frontend/'
+          check_match e2e '^(frontend/|src/muster/(api|api_queries|auth|security|main|spec_api|spec_baselines|users|tokens|setup|directory|inventory|connector_store|finding_types|capabilities|changes|coverage|gaps|leavers|remediation|account)\.py$|src/muster/groups/)'
+          check_match image '^(Dockerfile$|\.dockerignore$|\.trivyignore\.yaml$|scripts/ci-smoke\.sh$|requirements/|pyproject\.toml$)'
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      # Locked installs only (requirements/README.md): exact versions, SHA-256 checked.
+      - run: pip install --require-hashes -r requirements/build.txt
+      - run: pip install --require-hashes --no-deps -r requirements/dev.txt
+      - run: pip install --no-deps --no-build-isolation -e .
+      - run: pip check
+      - name: Lockfiles satisfy pyproject.toml
+        run: python scripts/check_lock.py
+      - run: mypy
+      - name: Lint (ruff)
+        run: ruff check src tests migrations
+      - name: Known vulnerabilities in dependencies
+        run: pip-audit --skip-editable
+      - run: python -m pytest
+      - name: Baseline unit tests
+        run: python -m muster.spec_test specs/acme.yaml specs/acme.tests.yaml
+
+  backend-postgres:
+    needs: changes
+    if: needs.changes.outputs.postgres == 'true'
+    # Production runs on Postgres; the job above runs on SQLite. Here:
+    # every migration up, down to base and up again, the models against the
+    # migrated schema, then the whole suite.
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        # postgres:16-alpine (multi-arch index), the image the Compose files use.
+        # Dependabot does not update service images: bump this digest by hand.
+        image: postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        env:
+          POSTGRES_USER: muster
+          POSTGRES_PASSWORD: muster
+          POSTGRES_DB: muster_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U muster -d muster_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MUSTER_DATABASE_URL: postgresql+psycopg://muster:muster@localhost:5432/muster_test
+      MUSTER_TEST_DATABASE_URL: postgresql+psycopg://muster:muster@localhost:5432/muster_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - run: pip install --require-hashes -r requirements/build.txt
+      - run: pip install --require-hashes --no-deps -r requirements/dev.txt
+      - run: pip install --no-deps --no-build-isolation -e .
+      - name: Migrations up, down to base, up again
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+      - name: Models match the migrated schema
+        run: alembic check
+      - name: Backend tests on Postgres (the suite drops and recreates the schema)
+        run: python -m pytest
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    # Golden scenarios in a real browser against the app (demo_data tenant and
+    # a zero-connector install), with a French browser locale.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - run: pip install --require-hashes -r requirements/build.txt
+      - run: pip install --require-hashes --no-deps -r requirements/runtime.txt
+      - run: pip install --no-deps --no-build-isolation .
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npx playwright test
+        working-directory: frontend
+        env:
+          E2E_PYTHON: python
+          MUSTER_CONNECTORS: demo_data
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
+
+  image:
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - if: github.event_name != 'pull_request'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build for amd64 and arm64
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            REVISION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build amd64 for the smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: muster:ci
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            REVISION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # The checks run inside the container (its own loopback), so the runner
+      # never connects to a local address. A container that exits fails the
+      # step at once, with its logs.
+      - name: Smoke test (default config, SQLite)
+        run: bash scripts/ci-smoke.sh muster
+      - name: Smoke test with a read-only root filesystem
+        # /data is a tmpfs owned by the image's user (uid 10001), as a volume
+        # would be in production.
+        run: bash scripts/ci-smoke.sh muster-ro --read-only --tmpfs /tmp --tmpfs /data:uid=10001,gid=10001,mode=0700
+      - name: Generate SBOM (SPDX JSON)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: muster:ci
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-sbom
+          path: sbom.spdx.json
+      - name: Scan image for fixable High/Critical vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.2
+          image-ref: muster:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore.yaml
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [changes, backend, backend-postgres, frontend, e2e, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # A tag v1.2.3 publishes only if pyproject.toml says 1.2.3 (tests keep
+      # __version__, compose defaults and the dashboard on the same value).
+      - name: The tag matches the version in pyproject.toml
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          have="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          if [ "$tag" != "$have" ]; then
+            echo "::error::tag $GITHUB_REF_NAME but pyproject.toml says $have; release from a merged release PR"
+            exit 1
+          fi
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            REVISION=${{ github.sha }}
+          # Pinned by multi-arch index digest; Dependabot does not update
+          # build-push-action inputs. To refresh:
+          #   docker buildx imagetools inspect docker.io/docker/buildkit-syft-scanner:stable-1
+          sbom: generator=docker.io/docker/buildkit-syft-scanner:stable-1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
+          provenance: mode=max
+          cache-from: type=gha
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.3 (there is no v4 tag)
+        with:
+          cosign-release: v3.1.4
+      - name: Sign the image with keyless Sigstore
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      - name: Verify the keyless Sigstore signature
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          cosign verify \
+            --certificate-identity-regexp "^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/ci\.yml@refs/tags/v" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "${IMAGE}@${DIGEST}" > /dev/null

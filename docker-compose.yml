@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: baseline
+      POSTGRES_PASSWORD: baseline
+      POSTGRES_DB: baseline
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U baseline -d baseline"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      MUSTER_ENV: dev
+      MUSTER_CONNECTORS: demo_data
+      # Development only: no sign-in, anyone who reaches port 8080 has every
+      # permission. Production: deploy/compose.production.yaml (team mode).
+      MUSTER_ALLOW_OPEN_API: "true"
+      MUSTER_DATABASE_URL: postgresql+psycopg://baseline:baseline@db:5432/baseline
+      MUSTER_SPEC_PATH: /app/specs/acme.yaml
+      MUSTER_TIER_FAST_SECONDS: "300"
+      MUSTER_TIER_MEDIUM_SECONDS: "900"
+      MUSTER_TIER_FULL_SECONDS: "3600"
+      MUSTER_LOG_LEVEL: INFO
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz').status==200 else 1)\""]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  pgdata:
