@@ -114,13 +114,20 @@ def ensure_dev_secret_key(cfg: Settings, key_path: Path | None = None) -> bool:
     if target.is_symlink():
         raise SecretError(f"refusing to use symlinked dev secret key: {target}")
     flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(target, flags, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(generated + "\n")
-    if os.name != "nt":
-        os.chmod(target, 0o600)
+    try:
+        fd = os.open(target, flags, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(generated + "\n")
+        if os.name != "nt":
+            os.chmod(target, 0o600)
+        log.info("generated local dev secret key at %s", target)
+    except OSError as exc:
+        log.warning(
+            "could not write local dev secret key to %s (%s); using an ephemeral in-memory key",
+            target,
+            type(exc).__name__,
+        )
     cfg.secret_key = generated
-    log.info("generated local dev secret key at %s", target)
     return True
 
 
