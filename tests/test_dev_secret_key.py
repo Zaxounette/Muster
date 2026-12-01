@@ -77,3 +77,20 @@ def test_symlinked_secret_key_is_rejected(
 
     assert cfg.secret_key == ""
     assert target.read_text(encoding="utf-8") == "original\n"
+
+
+def test_unwritable_dir_falls_back_to_ephemeral_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    key_file = tmp_path / ".muster_secret_key"
+
+    def deny_open(*_args: object, **_kwargs: object) -> int:
+        raise PermissionError("read-only filesystem")
+
+    monkeypatch.setattr(os, "open", deny_open)
+    cfg = Settings(env="dev", secret_key="")
+
+    assert ensure_dev_secret_key(cfg, key_file) is True
+    assert cfg.secret_key
+    Fernet(cfg.secret_key.encode())
+    assert not key_file.exists()
