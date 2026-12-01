@@ -17,3 +17,36 @@
 package muster.checks.gcp_broad_sa_impersonation
 
 import rego.v1
+
+_broad_impersonation_roles := {
+	"roles/iam.serviceAccountTokenCreator",
+	"roles/iam.serviceAccountKeyAdmin",
+	"roles/iam.serviceAccountAdmin",
+}
+
+_is_broad_scope(scope) if {
+	startswith(scope, "projects/")
+}
+
+_is_broad_scope(scope) if {
+	startswith(scope, "folders/")
+}
+
+_is_broad_scope(scope) if {
+	startswith(scope, "organizations/")
+}
+
+deny contains finding if {
+	some b in input.iam_bindings
+	not b.early_handled
+	b.role in _broad_impersonation_roles
+	_is_broad_scope(b.scope)
+	finding := {
+		"app": "gcp",
+		"subject": concat("", [b.member, " · ", b.role, " on ", b.scope]),
+		"severity": "high",
+		"step_kind": "app_state",
+		"item": concat("", ["broad service account impersonation role ", b.role, " on ", b.scope, b.cond_suffix]),
+		"raw": b.raw,
+	}
+}

@@ -16,3 +16,17 @@
 package muster.checks.cloud_identity_fallback
 
 import rego.v1
+
+deny contains finding if {
+	input.has_active_emails == true
+	some u in input.users
+	not u.inactive
+	not u.email in input.active_emails
+	finding := {
+		"subject": u.email,
+		"item": "active in Workspace while not active in Okta (retains Cloud Identity / GCP / Group access)",
+		"severity": "high",
+		"app": "workspace",
+		"raw": u.raw,
+	}
+}

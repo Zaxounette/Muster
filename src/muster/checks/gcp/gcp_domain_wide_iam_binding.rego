@@ -16,3 +16,17 @@
 package muster.checks.gcp_domain_wide_iam_binding
 
 import rego.v1
+
+deny contains finding if {
+	some b in input.iam_bindings
+	startswith(b.member, "domain:")
+	dom_name := trim_space(substring(b.member, count("domain:"), -1))
+	finding := {
+		"app": "gcp",
+		"subject": concat("", [b.member, " · ", b.role, " on ", b.scope]),
+		"severity": "high",
+		"step_kind": "app_state",
+		"item": concat("", ["every account in ", dom_name, " (including movers, contractors, and fallback accounts) can reach ", b.role, " on ", b.scope, " outside baselines", b.cond_suffix]),
+		"raw": b.raw,
+	}
+}

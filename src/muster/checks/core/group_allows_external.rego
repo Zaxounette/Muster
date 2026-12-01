@@ -14,3 +14,16 @@
 package muster.checks.group_allows_external
 
 import rego.v1
+
+deny contains finding if {
+	some g in input.groups
+	g.settings != null
+	g.in_cloud == true
+	g.allows_external == true
+	finding := {
+		"subject": g.key,
+		"item": "allows members outside the domain · has a Google Cloud binding",
+		"app": "workspace",
+		"raw": g.settings,
+	}
+}

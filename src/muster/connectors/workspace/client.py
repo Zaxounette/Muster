@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 import httpx
 
+from ...rego.engine import BUILTIN_CHECKS_DIR, RegoEngine
 from ...textkeys import domain_key, email_key
 from ...timeutil import parse_instant
 from ..base import ConnectorError, Usage, raw_http, raw_json
@@ -79,6 +80,28 @@ GOOGLE_FINDING_TYPES = (
     "workspace_ou_mismatch", "workspace_license_missing", "suspended_holds_license", "hidden_gal_unmanaged",
     "provisioning_admin_broken",
 )
+
+_WORKSPACE_GROUP_REGO_CODES = frozenset({
+    "group_external_members",
+    "group_self_join",
+    "group_allows_external",
+    "group_who_can_add",
+    "group_unexpected_owner",
+    "group_is_dynamic",
+    "group_contains_org_wide",
+    "suspended_in_privileged_group",
+})
+_WORKSPACE_OU_LICENSE_GAL_REGO_CODES = frozenset({
+    "workspace_ou_mismatch",
+    "workspace_license_missing",
+    "suspended_holds_license",
+    "hidden_gal_unmanaged",
+})
+_WORKSPACE_ADMIN_FALLBACK_REGO_CODES = frozenset({
+    "inactive_admin_role",
+    "break_glass_no_2sv",
+    "cloud_identity_fallback",
+})
 
 _HIGH_PRIV_EXACT = frozenset({
     "https://mail.google.com/",
@@ -697,102 +720,70 @@ class WorkspaceConnector:
                          if app == "workspace" or (app == "gcp" and path != "federation")})
         if google:
             def _group_issues() -> list[ConfigIssue]:
-                group_out: list[ConfigIssue] = []
+                from ...rego.engine import BUILTIN_CHECKS_DIR, RegoEngine
+
                 cloud = {g for g, app in google if app == "gcp"}
                 internal = self.internal_domains()
+                groups_data: list[dict[str, Any]] = []
                 for group in sorted({g for g, _ in google}):
                     key = self._group_key(group)
                     bound = " · the group has a GCP binding" if group in cloud else ""
                     paths, _cut = self.member_paths(group)
                     records = dict(self._records.get((group, False), {}))
                     settings = self.group_settings(group)
-                    allows = None if settings is None else str(settings.get("allowExternalMembers", "")).lower() == "true"
-                    seen_external: set[str] = set()
-                    for email, path in sorted(paths.items()):
-                        u = users_by_email.get(email)
-                        if u is not None and (u.get("suspended") or u.get("archived")):
-                            state = "archived" if u.get("archived") else "suspended"
-                            via = f" through {self.path_text(path)}" if path else ""
-                            group_out.append(google_issue(
-                                "suspended_in_privileged_group",
-                                email,
-                                f"{state} in Workspace; still in {key}{via}{bound}",
-                                "high",
-                                raw=raw_json({"group": key, "path": list(path), "user": u}),
-                            ))
-                        if email.rsplit("@", 1)[-1] in internal:
-                            continue
-                        seen_external.add(email)
-                        via = f" through {self.path_text(path)}" if path else ""
-                        member_rec = self._records.get((path[-1] if path else group, False), {}).get(email)
-                        group_out.append(google_issue(
-                            "group_external_members", email,
-                            f"in {key}{via}{bound} · {CLASSIFIED}",
-                            "high" if group in cloud else None,
-                            raw=raw_json({"group": key, "path": list(path), "member": member_rec or {"email": email}})))
-                    for email, record in sorted(records.items()):
-                        if email in seen_external or email.rsplit("@", 1)[-1] in internal:
-                            continue
-                        if str(record.get("type") or "USER").upper() == "GROUP":
-                            group_out.append(google_issue(
-                                "group_external_members", email,
-                                f"external group in {key}{bound} · {CLASSIFIED}",
-                                "high" if group in cloud else None,
-                                raw=raw_json({"group": key, "member": record})))
-                    for email, record in sorted(records.items()):
-                        member_type = str(record.get("type") or "USER").upper()
-                        role = str(record.get("role") or "").upper()
-                        if member_type == "USER" and role in {"OWNER", "MANAGER"} and email != self._okta_api_admin:
-                            group_out.append(google_issue(
-                                "group_unexpected_owner", email,
-                                f"holds {role} role in {key}{bound}",
-                                "high" if group in cloud else None,
-                                raw=raw_json({"group": key, "member": record}),
-                            ))
-                    for path, member in self._customer_member_paths(group):
-                        via = f" through {self.path_text(path)}" if path else ""
-                        group_out.append(google_issue(
-                            "group_contains_org_wide", key,
-                            f"contains all-users CUSTOMER member{via}{bound}",
-                            "high",
-                            raw=raw_json({"group": key, "path": list(path), "member": member}),
-                        ))
+                    allows = False if settings is None else str(settings.get("allowExternalMembers", "")).lower() == "true"
                     dynamic_meta = self._dynamic_group_metadata(key)
-                    if dynamic_meta is not None:
-                        group_out.append(google_issue(
-                            "group_is_dynamic", key,
-                            f"is a Google Dynamic Group; Okta Group Push cannot manage membership{bound}",
-                            "high" if group in cloud else None,
-                            raw=raw_json(dynamic_meta),
-                        ))
-                    if settings is None:
-                        continue
-                    join = str(settings.get("whoCanJoin") or "")
-                    if join in OPEN_JOIN:
-                        who = "anyone in the domain" if join == "ALL_IN_DOMAIN_CAN_JOIN" else "anyone"
-                        group_out.append(google_issue("group_self_join", key, f"{who} can join without approval{bound}",
-                                                      "high" if group in cloud else None, raw=raw_json(settings)))
-                    if allows and group in cloud:
-                        group_out.append(google_issue("group_allows_external", key,
-                                                      "allows members outside the domain · has a Google Cloud binding",
-                                                      raw=raw_json(settings)))
-                    moderate = str(settings.get("whoCanModerateMembers") or "")
-                    add = str(settings.get("whoCanAdd") or "")
-                    if moderate in OPEN_MODERATE or add in OPEN_ADD:
-                        who_add = (
-                            "anyone in the group"
-                            if moderate == "ALL_MEMBERS" or add == "ALL_MEMBERS_CAN_ADD"
-                            else "owners and managers"
-                            if moderate == "OWNERS_AND_MANAGERS"
-                            else "owners"
-                        )
-                        group_out.append(google_issue(
-                            "group_who_can_add", key,
-                            f"{who_add} can add members outside the push{bound}",
-                            "high" if group in cloud else None,
-                            raw=raw_json(settings),
-                        ))
-                return group_out
+                    groups_data.append({
+                        "key": key,
+                        "in_cloud": group in cloud,
+                        "bound": bound,
+                        "settings": settings,
+                        "allows_external": allows,
+                        "dynamic_meta": dynamic_meta,
+                        "member_paths": [
+                            {
+                                "email": email,
+                                "domain": email.rsplit("@", 1)[-1],
+                                "via": f" through {self.path_text(path)}" if path else "",
+                                "path": list(path),
+                                "record": (
+                                    self._records.get((path[-1] if path else group, False), {}).get(email)
+                                    or {"email": email}
+                                ),
+                                "user": users_by_email.get(email),
+                            }
+                            for email, path in sorted(paths.items())
+                        ],
+                        "direct_records": [
+                            {
+                                "email": email,
+                                "domain": email.rsplit("@", 1)[-1],
+                                "type": str(record.get("type") or "USER").upper(),
+                                "role": str(record.get("role") or "").upper(),
+                                "record": record,
+                            }
+                            for email, record in sorted(records.items())
+                        ],
+                        "customer_members": [
+                            {
+                                "via": f" through {self.path_text(path)}" if path else "",
+                                "path": list(path),
+                                "member": member,
+                            }
+                            for path, member in self._customer_member_paths(group)
+                        ],
+                    })
+                rego_input = {
+                    "okta_api_admin": self._okta_api_admin,
+                    "internal_domains": sorted(internal),
+                    "classified_note": CLASSIFIED,
+                    "groups": groups_data,
+                }
+                engine = RegoEngine((BUILTIN_CHECKS_DIR / "core",))
+                return sorted(
+                    engine.evaluate(rego_input, only=set(_WORKSPACE_GROUP_REGO_CODES)),
+                    key=lambda issue: (issue.code, issue.subject, issue.item),
+                )
 
             issues += _run_section(
                 "Workspace groups",
@@ -886,9 +877,7 @@ class WorkspaceConnector:
         users_by_email: dict[str, dict[str, Any]],
     ) -> list[ConfigIssue]:
         """#218: expected_ou mismatch, missing/suspended licenses, and hidden-from-GAL unmanaged accounts."""
-        issues: list[ConfigIssue] = []
-
-        # 1. Organizational Unit (OU) verification against baseline expected_ou.
+        ou_checks: list[dict[str, Any]] = []
         for group, expected_ou in sorted(context.expected_ous):
             expected_norm = expected_ou.strip()
             if not expected_norm:
@@ -899,17 +888,14 @@ class WorkspaceConnector:
                 u = users_by_email.get(email)
                 if u is None or u.get("suspended") or u.get("archived"):
                     continue
-                actual_ou = str(u.get("orgUnitPath") or "/")
-                if actual_ou != expected_norm:
-                    issues.append(google_issue(
-                        "workspace_ou_mismatch",
-                        email,
-                        f"orgUnitPath {actual_ou} != expected {expected_norm} (group {key})",
-                        "medium",
-                        raw=raw_json({"group": key, "expected_ou": expected_norm, "user": u}),
-                    ))
+                ou_checks.append({
+                    "group_key": key,
+                    "expected_ou": expected_norm,
+                    "email": email,
+                    "actual_ou": str(u.get("orgUnitPath") or "/"),
+                    "user": u,
+                })
 
-        # 2 & 3. Opt-in license assignments (coverage gap when scope missing/denied).
         customer_id = next((str(u.get("customerId")) for u in users if u.get("customerId")), "my_customer")
         try:
             licenses = self.license_assignments(customer_id)
@@ -918,63 +904,54 @@ class WorkspaceConnector:
                 "workspace licenses", str(gap), ("workspace_license_missing", "suspended_holds_license"),
             ))
             licenses = None
+
+        baseline_members: set[str] = set()
         if licenses is not None:
             ws_groups = sorted({g for app, _path, g in context.grants if app == "workspace"})
-            baseline_members: set[str] = set()
             for g in ws_groups:
                 paths, _cut = self.member_paths(g)
                 baseline_members.update(paths)
-            for user in users:
-                email = email_key(user.get("primaryEmail"))
-                if not email:
-                    continue
-                user_licenses = licenses.get(email, [])
-                suspended = bool(user.get("suspended") or user.get("archived"))
-                if not suspended and email in baseline_members and not user_licenses:
-                    issues.append(google_issue(
-                        "workspace_license_missing",
-                        email,
-                        "active baseline user has no Workspace license assigned",
-                        "high",
-                        raw=raw_json({"user": user, "licenses": user_licenses}),
-                    ))
-                elif suspended and user_licenses:
-                    skus = ", ".join(sorted({str(item.get("skuName") or item.get("skuId") or "seat") for item in user_licenses}))
-                    issues.append(google_issue(
-                        "suspended_holds_license",
-                        email,
-                        f"suspended user still holds Workspace license ({skus})",
-                        "low",
-                        raw=raw_json({"user": user, "licenses": user_licenses}),
-                    ))
 
-        # 4. Hidden from Global Address List (unmanaged / leaver active accounts).
-        if context.active_emails:
-            for user in users:
-                if user.get("suspended") or user.get("archived"):
-                    continue
-                if user.get("includeInGlobalAddressList") is False:
-                    email = email_key(user.get("primaryEmail"))
-                    if email and email not in context.active_emails:
-                        issues.append(google_issue(
-                            "hidden_gal_unmanaged",
-                            email,
-                            "active unmanaged or leaver account is hidden from the Global Address List",
-                            "medium",
-                            raw=raw_json(user),
-                        ))
-        return issues
+        users_data: list[dict[str, Any]] = []
+        for user in users:
+            email = email_key(user.get("primaryEmail"))
+            if not email:
+                continue
+            user_licenses = licenses.get(email, []) if licenses is not None else []
+            skus = ", ".join(sorted({str(item.get("skuName") or item.get("skuId") or "seat") for item in user_licenses}))
+            users_data.append({
+                "email": email,
+                "suspended": bool(user.get("suspended") or user.get("archived")),
+                "licenses": user_licenses,
+                "skus": skus,
+                "include_in_gal": user.get("includeInGlobalAddressList"),
+                "raw": user,
+            })
+
+        rego_input = {
+            "ou_checks": ou_checks,
+            "licenses_checked": licenses is not None,
+            "baseline_members": sorted(baseline_members),
+            "has_active_emails": bool(context.active_emails),
+            "active_emails": sorted(context.active_emails),
+            "users": users_data,
+        }
+        engine = RegoEngine((BUILTIN_CHECKS_DIR / "core",))
+        return sorted(
+            engine.evaluate(rego_input, only=set(_WORKSPACE_OU_LICENSE_GAL_REGO_CODES)),
+            key=lambda issue: (issue.code, issue.subject, issue.item),
+        )
 
     def _admin_and_fallback_issues(
         self, context: ConfigAuditContext, users: list[dict[str, Any]],
     ) -> list[ConfigIssue]:
         """#223: inactive admin roles, Super Admins without 2SV, and Cloud Identity Free fallback."""
-        issues: list[ConfigIssue] = []
         admins = self.admin_assignments(users)
         if self._privilege_unread:
             self._config_unread.append(ConfigUnread(
                 "admin role assignments", self._privilege_unread, ("inactive_admin_role",),
             ))
+        users_data: list[dict[str, Any]] = []
         for user in users:
             email = email_key(user.get("primaryEmail"))
             if not email:
@@ -985,32 +962,26 @@ class WorkspaceConnector:
             priv = admin_info.get("privilege") or (
                 "Super Admin" if user.get("isAdmin") else "Delegated Admin" if user.get("isDelegatedAdmin") else ""
             )
-            if (suspended or archived) and priv:
-                state = "archived" if archived else "suspended"
-                issues.append(google_issue(
-                    "inactive_admin_role",
-                    email,
-                    f"{state} in Workspace; still holds {priv}",
-                    "high",
-                    raw=raw_json({"user": user, "admin": admin_info}),
-                ))
-            if user.get("isAdmin") and user.get("isEnrolledIn2Sv") is False:
-                issues.append(google_issue(
-                    "break_glass_no_2sv",
-                    email,
-                    "Workspace Super Admin has 2-step verification off",
-                    "high",
-                    raw=raw_json(user),
-                ))
-            if not suspended and not archived and context.active_emails and email not in context.active_emails:
-                issues.append(google_issue(
-                    "cloud_identity_fallback",
-                    email,
-                    "active in Workspace while not active in Okta (retains Cloud Identity / GCP / Group access)",
-                    "high",
-                    raw=raw_json(user),
-                ))
-        return issues
+            users_data.append({
+                "email": email,
+                "inactive": suspended or archived,
+                "state": "archived" if archived else "suspended",
+                "privilege": priv,
+                "is_admin": bool(user.get("isAdmin")),
+                "is_enrolled_in_2sv": user.get("isEnrolledIn2Sv"),
+                "admin_info": admin_info,
+                "raw": user,
+            })
+        rego_input = {
+            "has_active_emails": bool(context.active_emails),
+            "active_emails": sorted(context.active_emails),
+            "users": users_data,
+        }
+        engine = RegoEngine((BUILTIN_CHECKS_DIR / "core",))
+        return sorted(
+            engine.evaluate(rego_input, only=set(_WORKSPACE_ADMIN_FALLBACK_REGO_CODES)),
+            key=lambda issue: (issue.code, issue.subject, issue.item),
+        )
 
     def _provisioning_admin_issues(self, context: ConfigAuditContext) -> list[ConfigIssue]:
         """#215: Verify the configured Okta->Workspace provisioning admin SPOF is active & admin."""

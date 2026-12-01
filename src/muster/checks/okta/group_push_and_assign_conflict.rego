@@ -9,9 +9,27 @@
 #   short: Dual-use push and assign group
 #   severity: high
 #   step: push
-#   updated: '2026-11-28'
+#   updated: '2026-12-01'
 #   fix:
 #   - Use one group for App Assignment and a separate group for Group Push.
 package muster.checks.group_push_and_assign_conflict
 
 import rego.v1
+
+deny contains finding if {
+	some gid in input.assigned_group_ids
+	gid in input.pushed_group_ids
+	gname := object.get(input.group_names, gid, gid)
+	finding := {
+		"app": "idp",
+		"subject": concat("", [input.app_label, " · ", gname]),
+		"item": "group is both assigned to the app and pushed via Group Push",
+		"severity": "high",
+		"step_kind": "push",
+		"raw": {
+			"app": input.app_label,
+			"group_id": gid,
+			"group_name": gname,
+		},
+	}
+}

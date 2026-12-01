@@ -17,3 +17,19 @@
 package muster.checks.group_is_dynamic
 
 import rego.v1
+
+_sev(g) := "high" if {
+	g.in_cloud == true
+} else := null
+
+deny contains finding if {
+	some g in input.groups
+	g.dynamic_meta != null
+	finding := {
+		"subject": g.key,
+		"item": concat("", ["is a Google Dynamic Group; Okta Group Push cannot manage membership", g.bound]),
+		"severity": _sev(g),
+		"app": "workspace",
+		"raw": g.dynamic_meta,
+	}
+}

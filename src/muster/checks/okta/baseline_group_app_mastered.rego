@@ -9,9 +9,24 @@
 #   short: Baseline group is app-mastered
 #   severity: high
 #   step: rule
-#   updated: '2026-11-28'
+#   updated: '2026-12-01'
 #   fix:
 #   - Target an OKTA_GROUP in the baseline, or manage membership in the mastering source app.
 package muster.checks.baseline_group_app_mastered
 
 import rego.v1
+
+deny contains finding if {
+	some g in input.groups
+	g.name != ""
+	g.name in input.baseline_groups
+	g.type == "APP_GROUP"
+	finding := {
+		"app": "idp",
+		"subject": g.name,
+		"item": "group type is APP_GROUP; Okta group rules cannot manage its membership",
+		"severity": "high",
+		"step_kind": "rule",
+		"raw": g.raw,
+	}
+}

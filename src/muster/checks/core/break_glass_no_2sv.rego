@@ -15,3 +15,16 @@
 package muster.checks.break_glass_no_2sv
 
 import rego.v1
+
+deny contains finding if {
+	some u in input.users
+	u.is_admin == true
+	u.is_enrolled_in_2sv == false
+	finding := {
+		"subject": u.email,
+		"item": "Workspace Super Admin has 2-step verification off",
+		"severity": "high",
+		"app": "workspace",
+		"raw": u.raw,
+	}
+}

@@ -9,9 +9,21 @@
 #   severity: low
 #   step: rule
 #   group: limits
-#   updated: '2026-11-30'
+#   updated: '2026-12-01'
 #   fix:
 #   - Split the rule before it reaches the 100-group limit.
 package muster.checks.rule_targets
 
 import rego.v1
+
+deny contains finding if {
+	some rule in input.rules
+	rule.target_count > input.target_limit * 0.9
+	finding := {
+		"app": "idp",
+		"subject": concat("", ["rule ", rule.name]),
+		"item": concat("", [format_int(rule.target_count, 10), " of ", format_int(input.target_limit, 10), " target groups"]),
+		"severity": "low",
+		"raw": rule.raw,
+	}
+}

@@ -17,3 +17,22 @@
 package muster.checks.group_unexpected_owner
 
 import rego.v1
+
+_sev(g) := "high" if {
+	g.in_cloud == true
+} else := null
+
+deny contains finding if {
+	some g in input.groups
+	some r in g.direct_records
+	r.type == "USER"
+	r.role in {"OWNER", "MANAGER"}
+	r.email != input.okta_api_admin
+	finding := {
+		"subject": r.email,
+		"item": concat("", ["holds ", r.role, " role in ", g.key, g.bound]),
+		"severity": _sev(g),
+		"app": "workspace",
+		"raw": {"group": g.key, "member": r.record},
+	}
+}

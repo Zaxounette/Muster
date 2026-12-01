@@ -15,3 +15,15 @@
 package muster.checks.workspace_ou_mismatch
 
 import rego.v1
+
+deny contains finding if {
+	some entry in input.ou_checks
+	entry.actual_ou != entry.expected_ou
+	finding := {
+		"subject": entry.email,
+		"item": concat("", ["orgUnitPath ", entry.actual_ou, " != expected ", entry.expected_ou, " (group ", entry.group_key, ")"]),
+		"severity": "medium",
+		"app": "workspace",
+		"raw": {"group": entry.group_key, "expected_ou": entry.expected_ou, "user": entry.user},
+	}
+}

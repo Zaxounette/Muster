@@ -9,10 +9,29 @@
 #   short: Deactivation off
 #   severity: high
 #   step: app_state
-#   updated: '2026-11-30'
+#   updated: '2026-12-01'
 #   fix:
 #   - Enable Deactivate Users under Provisioning -> To App in Okta, then remove any lingering accounts for
 #     departed users.
 package muster.checks.app_deactivation_off
 
 import rego.v1
+
+deny contains finding if {
+	some app in input.apps
+	app.provisioning_enabled
+	not app.deactivate_enabled
+	finding := {
+		"app": "idp",
+		"subject": concat("", ["app ", app.label]),
+		"item": "Okta provisions users to the app, but Deactivate Users is off",
+		"raw": {
+			"app": {
+				"id": app.id,
+				"name": app.name,
+				"label": app.label,
+			},
+			"feature": app.feature_raw,
+		},
+	}
+}

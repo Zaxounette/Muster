@@ -15,3 +15,18 @@
 package muster.checks.hidden_gal_unmanaged
 
 import rego.v1
+
+deny contains finding if {
+	input.has_active_emails == true
+	some u in input.users
+	not u.suspended
+	u.include_in_gal == false
+	not u.email in input.active_emails
+	finding := {
+		"subject": u.email,
+		"item": "active unmanaged or leaver account is hidden from the Global Address List",
+		"severity": "medium",
+		"app": "workspace",
+		"raw": u.raw,
+	}
+}

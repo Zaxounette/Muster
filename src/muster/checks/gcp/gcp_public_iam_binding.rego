@@ -17,3 +17,19 @@
 package muster.checks.gcp_public_iam_binding
 
 import rego.v1
+
+_is_public(member) if {
+	member in {"allUsers", "allAuthenticatedUsers"}
+}
+
+deny contains finding if {
+	some b in input.iam_bindings
+	_is_public(b.member)
+	finding := {
+		"app": "gcp",
+		"subject": concat("", [b.member, " · ", b.role, " on ", b.scope]),
+		"severity": "high",
+		"item": concat("", ["role ", b.role, " on ", b.scope, b.cond_suffix]),
+		"raw": b.raw,
+	}
+}

@@ -16,3 +16,47 @@
 package muster.checks.gcp_hmac_key_leaver_or_aged
 
 import rego.v1
+
+_is_active_email(email) if {
+	some a in input.active_emails
+	a == email
+}
+
+_is_aged(k) if {
+	k.age_days != null
+	k.age_days > input.max_credential_age_days
+}
+
+_owner_left(k) if {
+	k.sa_email != ""
+	not endswith(k.sa_email, ".gserviceaccount.com")
+	count(input.active_emails) > 0
+	not _is_active_email(k.sa_email)
+}
+
+_reason_age(k) := [concat("", [format_int(k.age_days, 10), "d old (> ", format_int(input.max_credential_age_days, 10), "d)"])] if {
+	_is_aged(k)
+} else := []
+
+_reason_owner(k) := ["owner is inactive or departed in IdP"] if {
+	_owner_left(k)
+} else := []
+
+_subject_id(k) := k.sa_email if {
+	k.sa_email != ""
+} else := k.access_id
+
+deny contains finding if {
+	some k in input.hmac_keys
+	upper(k.state) == "ACTIVE"
+	reasons := array.concat(_reason_age(k), _reason_owner(k))
+	count(reasons) > 0
+	finding := {
+		"app": "gcp",
+		"subject": concat("", [_subject_id(k), " · ", k.project]),
+		"severity": "high",
+		"step_kind": "app_state",
+		"item": concat("", ["active GCS HMAC key ", k.access_id, " (", concat("; ", reasons), ")"]),
+		"raw": k.raw,
+	}
+}

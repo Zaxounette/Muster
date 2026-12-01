@@ -15,3 +15,25 @@
 package muster.checks.group_self_join
 
 import rego.v1
+
+_sev(g) := "high" if {
+	g.in_cloud == true
+} else := null
+
+_who("ALL_IN_DOMAIN_CAN_JOIN") := "anyone in the domain"
+
+_who("ANYONE_CAN_JOIN") := "anyone"
+
+deny contains finding if {
+	some g in input.groups
+	g.settings != null
+	join := object.get(g.settings, "whoCanJoin", "")
+	who := _who(join)
+	finding := {
+		"subject": g.key,
+		"item": concat("", [who, " can join without approval", g.bound]),
+		"severity": _sev(g),
+		"app": "workspace",
+		"raw": g.settings,
+	}
+}

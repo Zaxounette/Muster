@@ -14,3 +14,22 @@
 package muster.checks.gcp_deleted_iam_tombstone
 
 import rego.v1
+
+_is_deleted_tombstone(member) if {
+	startswith(member, "deleted:user:")
+}
+
+_is_deleted_tombstone(member) if {
+	startswith(member, "deleted:serviceAccount:")
+}
+
+deny contains finding if {
+	some b in input.iam_bindings
+	_is_deleted_tombstone(b.member)
+	finding := {
+		"app": "gcp",
+		"subject": concat("", [b.member, " · ", b.role, " on ", b.scope]),
+		"item": concat("", ["role ", b.role, " on ", b.scope, b.cond_suffix]),
+		"raw": b.raw,
+	}
+}

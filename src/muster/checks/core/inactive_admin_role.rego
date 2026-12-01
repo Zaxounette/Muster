@@ -15,3 +15,16 @@
 package muster.checks.inactive_admin_role
 
 import rego.v1
+
+deny contains finding if {
+	some u in input.users
+	u.inactive == true
+	u.privilege != ""
+	finding := {
+		"subject": u.email,
+		"item": concat("", [u.state, " in Workspace; still holds ", u.privilege]),
+		"severity": "high",
+		"app": "workspace",
+		"raw": {"user": u.raw, "admin": u.admin_info},
+	}
+}

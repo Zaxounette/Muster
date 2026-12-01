@@ -17,3 +17,15 @@
 package muster.checks.group_contains_org_wide
 
 import rego.v1
+
+deny contains finding if {
+	some g in input.groups
+	some cm in g.customer_members
+	finding := {
+		"subject": g.key,
+		"item": concat("", ["contains all-users CUSTOMER member", cm.via, g.bound]),
+		"severity": "high",
+		"app": "workspace",
+		"raw": {"group": g.key, "path": cm.path, "member": cm.member},
+	}
+}

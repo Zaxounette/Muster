@@ -15,3 +15,18 @@
 package muster.checks.workspace_license_missing
 
 import rego.v1
+
+deny contains finding if {
+	input.licenses_checked == true
+	some u in input.users
+	not u.suspended
+	u.email in input.baseline_members
+	count(u.licenses) == 0
+	finding := {
+		"subject": u.email,
+		"item": "active baseline user has no Workspace license assigned",
+		"severity": "high",
+		"app": "workspace",
+		"raw": {"user": u.raw, "licenses": u.licenses},
+	}
+}

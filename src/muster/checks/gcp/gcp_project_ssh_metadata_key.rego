@@ -17,3 +17,25 @@
 package muster.checks.gcp_project_ssh_metadata_key
 
 import rego.v1
+
+_is_active_local(local_name) if {
+	some a in input.active_locals
+	a == local_name
+}
+
+_note(username) := "matches active user local name; bypasses IAM" if {
+	_is_active_local(lower(username))
+} else := "unmanaged or leaver username; bypasses IAM and persists after offboarding"
+
+deny contains finding if {
+	some e in input.ssh_entries
+	e.meta_key in {"ssh-keys", "sshKeys"}
+	finding := {
+		"app": "gcp",
+		"subject": concat("", [e.username, " · ", e.project]),
+		"severity": "high",
+		"step_kind": "app_state",
+		"item": concat("", ["project-wide Compute ", e.meta_key, " entry for ", e.username, " (", _note(e.username), ")"]),
+		"raw": e.raw,
+	}
+}
