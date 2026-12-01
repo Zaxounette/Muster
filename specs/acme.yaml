@@ -1,0 +1,66 @@
+tenant: 7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e
+sla_minutes: 60
+
+baselines:
+  - id: support-l1
+    when: 'department == "Support" && jobLevel == "L1"'
+    grant:
+      - app: workspace
+        group: app-support-l1
+        role: member
+
+  - id: eng-platform
+    when: 'department == "Engineering"'
+    grant:
+      - app: workspace
+        group: eng-platform
+        role: member
+      - app: gcp
+        path: group
+        group: eng-platform
+        binding: roles/container.developer
+        scope: projects/platform-prod
+      - app: gcp
+        path: federation
+        group: eng-platform
+        binding: roles/viewer
+        scope: projects/platform-prod
+
+  - id: finance
+    when: 'department == "Finance"'
+    grant:
+      - app: gcp
+        path: federation
+        group: fin-analysts
+        binding: roles/bigquery.dataViewer
+        scope: projects/fin-dwh
+
+  - id: sales-emea
+    when: 'department == "Sales" && region == "EMEA"'
+    grant:
+      - app: slack
+        group: sales-emea
+        role: member
+
+  - id: people-ops
+    when: 'department == "People Ops"'
+    grant:
+      - app: workspace
+        group: people-ops
+        role: member
+
+  # Second baseline over the same people: region is enough to grant on-call
+  # access, so Dan/Leo/Tom/Priya hold both eng-platform/finance/sales and this.
+  - id: emea-oncall
+    when: 'region == "EMEA" && workerType == "Employee"'
+    grant:
+      - app: workspace
+        group: emea-oncall
+        role: member
+
+  - id: contractors
+    when: 'workerType == "Contractor"'
+    grant:
+      - app: slack
+        group: contractors
+        role: member

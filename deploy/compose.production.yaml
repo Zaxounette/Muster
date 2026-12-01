@@ -1,0 +1,157 @@
+# Production-shaped Compose for one VM / small install.
+#
+#   docker compose -f deploy/compose.production.yaml up -d
+#
+# Differences from the developer compose file:
+#   * the database port is never published;
+#   * migrations are a one-shot job, not something every replica runs;
+#   * the API and worker are separate processes, so scaling the API does not
+#     duplicate scheduled reads;
+#   * secrets are mounted files (MUSTER_*_FILE), not environment strings.
+#
+# Put the reverse proxy (Caddy/Traefik) in front of 8080 for TLS; do not
+# terminate TLS in this file. See DEPLOYMENT.md for production details.
+services:
+  db:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_USER: baseline
+      POSTGRES_DB: baseline
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    secrets:
+      - db_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U baseline -d baseline"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    image: ${MUSTER_IMAGE:-ghcr.io/zaxounette/muster:0.1.0}
+    command: ["alembic", "upgrade", "head"]
+    read_only: true
+    tmpfs: ["/tmp:noexec,nosuid,nodev,size=64m"]
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MUSTER_MODE: api
+      MUSTER_RUN_MIGRATIONS: "false"
+      MUSTER_DATABASE_URL_FILE: /run/secrets/database_url
+    secrets:
+      - database_url
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: ${MUSTER_IMAGE:-ghcr.io/zaxounette/muster:0.1.0}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:noexec,nosuid,nodev,size=64m"]
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./spec.yaml:/etc/muster/spec.yaml:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      MUSTER_ENV: production
+      MUSTER_MODE: api
+      MUSTER_RUN_MIGRATIONS: "false"
+      MUSTER_DATABASE_URL_FILE: /run/secrets/database_url
+      MUSTER_API_TOKENS_FILE: /run/secrets/api_tokens
+      # Sign-in, sessions, roles and audit. Static tokens stay valid for
+      # machine callers. Cookies are Secure: keep TLS on the reverse proxy.
+      MUSTER_AUTH_MODE: team
+      # No synthetic tenant in production: add integrations in Settings ›
+      # Integrations (or set MUSTER_CONNECTORS=live / MUSTER_PLUGINS with their settings).
+      MUSTER_CONNECTORS: none
+      MUSTER_DEMO_DATA_LIFECYCLE: "false"
+      # Encrypts connector secrets pasted in the dashboard.
+      MUSTER_SECRET_KEY_FILE: /run/secrets/secret_key
+      MUSTER_SYNTHETIC_HISTORY: "false"
+      MUSTER_SESSION_COOKIE_SECURE: "true"
+      # Your baseline spec, imported once as version 1 (not the bundled example).
+      MUSTER_SPEC_PATH: /etc/muster/spec.yaml
+      MUSTER_FRONTEND_DIR: /app/frontend/dist
+    secrets:
+      - database_url
+      - api_tokens
+      - secret_key
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import urllib.request,sys;
+          sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/readyz').status==200 else 1)"
+      interval: 15s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    image: ${MUSTER_IMAGE:-ghcr.io/zaxounette/muster:0.1.0}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:noexec,nosuid,nodev,size=64m"]
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./spec.yaml:/etc/muster/spec.yaml:ro
+    environment:
+      MUSTER_ENV: production
+      MUSTER_MODE: worker
+      MUSTER_RUN_MIGRATIONS: "false"
+      MUSTER_CONNECTORS: none
+      MUSTER_DEMO_DATA_LIFECYCLE: "false"
+      MUSTER_SECRET_KEY_FILE: /run/secrets/secret_key
+      # Never generate synthetic history outside a development tenant.
+      MUSTER_SYNTHETIC_HISTORY: "false"
+      MUSTER_DATABASE_URL_FILE: /run/secrets/database_url
+      # Your baseline spec, imported once as version 1 (not the bundled example).
+      MUSTER_SPEC_PATH: /etc/muster/spec.yaml
+    secrets:
+      - database_url
+      - secret_key
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Worker does not serve HTTP; disable the Dockerfile's /healthz check so
+    # Docker does not mark it permanently unhealthy.
+    healthcheck:
+      disable: true
+    # Keep replicas: 1 unless you want hot-standby workers (the DB advisory
+    # lock makes extra workers skip rather than duplicate runs). To scale the
+    # `api` service beyond 1 replica, remove its `127.0.0.1:8080:8080` host
+    # port binding and route traffic through a reverse proxy on the Docker network.
+    deploy:
+      replicas: 1
+
+volumes:
+  pgdata:
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+  database_url:
+    # postgresql+psycopg://baseline:<password>@db:5432/baseline
+    file: ./secrets/database_url.txt
+  api_tokens:
+    file: ./secrets/api_tokens.txt
+  secret_key:
+    # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    file: ./secrets/secret_key.txt

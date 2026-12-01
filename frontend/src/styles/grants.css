@@ -1,0 +1,273 @@
+/* Grant history ----------------------------------------------------------------- */
+
+.history-sub {
+  margin: 0 0 10px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.history-strip {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  margin-bottom: 12px;
+  background: var(--neutral-bg);
+}
+
+.history-seg {
+  min-width: 6px;
+  flex-basis: 0;
+  background: var(--faint);
+}
+
+.history-seg.ok {
+  background: var(--ok-bar);
+}
+
+.history-seg.bad {
+  background: var(--drift);
+}
+
+.history-seg.unk {
+  background: var(--unk-bar);
+}
+
+/* Less critical than drifted or unverifiable: the vendor was down, not the chain. */
+.history-seg.outage {
+  background-color: var(--line-heavy);
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--glow-55) 0 2px,
+    transparent 2px 5px
+  );
+}
+
+.aside-box .history-outage {
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  background: var(--neutral-bg);
+  border-radius: var(--radius-control);
+  padding: 5px 8px;
+}
+
+.history-seg.ongoing {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--glow-35) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.history-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.history-row:last-child {
+  border-bottom: 0;
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.history-duration {
+  margin-left: auto;
+  font-size: var(--text-sm);
+}
+
+.aside-box .history-when,
+.aside-box .history-change {
+  margin: 3px 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.aside-box .history-change {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.evidence-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+}
+
+.evidence-json {
+  margin: 0 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.evidence-json-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.evidence-json-bar > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.evidence-json-code {
+  margin: 0;
+  max-height: 480px;
+  overflow: auto;
+  padding: 12px 14px;
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  background: var(--panel);
+  white-space: pre;
+}
+
+@media print {
+  body.print-evidence * {
+    visibility: hidden;
+  }
+
+  body.print-evidence .evidence-json-code,
+  body.print-evidence .evidence-json-code * {
+    visibility: visible;
+  }
+
+  body.print-evidence .evidence-json-code {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: var(--text-xs);
+  }
+}
+.gap-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px 8px;
+}
+
+.gap-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.gap-row:last-child {
+  border-bottom: 0;
+}
+
+.gap-icon {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-btn);
+  background: var(--panel);
+}
+
+.gap-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.gap-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 600;
+  font-size: var(--text-base);
+}
+
+.gap-count {
+  font-weight: 500;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  background: var(--neutral-bg);
+  border-radius: var(--radius-pill);
+  padding: 1px 8px;
+}
+
+.gap-req,
+.gap-who {
+  margin: 3px 0 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.gap-req {
+  color: var(--ink-2);
+}
+
+.gap-who {
+  color: var(--muted);
+}
+
+.gap-tag {
+  margin-left: 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--muted);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-pill);
+  padding: 0 7px;
+}
+
+.hop-gap-req {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.flow-item.hop-gap .flow-marker {
+  border-style: dashed;
+  opacity: 0.85;
+}
+/* Synthetic data labels ---------------------------------------------------------- */
+
+.synthetic-tag {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--unk);
+  background: var(--unk-bg);
+  border-radius: var(--radius-pill);
+  padding: 1px 7px;
+}
+
+.synthetic-note {
+  margin: 0 0 10px;
+  font-size: var(--text-sm);
+  color: var(--unk);
+  background: var(--unk-bg);
+  border-radius: var(--radius-btn);
+  padding: 6px 10px;
+}
+
+.evidence-synthetic {
+  margin: 0 16px 12px;
+}

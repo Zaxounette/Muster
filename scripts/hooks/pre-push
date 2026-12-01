@@ -1,0 +1,19 @@
+#!/bin/sh
+# Refuse a direct push to main (#67, user decision 2026-11-24).
+#
+# Work goes through a branch and a pull request; CI runs on the pull request
+# and the pull request is merged only when every check is green. GitHub does
+# not enforce this on the current plan, so this hook is the local guard.
+# Turn it on once per clone:  git config core.hooksPath scripts/hooks
+#
+# For a person, in an emergency only: ALLOW_PUSH_TO_MAIN=1 git push ...
+# Agents never use that.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ] && [ "${ALLOW_PUSH_TO_MAIN:-}" != "1" ]; then
+    echo "pre-push: direct pushes to main are off (#67)." >&2
+    echo "  Push a branch and open a pull request, for example:" >&2
+    echo "  git push -u origin HEAD:fix/<topic>" >&2
+    exit 1
+  fi
+done
+exit 0

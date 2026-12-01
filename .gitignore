@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local data
+*.db
+*.sqlite3
+*.log
+data/
+
+# Env
+.env
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Terraform: local state and variables can hold secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+
+# Validation reports (no personal data, but tenant-specific)
+reports/
+
+# Terraform provider build output
+terraform-provider-muster/terraform-provider-muster
+terraform-provider-muster/terraform-provider-muster.exe

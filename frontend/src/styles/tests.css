@@ -1,0 +1,183 @@
+/* Root causes ---------------------------------------------------------------- */
+
+.rc-wrap {
+  padding: 0 16px 16px;
+}
+
+.rc-summary {
+  margin: 4px 0 12px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.rc-item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  overflow: hidden;
+}
+.rc-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.rc-title {
+  font-weight: 600;
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+
+.rc-effect {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* M3: a list row is at most two lines: the title, then one line. */
+.rc-table .rc-title-line { flex-wrap: nowrap; min-width: 0; }
+.rc-table .rc-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rc-table .rc-text { min-width: 0; }
+.rc-one-line {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.rc-blast {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.rc-blast strong {
+  font-size: var(--text-md);
+}
+
+.rc-age {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  min-width: 52px;
+  text-align: right;
+}
+.rc-cause h4,
+.rc-people-title {
+  margin: 0 0 3px;
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.mono-sm {
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.rc-people-title {
+  margin-top: 14px;
+}
+
+table.rc-people {
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.rc-people th,
+.rc-people td {
+  padding: 6px 8px;
+}
+
+.dialog-note {
+  margin: 0 0 12px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  background: var(--brand-soft);
+  border-radius: var(--radius-btn);
+  padding: 8px 10px;
+}
+
+@media (max-width: 1024px) {
+  .rc-trigger {
+    flex-wrap: wrap;
+  }
+
+  .rc-text {
+    flex-basis: calc(100% - 50px);
+  }
+
+  .rc-panel {
+    padding-left: 14px;
+  }
+
+  .rc-people {
+    display: block;
+    overflow-x: auto;
+  }
+}
+/* Evidence ------------------------------------------------------------------ */
+
+.evidence {
+  display: grid;
+  gap: 16px;
+}
+
+.evidence-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 18px;
+  padding: 4px 16px 16px;
+}
+
+.evidence-form > .field:not(.select-field) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+}
+
+.evidence-form > .field > span {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.evidence-hint {
+  padding: 0 16px 14px;
+}
+.stat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: var(--text-sm);
+}
+
+.evidence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+
+.evidence-receipt {
+  margin: 0 16px 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+}
+
+.evidence-list {
+  margin: 0;
+  padding: 4px 16px 10px 34px;
+  font-size: var(--text-base);
+  line-height: 1.7;
+}

@@ -1,0 +1,271 @@
+# Finding types that only Google Cloud has (S9, v0.66.0). Same schema as the
+# core file (src/muster/finding_types.yaml). Words only: no project,
+# service account or key names; those are on each affected row.
+
+types:
+  sa_key_creator_left:
+    title: Service account keys created by departed users
+    short: Key from a leaver
+    description: >-
+      A user-managed service account key is still active, but its creator is
+      no longer active in the identity provider. Anyone holding the key can
+      still authenticate as the service account. Muster identifies creators
+      from the Admin Activity audit log (retained by Google for 400 days);
+      older keys without a recorded creator are omitted.
+    fix:
+      - Identify what uses the key, migrate it to a new key or workload identity, and delete the old key.
+      - If the key must remain active, accept the issue with a waiver naming its new owner.
+    severity: high
+    step: app_state
+    updated: 2026-11-30
+
+  api_key_creator_left:
+    title: API keys created by departed users
+    short: API key from a leaver
+    description: >-
+      An API key is still active, but its creator is no longer active in the
+      identity provider. Copies of the key continue to work. Note that deleted
+      Google API keys can remain valid for up to ~30 minutes after deletion.
+    fix:
+      - Identify what uses the key, issue a restricted replacement key, and delete the old key.
+      - If the key must remain active, accept the issue with a waiver naming its new owner.
+    severity: medium
+    step: app_state
+    updated: 2026-11-30
+
+  direct_user_bindings:
+    title: Direct user bindings in Google Cloud
+    short: Direct user binding
+    description: >-
+      A user holds a direct IAM binding on a Google Cloud organization,
+      folder, or project instead of inheriting access through a pushed Google
+      group or workforce pool. Direct bindings sit outside the identity
+      provider and are not removed during offboarding.
+    fix:
+      - Add the user to the identity provider group that carries the role, then remove the direct binding.
+      - For break-glass accounts that require a direct binding, accept the issue with a waiver.
+    severity: medium
+    step: app_state
+    updated: 2026-11-30
+    sensitive_permissions:
+      - "*.setIamPolicy"
+      - iam.serviceAccounts.actAs
+      - iam.serviceAccounts.getAccessToken
+      - iam.serviceAccountKeys.create
+
+  gcp_deleted_iam_tombstone:
+    title: Deleted IAM tombstones in Google Cloud
+    short: Deleted IAM tombstone
+    description: >-
+      A Google Cloud organization, folder, or project IAM policy binding still
+      contains a deleted:user: or deleted:serviceAccount: tombstone entry left
+      after account deletion.
+    fix:
+      - Remove the deleted member entry from the IAM policy binding to keep policies clean and avoid confusion.
+    severity: low
+    step: app_state
+    updated: 2026-11-28
+
+  gcp_broad_sa_impersonation:
+    title: Broad service account impersonation roles in Google Cloud
+    short: Broad SA impersonation
+    description: >-
+      An IAM policy binding on a Google Cloud organization, folder, or project
+      grants a broad service account impersonation role (Token Creator, Key
+      Admin, or Service Account Admin). Any principal with this binding can
+      impersonate privileged service accounts in that scope and bypass baseline
+      role checks.
+    fix:
+      - Scope the impersonation role down to the specific service account resource instead of the project, folder, or organization.
+      - If a broad binding is required, accept the row with a waiver (an owner, a reason, and an end date).
+    severity: high
+    step: app_state
+    updated: 2026-11-28
+
+  gcp_external_iam_principal:
+    title: External-domain principals in Google Cloud IAM
+    short: External IAM principal
+    description: >-
+      An IAM policy binding on a Google Cloud organization, folder, or project
+      includes a user, group, or service account outside the organization's
+      domain. External principals sit outside the identity provider and are not
+      removed when employees leave.
+    fix:
+      - Remove the external principal from the IAM policy binding, or move access into an approved internal group.
+      - If external access is required for a partner, accept the row with a waiver (an owner, a reason, and an end date).
+    severity: high
+    step: app_state
+    updated: 2026-11-28
+
+  gcp_public_iam_binding:
+    title: Google Cloud roles open to allUsers or allAuthenticatedUsers
+    short: Public IAM binding
+    description: >-
+      Any internal user (including movers and leavers outside baselines) can
+      reach this GCP role — root cause: allUsers or allAuthenticatedUsers on
+      the IAM binding. Even when a mover or leaver is removed from their
+      identity provider or workspace group, access stays open.
+    fix:
+      - Remove allUsers or allAuthenticatedUsers from the IAM binding and grant the role to an identity provider group instead.
+      - If the role is intentionally public, accept the row with a waiver.
+    severity: high
+    step: app_state
+    updated: 2026-11-28
+
+  gcp_wif_unrestricted_provider:
+    title: Federated identity pool providers with empty attributeCondition
+    short: Empty WIF attributeCondition
+    description: >-
+      Muster cannot prove a federated Google Cloud role is limited to baseline
+      users (or removed when a user moves or leaves) because the Workforce or
+      Workload Identity Pool provider has an empty attributeCondition, allowing
+      any subject from the issuer to exchange a token into the binding.
+    fix:
+      - Set a strict CEL attributeCondition on the identity pool provider restricting token exchange to authorized subjects or groups, then re-run verification.
+    severity: high
+    step: app_state
+    updated: 2026-11-28
+
+  gcp_default_sa_privileged:
+    title: Default Google Cloud service accounts with Owner or Editor
+    short: Privileged default SA
+    description: >-
+      Users who can launch workloads or actAs in a project inherit project-wide
+      Editor or Owner past their baseline. Root cause: the default Compute
+      Engine or App Engine service account still holds roles/editor or
+      roles/owner.
+    fix:
+      - Replace roles/editor or roles/owner on the default service account with least-privilege roles, or disable the default service account.
+      - If a workload still requires it temporarily, accept the row with a waiver (an owner, a reason, and an end date).
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  gcp_custom_role_escalation:
+    title: Custom Google Cloud roles with escalation permissions
+    short: Custom role escalation
+    description: >-
+      A bound custom role in Google Cloud includes sensitive IAM-escalation
+      permissions (such as setIamPolicy, serviceAccounts.actAs,
+      getAccessToken, serviceAccountKeys.create, or cloudbuild.builds.create)
+      that allow users to escalate past their baseline.
+    fix:
+      - Remove the escalation permissions from the custom role, or restrict the binding to an approved group.
+      - If the permissions are required, accept the row with a waiver (an owner, a reason, and an end date).
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  gcp_primitive_owner_editor_binding:
+    title: Standing Owner or Editor bindings in Google Cloud
+    short: Standing Owner or Editor
+    description: >-
+      A standing full-scope roles/owner (can modify IAM policies outside the
+      identity provider and baselines) or roles/editor (broad write access
+      across every service, past any service-scoped baseline) is bound to a
+      user or group without an approved, expiring exception.
+    fix:
+      - Replace roles/owner or roles/editor with service-scoped predefined roles granted through an identity provider group.
+      - If standing Owner or Editor access is required, accept the row with a waiver (an owner, a reason, and an end date).
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  gcp_hmac_key_leaver_or_aged:
+    title: Storage HMAC keys older than rotation limit or owned by leavers
+    short: Aged or leaver GCS HMAC key
+    description: >-
+      An active Google Cloud Storage HMAC key is older than the rotation limit
+      or belongs to an inactive or departed user. HMAC keys are long-lived
+      static credentials that do not appear in service account key listings.
+    fix:
+      - Deactivate and delete the unused or aged HMAC key in Cloud Storage settings, and migrate workloads to short-lived credentials.
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  gcp_project_ssh_metadata_key:
+    title: Project-wide SSH keys in Compute Engine metadata
+    short: Project-wide SSH metadata key
+    description: >-
+      Compute Engine commonInstanceMetadata defines project-wide ssh-keys that
+      grant direct SSH access to virtual machines outside the identity
+      provider, groups, and IAM policies, and persist after offboarding.
+    fix:
+      - Remove project-wide ssh-keys from Compute Engine metadata and enforce OS Login with IAM group bindings.
+      - If a break-glass SSH key is required, accept the row with a waiver (an owner, a reason, and an end date).
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  gcp_bucket_iam_risk:
+    title: Cloud Storage bucket IAM bindings outside baseline access
+    short: GCS bucket IAM risk
+    description: >-
+      A Google Cloud Storage bucket IAM policy grants direct user access,
+      public allUsers or allAuthenticatedUsers access, domain-wide access, or
+      access via a group containing an inactive or unmanaged member.
+    fix:
+      - Remove direct user, public, or domain-wide bindings from the bucket IAM policy and grant access only through baseline-managed groups.
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  gcp_sa_resource_iam_risk:
+    title: Service account resource-level IAM risks in Google Cloud
+    short: SA resource IAM risk
+    description: >-
+      A Google Cloud service account's own resource IAM policy grants
+      serviceAccountTokenCreator, serviceAccountUser, or workloadIdentityUser
+      directly to a user or through a group containing an inactive, leaver, or
+      external member. Resource-level service account bindings are invisible to
+      project-level IAM checks.
+    fix:
+      - Remove the direct user or inactive group member from the service account IAM policy or the Google group.
+      - If access is required, grant it through a managed baseline group and accept any exception with a waiver.
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  gcp_bigquery_dataset_iam_risk:
+    title: BigQuery dataset ACL risks in Google Cloud
+    short: BigQuery dataset ACL risk
+    description: >-
+      A BigQuery dataset access list grants access directly to a user, to
+      allAuthenticatedUsers, or through a group containing an inactive, leaver,
+      or external member. Dataset ACLs sit outside project-level IAM policies.
+    fix:
+      - Remove direct user entries, allAuthenticatedUsers, or inactive group members from the BigQuery dataset access list or Google group.
+      - Grant dataset access through a managed baseline group, or accept an approved exception with a waiver.
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  gcp_domain_wide_iam_binding:
+    title: Domain-wide IAM bindings in Google Cloud
+    short: Domain-wide IAM binding
+    description: >-
+      An IAM policy binding on a Google Cloud organization, folder, or project
+      grants a role to domain:*. Every account in the domain (including
+      contractors, movers, bots, and fallback accounts) can reach this role
+      outside baselines.
+    fix:
+      - Replace the domain: member with a Google group managed by the identity provider.
+      - If domain-wide access is required, accept the row with a waiver (an owner, a reason, and an end date).
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  gcp_broad_principalset_wildcard:
+    title: Wildcard principalSet bindings in Google Cloud
+    short: Wildcard principalSet binding
+    description: >-
+      An IAM policy binding grants a role to a principalSet://.../* wildcard,
+      allowing every identity in the federation pool to reach this Google Cloud
+      role and bypassing group-scoped baselines.
+    fix:
+      - Replace the trailing /* wildcard with a specific group or subject principalSet://... path.
+      - If pool-wide access is required, accept the row with a waiver (an owner, a reason, and an end date).
+    severity: high
+    step: app_state
+    updated: 2026-11-29

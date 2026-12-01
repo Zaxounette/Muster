@@ -1,0 +1,238 @@
+/* Shell: persistent sidebar + page ------------------------------------------ */
+
+.layout {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 14px 16px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.sidebar .brand {
+  padding: 0 6px;
+}
+
+.sidebar .brand-text h1,
+.sidebar .brand-text .brand-title {
+  font-size: var(--text-md);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: none;
+  border-radius: var(--radius-btn);
+  padding: 8px 10px;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+  text-align: left;
+}
+
+.nav-item:hover {
+  background: var(--neutral-bg);
+  color: var(--ink);
+}
+
+.nav-item[data-selected] {
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.nav-item .badge {
+  margin-left: auto;
+  background: var(--drift-bg);
+  color: var(--drift);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  border-radius: var(--radius-pill);
+  padding: 1px 7px;
+}
+
+.nav-glyph {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+
+.sidebar-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sidebar-foot .account-button {
+  width: 100%;
+  box-shadow: none;
+}
+
+.sidebar-links {
+  display: flex;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.main {
+  min-width: 0;
+  max-width: 1180px;
+  width: 100%;
+  padding: 26px 32px 48px;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.page-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.page-sync-time {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--text-xl); /* board 4: page title */
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.page-sub {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: var(--text-base);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+/* The product mark (logo direction A, "chain check"). */
+.brand-mark { flex: none; display: block; }
+.brand-mark-bg { fill: var(--brand); }
+.brand-mark-line { fill: none; stroke: var(--on-brand); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.brand-mark-dot { fill: var(--on-brand); }
+.brand-mark-glyph { fill: none; stroke: var(--brand); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.wordmark-rest { font-weight: 400; color: var(--muted); }
+
+.brand-text h1,
+.brand-text .brand-title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.brand-text p {
+  margin: 1px 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.sync {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Vendor incidents -------------------------------------------------------- */
+
+main > section.card + section.card {
+  margin-top: 14px;
+}
+
+.incident-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius-card);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  font-size: var(--text-sm);
+}
+
+.incident-banner strong {
+  font-weight: 700;
+}
+
+.incident-title {
+  color: var(--ink-2);
+}
+
+.incident-banner .muted {
+  color: var(--warn);
+}
+
+.incident-caveat {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--warn);
+}
+
+.incident-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius-pill);
+  padding: 1px 7px;
+  text-decoration: none;
+}
+
+.incident-flag:hover {
+  border-color: var(--cause-line);
+}
+
+.status-link {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+

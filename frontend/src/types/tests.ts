@@ -1,0 +1,186 @@
+import type { FindingStatus, HopStatus, IssueTab, Product, Severity, VendorIncident } from './common'
+import type { GrantSummary } from './access'
+import type { ChangeRecord } from './settings'
+
+export interface Finding {
+  phase?: TriagePhase
+  id: string
+  /** M1: the finding is about an access (grant_id) or a risk (risk_id). */
+  grant_id: string | null
+  risk_id?: string | null
+  grant: GrantSummary | null
+  hop: { kind: string; name: string }
+  root_kind: string
+  group_id: string
+  kind: string
+  severity: Severity
+  status: FindingStatus
+  assignee: string | null
+  note: string | null
+  age_minutes: number | null
+  first_seen: string
+  last_seen: string
+  muted_until: string | null
+  vendor_incident: VendorIncident | null
+}
+
+/** Filter counts, before the severity and app filters. */
+export interface FilterCounts {
+  severity: Record<string, number>
+  app: Record<string, number>
+}
+
+export interface FindingsResponse {
+  total: number
+  findings: Finding[]
+  counts?: FilterCounts
+}
+
+export interface FindingFilters {
+  issues?: IssueTab
+  /** M8: active or mover breaks (Issues' lifecycle filter); risks have none. */
+  lifecycle?: 'active' | 'mover' | 'all'
+  status: string
+  severity: string
+  kind: string
+  app: string
+  product?: Product
+  /** IdP person id: only this person's findings. */
+  person?: string
+  /** Only findings assigned to me (my email, my name, the teams I follow). */
+  mine?: boolean
+}
+
+/** A person from the people directory, to filter the findings by. */
+
+export interface FindingGroupMember {
+  finding_id: string
+  /** M1: an access (grant_id) or a risk (risk_id); the other is null. */
+  grant_id: string | null
+  risk_id?: string | null
+  person: { id: string; name: string; email?: string | null }
+  /** A finding type's row: what is specific to this affected item (v0.55.0). */
+  detail?: string | null
+  hop: { kind: string; name: string }
+  kind: string
+  severity: Severity
+  status: FindingStatus
+  age_minutes: number
+  assignee: string | null
+  note: string | null
+  muted_until: string | null
+}
+
+export type TriagePhase = 'stuck' | 'transient' | 'no_sla'
+
+export interface FindingGroup {
+  /** M4, the issue page: at most 3 sentences (what is wrong, who, since when). */
+  what_happened?: string[]
+  /** M4: one fix list, 5 steps at most. */
+  fix?: string[]
+  /** M3: "<what> · <where>", the same in every place (from the server). */
+  title?: string
+  /** M3: one line under the title in lists. */
+  line?: string
+  /** M2: a break (access) or a risk. */
+  issue?: 'break' | 'risk'
+  computed_severity?: Severity
+  type_id?: string | null
+  /** S3 (v0.61.0): tickets and messages where the team handles this root cause. */
+  links?: RemediationLinkView[]
+  /** The finding type's own words, as on its page (v0.60.0). */
+  finding_type?: { id: string; title: string; description: string; fix: string[]; severity: string | null } | null
+  id: string
+  /** Worst phase among the people it affects. */
+  phase: TriagePhase
+  /** The SLA window that applies (joiner, leaver or mover); null with no SLA. */
+  sla_minutes: number | null
+  root: {
+    kind: string
+    name: string
+    status: HopStatus | null
+    detail: string | null
+    evidence: string | null
+    note: string | null
+    upstream: boolean
+  }
+  impacted: { kind: string; name: string }[]
+  app: string
+  group: string
+  baseline_id: string
+  chain: string
+  kind: string
+  severity: Severity
+  status: FindingStatus
+  by_status: Record<string, number>
+  assignees: string[]
+  blast_radius: { affected: number; expected: number }
+  oldest_age_minutes: number
+  first_seen: string
+  last_seen: string
+  vendor_incident: VendorIncident | null
+  likely_cause?: ChangeRecord | null
+  members: FindingGroupMember[]
+  /** Root cause page only (GET /finding-groups/{id}). */
+  summary?: string
+  remedy?: { steps: string[]; console_url: string | null; console_label: string | null; plugin: string } | null
+  related?: { id: string; root: { kind: string; name: string }; phase: TriagePhase; people: string[] }[]
+}
+
+export interface FindingGroupsResponse {
+  total: number
+  findings: number
+  groups: FindingGroup[]
+  counts?: FilterCounts
+  /** M2: the issues in each tab (after the status filter). */
+  issues?: { breaks: number; risks: number }
+  /** M8: open breaks for each lifecycle (active, mover, leaver). */
+  lifecycles?: Record<string, number>
+}
+
+/** One finding type or access kind from the catalogs (v0.57.0, v0.59.0). */
+export interface FindingTypeView {
+  id: string
+  kind: 'type' | 'access_kind'
+  title: string
+  description: string
+  fix: string[]
+  /** The default; null for an access kind (computed for each finding). */
+  severity: string | null
+  step: string | null
+  /** The date its words last changed (YYYY-MM-DD). */
+  updated: string
+  defined_in: string
+  used_by: string[]
+  /** M9: rules, people, apps or limits. */
+  group?: string | null
+  /** M9: false when the tenant turned the check off. */
+  enabled?: boolean
+}
+
+/** M9: a group of checks on Settings > Checks. */
+export interface CheckGroup {
+  id: string
+  title: string
+}
+
+/** A finding type's own page: everything not about one finding (v0.59.0). */
+export interface FindingTypeDetail extends FindingTypeView {
+  now: {
+    open_findings: number
+    root_cause_count: number
+    first_seen: string | null
+    last_seen: string | null
+    root_causes: { id: string; group: string; app: string; affected: number; severity: string; product: 'baseline' | 'leavers' }[]
+  }
+  history: { at: string; actor: string; action: string; from: string | null; to: string | null; reason: string | null }[]
+}
+
+/** A ticket or message for a root cause (S3, v0.61.0). */
+export interface RemediationLinkView {
+  id: string
+  url: string
+  label: string
+  added_by: string
+  added_at: string
+}

@@ -1,0 +1,96 @@
+# Finding types that only Slack has (S8, v0.65.0). Same schema as the core
+# file (src/muster/finding_types.yaml). Words only: no app, account
+# or channel names; those are on each affected row.
+
+types:
+  app_owner_left:
+    title: Slack apps owned by departed users
+    short: App from a leaver
+    description: >-
+      A Slack app or integration remains enabled, but the user who added it
+      is deactivated in Slack. Its tokens stay active without an owner.
+      Muster reads the app install log using an optional admin user token;
+      without that token, this test does not run.
+    fix:
+      - Reassign the app to an active owner in Slack app settings, or remove it.
+      - If the app must stay enabled, accept the issue with a waiver naming its new owner.
+    severity: medium
+    step: app_state
+    updated: 2026-11-30
+
+  slack_guest_no_expiration:
+    title: Active Slack guests with no expiration date
+    short: Guest with no expiration
+    description: >-
+      An active single-channel or multi-channel Slack guest has no
+      guest_expiration_ts set, granting unbounded external access until
+      manually removed.
+    fix:
+      - Set a guest expiration date in Slack user settings, or deactivate the guest account if access is no longer needed.
+    severity: medium
+    step: app_state
+    updated: 2026-11-28
+
+  slack_guest_past_expiration:
+    title: Active Slack guests past their expiration date
+    short: Guest past expiration
+    description: >-
+      An active Slack guest has a guest_expiration_ts in the past, yet the
+      account is still not deactivated.
+    fix:
+      - Deactivate the expired guest account in Slack, or extend its expiration date if external access is still approved.
+    severity: high
+    step: app_state
+    updated: 2026-11-28
+
+  slack_guest_orphaned_sponsor:
+    title: Active Slack guests whose sponsor left
+    short: Guest with orphaned sponsor
+    description: >-
+      An active Slack guest was invited by a user (guest_invited_by) whose
+      Slack account is deactivated or whose identity provider account is no
+      longer active.
+    fix:
+      - Assign a new active sponsor to the guest in Slack, or deactivate the guest account if no sponsor owns it.
+    severity: medium
+    step: app_state
+    updated: 2026-11-28
+
+  slack_inactive_admin_role:
+    title: Deactivated Slack accounts that still hold admin flags
+    short: Inactive Slack admin flag
+    description: >-
+      A deactivated Slack account still carries is_admin, is_owner, or
+      is_primary_owner flags. Reactivating the account immediately restores
+      privileged Slack workspace access.
+    fix:
+      - Demote the deactivated account from admin and owner roles in Slack workspace settings.
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  slack_primary_owner_unmanaged:
+    title: Slack primary owner is deactivated or unmanaged in the identity provider
+    short: Unmanaged Slack primary owner
+    description: >-
+      The Slack workspace primary owner account is deactivated in Slack or
+      missing or inactive in the identity provider, leaving the highest
+      workspace role without an active managed owner.
+    fix:
+      - Transfer Slack workspace primary ownership to an active identity-provider-managed account.
+    severity: high
+    step: app_state
+    updated: 2026-11-29
+
+  slack_guest_in_usergroup:
+    title: Active Slack guests inside baseline user groups
+    short: Guest in baseline user group
+    description: >-
+      An active single-channel or multi-channel Slack guest is a member of an
+      internal baseline-managed Slack user group, receiving group mentions and
+      associated channel access outside internal membership rules.
+    fix:
+      - Remove the guest account from the internal Slack user group.
+    severity: high
+    step: app_state
+    updated: 2026-11-29

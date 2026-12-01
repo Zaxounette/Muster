@@ -1,0 +1,5 @@
+# Build tools, locked like the rest (requirements/README.md).
+# pip: the image upgrades the base image pip (Q3: advisories fixed in 26.2).
+pip>=26.2
+# setuptools: [build-system] requires in pyproject.toml.
+setuptools>=69
