@@ -54,6 +54,7 @@ Every Muster setting uses the `MUSTER_` prefix (see [`.env.example`](../.env.exa
 | `MUSTER_CONNECTOR_STALE_MINUTES` | `60` | Minutes without a successful read before raising a stale-integration root cause. |
 | `MUSTER_VENDOR_BUDGETS` | empty | Per-vendor request budgets per minute (e.g. `okta=120,slack=20`); `0` disables throttling. |
 | `MUSTER_ALLOW_PRIVATE_DESTINATIONS` | `false` | Allow integration endpoints resolving to private IPs (`MUSTER_ENV=dev` also allows this). |
+| `MUSTER_CUSTOM_CHECKS_DIR` | empty | Directory of custom OPA/Rego (`.rego`) test files loaded on sync (see [tests.md](tests.md)). |
 
 ## Integration settings
 

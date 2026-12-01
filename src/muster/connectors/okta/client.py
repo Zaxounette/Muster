@@ -43,6 +43,7 @@ from .config_checks import (
     READ_ERRORS,
     RULE_CODES,
     TYPE_CODES,
+    _evaluate_okta_rego,
     _okta_refusal,
     _read_failure,
     app_group_priority_conflict_issues,
@@ -739,26 +740,20 @@ class OktaConnector:
         by_id = {p.id: p for p in people}
         now = datetime.now(UTC).replace(tzinfo=None)
         issues: list[ConfigIssue] = []
+        token_inputs: list[dict[str, Any]] = []
         for tok in tokens:
             uid = str(tok.get("userId") or "")
             person = by_id.get(uid)
             name = str(tok.get("name") or tok.get("id") or "API token")
             safe_tok = {k: v for k, v in tok.items() if k != "tokenValue"}
-            if person is None or person.status != "active":
-                item = (
-                    "creator missing in Okta"
-                    if person is None
-                    else f"creator {person.email or uid} is {person.status}"
-                )
-                issues.append(okta_issue(
-                    "orphaned_api_token",
-                    name,
-                    item,
-                    "high",
-                    step_kind="idp_profile",
-                    people=(uid,) if uid else (),
-                    raw=raw_json({"token": safe_tok, "user": {"id": uid, "status": person.status if person else "missing"}}),
-                ))
+            token_inputs.append({
+                "name": name,
+                "user_id": uid,
+                "user_status": person.status if person is not None else "missing",
+                "user_label": (person.email or uid) if person is not None else uid,
+                "people": [uid] if uid else [],
+                "safe_raw": safe_tok,
+            })
             # #235: dormant (>90d unused) or unrotated (>180d created) SSWS API tokens.
             last_used = parse_instant(tok.get("lastUpdated"))
             created = parse_instant(tok.get("created"))
@@ -777,11 +772,12 @@ class OktaConnector:
                     people=(uid,) if uid else (),
                     raw=raw_json({"token": safe_tok}),
                 ))
+        issues = _evaluate_okta_rego({"api_tokens": token_inputs}, only={"orphaned_api_token"}) + issues
         return issues
 
     def _app_user_sync_issues(self) -> list[ConfigIssue]:
         """#215: Detect per-user app assignments in OUT_OF_SYNC or ERROR state."""
-        issues: list[ConfigIssue] = []
+        app_users: list[dict[str, Any]] = []
         for app_name in sorted(self._push_apps):
             for app_id in self._push_app_ids(app_name):
                 try:
@@ -793,25 +789,24 @@ class OktaConnector:
                 for u in records:
                     sync_state = str(u.get("syncState") or "").upper()
                     status = str(u.get("status") or "").upper()
-                    if sync_state not in {"OUT_OF_SYNC", "ERROR"} and status != "ERROR":
-                        continue
                     creds = u.get("credentials") or {}
                     prof = u.get("profile") or {}
                     email = email_key(str(creds.get("userName") or prof.get("email") or ""))
                     uid = str(u.get("id") or "")
-                    subject = f"{email or uid or 'unknown'} ({app_name})"
-                    state_label = sync_state or status
-                    msg = str(u.get("statusMessage") or "").strip()
-                    item = f"{state_label}: {msg}" if msg else state_label
-                    issues.append(okta_issue(
-                        "app_user_sync_error",
-                        subject,
-                        item,
-                        "high",
-                        step_kind="push",
-                        people=(uid,) if uid else (),
-                        raw=raw_json({"app": app_name, "app_id": app_id, "assignment": u}),
-                    ))
+                    app_users.append({
+                        "app_name": app_name,
+                        "app_id": app_id,
+                        "sync_state": sync_state,
+                        "status": status,
+                        "state_label": sync_state or status,
+                        "label": email or uid or "unknown",
+                        "status_message": str(u.get("statusMessage") or "").strip(),
+                        "people": [uid] if uid else [],
+                        "raw": u,
+                    })
+        issues = _evaluate_okta_rego({"app_users": app_users}, only={"app_user_sync_error"})
+        order = {f"{u['label']} ({u['app_name']})": idx for idx, u in enumerate(app_users)}
+        issues.sort(key=lambda issue: order.get(issue.subject, len(order)))
         return issues
 
     def _direct_app_assignment_issues(self, context: ConfigAuditContext) -> list[ConfigIssue]:
@@ -886,22 +881,23 @@ class OktaConnector:
             for rule in rules
         }
         filled = set().union(*targets_by_rule.values()) if targets_by_rule else set()
+        norm_rules: list[dict[str, Any]] = []
         for rule in rules:
             name = rule.get("name") or rule.get("id") or "?"
             if rule.get("status") == "INVALID":
                 issues.append(okta_issue("rule_invalid", f"rule {name}", "status INVALID", "high", raw=raw_json(rule)))
             count = len(targets_by_rule.get(rule.get("id"), ()))
-            if count > self.TARGET_LIMIT * 0.9:
-                issues.append(okta_issue("rule_targets", f"rule {name}", f"{count} of {self.TARGET_LIMIT} target groups",
-                                         "low", raw=raw_json(rule)))
+            norm_rules.append({"name": name, "target_count": count, "raw": rule})
             expression = ((rule.get("conditions") or {}).get("expression") or {}).get("value") or ""
             refs = {ref.strip().strip("'\"") for match in self._GROUP_REF.findall(expression)
                     for ref in match.split(",")}
             if rule.get("status") == "ACTIVE" and refs & (filled - targets_by_rule.get(rule.get("id"), set())):
                 issues.append(okta_issue("rule_cascade", f"rule {name}", "reads a group that another rule fills",
                                          "low", raw=raw_json(rule)))
-        if len(rules) > self.RULE_LIMIT * 0.9:
-            issues.append(okta_issue("rule_capacity", "group rules", f"{len(rules)} of {self.RULE_LIMIT} rules", "low"))
+        issues.extend(_evaluate_okta_rego(
+            {"rules": norm_rules, "target_limit": self.TARGET_LIMIT, "rule_limit": self.RULE_LIMIT},
+            only={"rule_targets", "rule_capacity"},
+        ))
 
         # A2: people that a rule for a baseline group excludes.
         if any(rule_exclusions(r) for r in rules):
@@ -911,22 +907,21 @@ class OktaConnector:
         return issues
 
     def _mapping_issues(self) -> list[ConfigIssue]:
-        issues: list[ConfigIssue] = []
+        mapping_inputs: list[dict[str, Any]] = []
         for mapping in self._get_all("/api/v1/mappings", {"limit": 200}):
             response = self._get(f"/api/v1/mappings/{quote(str(mapping.get('id')), safe='')}")
             response.raise_for_status()
             detail = response.json()
-            risky = sorted(
-                prop for prop, value in (detail.get("properties") or {}).items()
-                if "isMemberOfGroup" in str((value or {}).get("expression") or "")
-            )
-            if risky:
-                source = (mapping.get("source") or {}).get("name") or "?"
-                target = (mapping.get("target") or {}).get("name") or "?"
-                issues.append(okta_issue(
-                    "mapping_group_expression", f"mapping {source} to {target}",
-                    f"properties: {', '.join(risky)}", "medium", step_kind="idp_profile", raw=raw_json(detail)))
-        return issues
+            mapping_inputs.append({
+                "source": (mapping.get("source") or {}).get("name") or "?",
+                "target": (mapping.get("target") or {}).get("name") or "?",
+                "properties": {
+                    prop: str((value or {}).get("expression") or "")
+                    for prop, value in (detail.get("properties") or {}).items()
+                },
+                "raw": detail,
+            })
+        return _evaluate_okta_rego({"mappings": mapping_inputs}, only={"mapping_group_expression"})
 
     # S10: apps where Okta provisions users but does not deactivate them.
     # Okta's Application Features API supports these app names only.
@@ -937,25 +932,25 @@ class OktaConnector:
         # #60: a failed app list reaches config_issues, which reports it as unread.
         apps = [a for a in self._get_all("/api/v1/apps", {"filter": 'status eq "ACTIVE"', "limit": 200})
                 if a.get("name") in self.FEATURE_APPS]
-        issues: list[ConfigIssue] = []
+        app_inputs: list[dict[str, Any]] = []
         for app in apps[: self.MAX_FEATURE_APPS]:
             response = self._get(f"/api/v1/apps/{quote(str(app.get('id')), safe='')}/features")
             if response.status_code in (400, 401, 403, 404):
                 continue  # provisioning not set up, or not readable
             response.raise_for_status()
             feature = next((f for f in response.json() if f.get("name") == "USER_PROVISIONING"), None)
-            if feature is None or str(feature.get("status") or "").upper() != "ENABLED":
-                continue  # Okta does not provision this app: nothing to deactivate
-            deactivate = (((feature.get("capabilities") or {}).get("update") or {}).get("lifecycleDeactivate") or {})
-            if str(deactivate.get("status") or "").upper() == "ENABLED":
+            if feature is None:
                 continue
-            label = app.get("label") or app.get("name") or app.get("id")
-            issues.append(okta_issue(
-                "app_deactivation_off", f"app {label}",
-                "Okta provisions users to the app, but Deactivate Users is off",
-                raw=raw_json({"app": {"id": app.get("id"), "name": app.get("name"), "label": label},
-                              "feature": feature})))
-        return issues
+            deactivate = (((feature.get("capabilities") or {}).get("update") or {}).get("lifecycleDeactivate") or {})
+            app_inputs.append({
+                "id": app.get("id"),
+                "name": app.get("name"),
+                "label": app.get("label") or app.get("name") or app.get("id"),
+                "provisioning_enabled": str(feature.get("status") or "").upper() == "ENABLED",
+                "deactivate_enabled": str(deactivate.get("status") or "").upper() == "ENABLED",
+                "feature_raw": feature,
+            })
+        return _evaluate_okta_rego({"apps": app_inputs}, only={"app_deactivation_off"})
 
     def _group_trap_issues(
         self,

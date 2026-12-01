@@ -32,7 +32,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-CORE_FILE = Path(__file__).with_name("finding_types.yaml")
+CHECKS_DIR = Path(__file__).with_name("checks")
+CORE_FILE = CHECKS_DIR / "core"
+ACCESS_KINDS_DIR = CHECKS_DIR / "access_kinds"
 SEVERITIES = ("critical", "high", "medium", "low")
 STEPS = ("rule", "idp_profile", "idp_group", "push", "app_state")
 # M9: what a check protects, for Settings > Checks. A catalog may set `group`;
@@ -88,12 +90,81 @@ def _date(value: object, where: str) -> str:
         raise CatalogError(f"{where}: updated must be a date (YYYY-MM-DD)") from None
 
 
+def _read_rego_entry(path: Path, source: str) -> FindingType:
+    from .rego.metadata import RegoMetadataError, parse_rego_file
+
+    try:
+        meta = parse_rego_file(path)
+    except RegoMetadataError as exc:
+        raise CatalogError(f"cannot read the finding type in {path}: {exc}") from None
+
+    where = f"{path.name}: {meta.id}"
+    kind = meta.kind
+    needed: tuple[tuple[str, object], ...] = (
+        ("title", meta.title),
+        ("description", meta.description),
+        ("fix", meta.fix),
+        ("updated", meta.updated),
+    ) + ((("severity", meta.severity), ("step", meta.step)) if kind == "type" else ())
+    missing = [key for key, val in needed if not val]
+    if missing:
+        raise CatalogError(f"{where} has no {', '.join(missing)}")
+    if kind == "type" and meta.severity not in SEVERITIES:
+        raise CatalogError(f"{where}: severity must be one of {', '.join(SEVERITIES)}")
+    if kind == "type" and meta.step not in STEPS:
+        raise CatalogError(f"{where}: step must be one of {', '.join(STEPS)}")
+    if len(meta.short) > 40:
+        raise CatalogError(f"{where}: short must be 40 characters or fewer")
+    group = meta.group
+    if group and group not in GROUPS:
+        raise CatalogError(f"{where}: group must be one of {', '.join(GROUPS)}")
+    if kind == "type" and not group:
+        group = STEP_GROUPS.get(str(meta.step), "apps")
+    return FindingType(
+        meta.id,
+        meta.title,
+        meta.description,
+        meta.fix,
+        meta.severity if kind == "type" else None,
+        meta.step if kind == "type" else None,
+        source,
+        _date(meta.updated, where),
+        kind,
+        meta.short,
+        group,
+    )
+
+
 def _read(path: Path, source: str) -> dict[str, FindingType]:
+    if path.is_dir():
+        out: dict[str, FindingType] = {}
+        dirs = [path]
+        if source == "core" and path == CORE_FILE and ACCESS_KINDS_DIR.is_dir():
+            dirs.append(ACCESS_KINDS_DIR)
+        for directory in dirs:
+            pattern = "*.rego"
+            iter_paths = sorted(directory.rglob(pattern)) if source == "custom" else sorted(directory.glob(pattern))
+            for rego_path in iter_paths:
+                if source == "custom":
+                    from .rego.metadata import RegoMetadataError, safe_rego_path
+
+                    try:
+                        safe_rego_path(directory, rego_path)
+                    except RegoMetadataError as exc:
+                        raise CatalogError(str(exc)) from None
+                ftype = _read_rego_entry(rego_path, source)
+                if ftype.id in out:
+                    raise CatalogError(f"finding type {ftype.id} is defined twice in {directory.name}")
+                out[ftype.id] = ftype
+        return out
+    if path.suffix == ".rego":
+        ftype = _read_rego_entry(path, source)
+        return {ftype.id: ftype}
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
         raise CatalogError(f"cannot read the finding types in {path}: {exc}") from None
-    out: dict[str, FindingType] = {}
+    out = {}
     sections = [("types", "type")] + ([("kinds", "access_kind")] if source == "core" else [])
     for section, kind in sections:
         for type_id, raw in (data.get(section) or {}).items():
@@ -127,8 +198,8 @@ def _read(path: Path, source: str) -> dict[str, FindingType]:
     return out
 
 
-def build_catalog(plugins: dict[str, Any]) -> dict[str, FindingType]:
-    """The core file plus each plugin's file; checks every declaration."""
+def build_catalog(plugins: dict[str, Any], *, custom_dir: str | Path | None = None) -> dict[str, FindingType]:
+    """The core `.rego` checks plus each plugin's catalog and optional custom `.rego` checks."""
     catalog = _read(CORE_FILE, "core")
     for plugin_id, spec in plugins.items():
         path = getattr(spec, "finding_catalog", None)
@@ -138,6 +209,15 @@ def build_catalog(plugins: dict[str, Any]) -> dict[str, FindingType]:
             if type_id in catalog:
                 raise CatalogError(f"finding type {type_id} is defined twice ({catalog[type_id].source} and {plugin_id})")
             catalog[type_id] = ftype
+    if custom_dir:
+        cpath = Path(custom_dir)
+        if cpath.is_dir():
+            for type_id, ftype in _read(cpath, "custom").items():
+                if type_id in catalog:
+                    raise CatalogError(
+                        f"finding type {type_id} is defined twice ({catalog[type_id].source} and custom)"
+                    )
+                catalog[type_id] = ftype
     for plugin_id, spec in plugins.items():
         for type_id in getattr(spec, "finding_types", ()):
             if type_id not in catalog:
@@ -146,16 +226,17 @@ def build_catalog(plugins: dict[str, Any]) -> dict[str, FindingType]:
 
 
 @lru_cache(maxsize=4)
-def _cached(key: tuple[int, ...]) -> dict[str, FindingType]:
+def _cached(key: tuple[int, str]) -> dict[str, FindingType]:
     from .connectors.plugin import discover_plugins
 
-    return build_catalog(discover_plugins())
+    return build_catalog(discover_plugins(), custom_dir=key[1] or None)
 
 
 def catalog() -> dict[str, FindingType]:
+    from .config import settings
     from .connectors import plugin as plugin_mod
 
-    return _cached((id(plugin_mod.discover_plugins),))
+    return _cached((id(plugin_mod.discover_plugins), settings.custom_checks_dir))
 
 
 def get(type_id: str) -> FindingType | None:

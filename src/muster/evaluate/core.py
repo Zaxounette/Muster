@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -205,19 +204,33 @@ def _usage_hop(world: World, target: GrantTarget, person_id: str, days: int) -> 
 
 
 def unused_grant_issues(results: list[GrantResult]) -> list[tuple[str, ConfigIssue]]:
-    """C4: conformant grants whose "Last use" step is a warning, one finding row each."""
+    """C4: conformant grants whose "Last use" step is a warning, evaluated via OPA/Rego."""
     from ..connectors.plugin import app_label
+    from ..rego.engine import BUILTIN_CHECKS_DIR, RegoEngine
 
-    issues: list[tuple[str, ConfigIssue]] = []
-    for r in results:
-        if r.lifecycle != "active" or r.result != "conformant":
-            continue
-        hop = next((h for h in r.hops if h.kind == "usage" and h.status == "warn"), None)
-        if hop is None:
-            continue
-        issues.append(("usage", ConfigIssue(
-            code="unused_grant", subject=f"{r.person_email or r.person_name} · {r.chain} · {r.group}",
-            app=r.app, item=f"in {app_label(r.app)}: {hop.detail}", people=(r.person_id,),
-            raw=json.dumps({"grant": r.id, "baseline": r.baseline_id, "source": hop.evidence,
-                            "detail": hop.detail}))))
-    return issues
+    if not results:
+        return []
+    engine = RegoEngine((BUILTIN_CHECKS_DIR / "core",))
+    inventory = {
+        "grants": [
+            {
+                "id": r.id,
+                "baseline_id": r.baseline_id,
+                "person_id": r.person_id,
+                "person_name": r.person_name,
+                "person_email": r.person_email,
+                "app": r.app,
+                "app_label": app_label(r.app),
+                "group": r.group,
+                "chain": r.chain,
+                "result": r.result,
+                "lifecycle": r.lifecycle,
+                "hops": [
+                    {"kind": h.kind, "status": h.status, "detail": h.detail, "evidence": h.evidence}
+                    for h in r.hops
+                ],
+            }
+            for r in results
+        ]
+    }
+    return [("usage", issue) for issue in engine.evaluate(inventory, only={"unused_grant"})]

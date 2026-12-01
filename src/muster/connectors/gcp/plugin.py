@@ -2,16 +2,19 @@ from __future__ import annotations
 
 import dataclasses
 import fnmatch
+import json
 import logging
 import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from functools import lru_cache, partial
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from ...rego.engine import RegoEngine
 
 import httpx
-import yaml
 
 from ...config import Settings
 from ...spec import GrantTarget
@@ -178,9 +181,9 @@ class GcpPlugin:
 
     def _hmac_key_issues(self, context: ConfigAuditContext, projects: list[str]) -> list[ConfigIssue]:
         """#266 (G7): Flag active GCS HMAC keys older than max_credential_age_days or owned by leavers."""
-        issues: list[ConfigIssue] = []
         now = datetime.now(UTC).replace(tzinfo=None)
         hmac_unread = False
+        hmac_keys: list[dict[str, Any]] = []
         for project in projects:
             try:
                 keys = self._gcp.hmac_keys(project)
@@ -198,42 +201,34 @@ class GcpPlugin:
                     continue
                 raise
             for key in keys:
-                if str(key.get("state") or "ACTIVE").upper() != "ACTIVE":
-                    continue
                 sa_email = email_key(str(key.get("serviceAccountEmail") or ""))
                 access_id = str(key.get("accessId") or key.get("id") or "unknown")
                 created = parse_instant(key.get("timeCreated"))
                 age_days = (now - created).days if created is not None else None
-                aged = age_days is not None and age_days > self._max_credential_age_days
-                owner_left = (
-                    bool(sa_email)
-                    and not sa_email.endswith(".gserviceaccount.com")
-                    and bool(context.active_emails)
-                    and sa_email not in context.active_emails
-                )
-                if not (aged or owner_left):
-                    continue
-                reasons = []
-                if aged and age_days is not None:
-                    reasons.append(f"{age_days}d old (> {self._max_credential_age_days}d)")
-                if owner_left:
-                    reasons.append("owner is inactive or departed in IdP")
-                issues.append(ConfigIssue(
-                    code="gcp_hmac_key_leaver_or_aged",
-                    subject=f"{sa_email or access_id} · {project}",
-                    severity="high",
-                    app="gcp",
-                    step_kind="app_state",
-                    item=f"active GCS HMAC key {access_id} ({'; '.join(reasons)})",
-                    raw=raw_json(key),
-                ))
-        return issues
+                hmac_keys.append({
+                    "project": project,
+                    "state": str(key.get("state") or "ACTIVE"),
+                    "sa_email": sa_email,
+                    "access_id": access_id,
+                    "age_days": age_days,
+                    "raw": key,
+                })
+        if not hmac_keys:
+            return []
+        return _gcp_rego_engine().evaluate(
+            {
+                "max_credential_age_days": self._max_credential_age_days,
+                "active_emails": sorted(context.active_emails),
+                "hmac_keys": hmac_keys,
+            },
+            only={"gcp_hmac_key_leaver_or_aged"},
+        )
 
     def _project_ssh_metadata_issues(self, context: ConfigAuditContext, projects: list[str]) -> list[ConfigIssue]:
         """#266 (G8): Flag project-wide Compute Engine metadata ssh-keys."""
-        issues: list[ConfigIssue] = []
-        active_locals = {e.split("@", 1)[0] for e in context.active_emails if "@" in e}
+        active_locals = sorted({e.split("@", 1)[0] for e in context.active_emails if "@" in e})
         ssh_unread = False
+        ssh_entries: list[dict[str, Any]] = []
         for project in projects:
             try:
                 proj = self._gcp.compute_project_metadata(project)
@@ -260,26 +255,23 @@ class GcpPlugin:
                     if not entry or entry.startswith("#"):
                         continue
                     username = entry.split(":", 1)[0].strip() if ":" in entry else "unknown"
-                    note = (
-                        "matches active user local name; bypasses IAM"
-                        if username.lower() in active_locals
-                        else "unmanaged or leaver username; bypasses IAM and persists after offboarding"
-                    )
-                    issues.append(ConfigIssue(
-                        code="gcp_project_ssh_metadata_key",
-                        subject=f"{username} · {project}",
-                        severity="high",
-                        app="gcp",
-                        step_kind="app_state",
-                        item=f"project-wide Compute {meta_key} entry for {username} ({note})",
-                        raw=raw_json({"project": project, "metadata_key": meta_key, "entry": entry}),
-                    ))
-        return issues
+                    ssh_entries.append({
+                        "project": project,
+                        "meta_key": meta_key,
+                        "username": username,
+                        "raw": {"project": project, "metadata_key": meta_key, "entry": entry},
+                    })
+        if not ssh_entries:
+            return []
+        return _gcp_rego_engine().evaluate(
+            {"active_locals": active_locals, "ssh_entries": ssh_entries},
+            only={"gcp_project_ssh_metadata_key"},
+        )
 
     def _bucket_iam_issues(self, context: ConfigAuditContext, projects: list[str]) -> list[ConfigIssue]:
         """#266 (G9): Audit GCS bucket IAM policies (direct user, group expansion, public, domain)."""
-        issues: list[ConfigIssue] = []
         bucket_unread = False
+        bucket_bindings: list[dict[str, Any]] = []
         for project in projects:
             try:
                 buckets = self._gcp.storage_buckets(project)
@@ -319,59 +311,36 @@ class GcpPlugin:
                     role = str(binding.get("role") or "")
                     for member in binding.get("members") or []:
                         text = str(member or "").strip()
-                        if text in ("allUsers", "allAuthenticatedUsers") or text.startswith("domain:"):
-                            issues.append(ConfigIssue(
-                                code="gcp_bucket_iam_risk",
-                                subject=f"{text} · gs://{bucket_name}",
-                                severity="high",
-                                app="gcp",
-                                step_kind="app_state",
-                                item=f"{text} has {role} on gs://{bucket_name}",
-                                raw=raw_json({"project": project, "bucket": bucket_name, "role": role,
-                                              "member": text, "binding": binding}),
-                            ))
-                        elif text.startswith("user:"):
-                            u_email = email_key(text.split(":", 1)[1])
-                            if not u_email:
-                                continue
-                            note = (
-                                "not active in IdP (leaver, inactive, or external)"
-                                if u_email not in context.active_emails
-                                else "out-of-band direct user access on bucket"
-                            )
-                            issues.append(ConfigIssue(
-                                code="gcp_bucket_iam_risk",
-                                subject=f"user:{u_email} · gs://{bucket_name}",
-                                severity="high",
-                                app="gcp",
-                                step_kind="app_state",
-                                item=f"direct user {u_email} ({note}) has {role} on gs://{bucket_name}",
-                                raw=raw_json({"project": project, "bucket": bucket_name, "role": role,
-                                              "member": text, "binding": binding}),
-                            ))
-                        elif text.startswith("group:"):
-                            g_email = email_key(text.split(":", 1)[1])
-                            if not g_email:
-                                continue
-                            for m_email in sorted(self._safe_group_members(g_email)):
-                                if m_email not in context.active_emails:
-                                    issues.append(ConfigIssue(
-                                        code="gcp_bucket_iam_risk",
-                                        subject=f"{m_email} via {g_email} · gs://{bucket_name}",
-                                        severity="high",
-                                        app="gcp",
-                                        step_kind="app_state",
-                                        item=f"path {bucket_name} -> {g_email} -> {m_email} ({role}): member is not active in IdP",
-                                        raw=raw_json({
-                                            "project": project,
-                                            "bucket": bucket_name,
-                                            "role": role,
-                                            "member": text,
-                                            "path": f"{bucket_name} -> {g_email} -> {m_email}",
-                                            "binding": binding,
-                                        }),
-                                    ))
-        return issues
+                        user_email = email_key(text.split(":", 1)[1]) if text.startswith("user:") else ""
+                        group_email = email_key(text.split(":", 1)[1]) if text.startswith("group:") else ""
+                        group_members = sorted(self._safe_group_members(group_email)) if group_email else []
+                        bucket_bindings.append({
+                            "project": project,
+                            "bucket": bucket_name,
+                            "role": role,
+                            "member": text,
+                            "user_email": user_email,
+                            "group_email": group_email,
+                            "group_members": group_members,
+                            "raw": {
+                                "project": project,
+                                "bucket": bucket_name,
+                                "role": role,
+                                "member": text,
+                                "binding": binding,
+                            },
+                        })
+        if not bucket_bindings:
+            return []
+        issues = _gcp_rego_engine().evaluate(
+            {"active_emails": sorted(context.active_emails), "bucket_bindings": bucket_bindings},
+            only={"gcp_bucket_iam_risk"},
+        )
+        return _sort_issues_by_raw(
+            issues,
+            {(b["bucket"], b["role"], b["member"]): idx for idx, b in enumerate(bucket_bindings)},
+            lambda d: (str(d.get("bucket") or ""), str(d.get("role") or ""), str(d.get("member") or "")),
+        )
 
     def _safe_group_members(self, group_email: str) -> set[str]:
         try:
@@ -382,8 +351,8 @@ class GcpPlugin:
 
     def _sa_resource_iam_issues(self, context: ConfigAuditContext, projects: list[str]) -> list[ConfigIssue]:
         """#259: Verify resource-level IAM policies on project Service Accounts (direct + group)."""
-        issues: list[ConfigIssue] = []
         sa_unread = False
+        sa_bindings: list[dict[str, Any]] = []
         for project in projects:
             try:
                 accounts = self._gcp.service_accounts(project)
@@ -424,53 +393,36 @@ class GcpPlugin:
                         continue
                     for member in binding.get("members") or []:
                         text = str(member or "").strip()
-                        if text.startswith("user:"):
-                            u_email = email_key(text.split(":", 1)[1])
-                            if not u_email:
-                                continue
-                            status_note = (
-                                "not active in IdP (leaver, inactive, or external)"
-                                if u_email not in context.active_emails
-                                else "out-of-band direct user assignment on service account"
-                            )
-                            issues.append(ConfigIssue(
-                                code="gcp_sa_resource_iam_risk",
-                                subject=f"user:{u_email} · {sa_email}",
-                                severity="high",
-                                app="gcp",
-                                step_kind="app_state",
-                                item=f"{u_email} has {role} on {sa_email} ({status_note})",
-                                raw=raw_json({"project": project, "serviceAccount": sa_email, "role": role,
-                                              "member": text, "binding": binding}),
-                            ))
-                        elif text.startswith("group:"):
-                            g_email = email_key(text.split(":", 1)[1])
-                            if not g_email:
-                                continue
-                            for m_email in sorted(self._safe_group_members(g_email)):
-                                if m_email not in context.active_emails:
-                                    issues.append(ConfigIssue(
-                                        code="gcp_sa_resource_iam_risk",
-                                        subject=f"{m_email} via {g_email} · {sa_email}",
-                                        severity="high",
-                                        app="gcp",
-                                        step_kind="app_state",
-                                        item=f"path {sa_email} -> {g_email} -> {m_email} ({role}): member is not active in IdP",
-                                        raw=raw_json({
-                                            "project": project,
-                                            "serviceAccount": sa_email,
-                                            "role": role,
-                                            "member": text,
-                                            "path": f"{sa_email} -> {g_email} -> {m_email}",
-                                            "binding": binding,
-                                        }),
-                                    ))
-        return issues
+                        user_email = email_key(text.split(":", 1)[1]) if text.startswith("user:") else ""
+                        group_email = email_key(text.split(":", 1)[1]) if text.startswith("group:") else ""
+                        group_members = sorted(self._safe_group_members(group_email)) if group_email else []
+                        sa_bindings.append({
+                            "project": project,
+                            "sa_email": sa_email,
+                            "role": role,
+                            "member": text,
+                            "user_email": user_email,
+                            "group_email": group_email,
+                            "group_members": group_members,
+                            "raw": {
+                                "project": project,
+                                "serviceAccount": sa_email,
+                                "role": role,
+                                "member": text,
+                                "binding": binding,
+                            },
+                        })
+        if not sa_bindings:
+            return []
+        return _gcp_rego_engine().evaluate(
+            {"active_emails": sorted(context.active_emails), "sa_bindings": sa_bindings},
+            only={"gcp_sa_resource_iam_risk"},
+        )
 
     def _bigquery_dataset_issues(self, context: ConfigAuditContext, projects: list[str]) -> list[ConfigIssue]:
         """#259: Verify BigQuery dataset access[] ACLs (direct user, group, allAuthenticatedUsers)."""
-        issues: list[ConfigIssue] = []
         bq_unread = False
+        bq_entries: list[dict[str, Any]] = []
         for project in projects:
             try:
                 datasets = self._gcp.bigquery_datasets(project)
@@ -511,49 +463,28 @@ class GcpPlugin:
                     special = str(entry.get("specialGroup") or "").strip()
                     user_email = email_key(str(entry.get("userByEmail") or ""))
                     group_email = email_key(str(entry.get("groupByEmail") or ""))
-                    if special in ("allAuthenticatedUsers", "allUsers"):
-                        issues.append(ConfigIssue(
-                            code="gcp_bigquery_dataset_iam_risk",
-                            subject=f"{special} · {ds_name}",
-                            severity="high",
-                            app="gcp",
-                            step_kind="app_state",
-                            item=f"{special} has {role} on BigQuery dataset {ds_name}",
-                            raw=raw_json({"project": project, "dataset": dataset_id, "access": entry}),
-                        ))
-                    elif user_email:
-                        note = (
-                            "not active in IdP (leaver, inactive, or external)"
-                            if user_email not in context.active_emails
-                            else "out-of-band direct user access"
-                        )
-                        issues.append(ConfigIssue(
-                            code="gcp_bigquery_dataset_iam_risk",
-                            subject=f"user:{user_email} · {ds_name}",
-                            severity="high",
-                            app="gcp",
-                            step_kind="app_state",
-                            item=f"direct user {user_email} ({note}) has {role} on BigQuery dataset {ds_name}",
-                            raw=raw_json({"project": project, "dataset": dataset_id, "access": entry}),
-                        ))
-                    elif group_email:
-                        for m_email in sorted(self._safe_group_members(group_email)):
-                            if m_email not in context.active_emails:
-                                issues.append(ConfigIssue(
-                                    code="gcp_bigquery_dataset_iam_risk",
-                                    subject=f"{m_email} via {group_email} · {ds_name}",
-                                    severity="high",
-                                    app="gcp",
-                                    step_kind="app_state",
-                                    item=f"path {ds_name} -> {group_email} -> {m_email} ({role}): member is not active in IdP",
-                                    raw=raw_json({
-                                        "project": project,
-                                        "dataset": dataset_id,
-                                        "path": f"{ds_name} -> {group_email} -> {m_email}",
-                                        "access": entry,
-                                    }),
-                                ))
-        return issues
+                    group_members = (
+                        sorted(self._safe_group_members(group_email))
+                        if (group_email and not special and not user_email)
+                        else []
+                    )
+                    bq_entries.append({
+                        "project": project,
+                        "dataset_id": dataset_id,
+                        "ds_name": ds_name,
+                        "role": role,
+                        "special": special,
+                        "user_email": user_email,
+                        "group_email": group_email if (not special and not user_email) else "",
+                        "group_members": group_members,
+                        "raw": {"project": project, "dataset": dataset_id, "access": entry},
+                    })
+        if not bq_entries:
+            return []
+        return _gcp_rego_engine().evaluate(
+            {"active_emails": sorted(context.active_emails), "bq_entries": bq_entries},
+            only={"gcp_bigquery_dataset_iam_risk"},
+        )
 
     def _wif_unrestricted_provider_issues(
         self,
@@ -561,7 +492,7 @@ class GcpPlugin:
         projects: list[str],
     ) -> list[ConfigIssue]:
         """#249: flag Workforce/Workload Identity Pool providers with empty attributeCondition."""
-        issues: list[ConfigIssue] = []
+        wif_providers: list[dict[str, Any]] = []
         workforce_pools: set[str] = {
             group for app, path, group in context.grants
             if app == "gcp" and path == "federation" and group
@@ -602,23 +533,17 @@ class GcpPlugin:
                     continue
                 raise
             for provider in providers:
-                if provider.get("state", "ACTIVE") != "ACTIVE" or provider.get("disabled"):
-                    continue
-                if str(provider.get("attributeCondition") or "").strip():
-                    continue
                 provider_name = str(provider.get("name") or provider.get("displayName") or "unknown")
-                provider_id = provider_name.rsplit("/", 1)[-1]
-                issues.append(ConfigIssue(
-                    code="gcp_wif_unrestricted_provider",
-                    subject=f"{provider_name} (workforce pool {pool_id})",
-                    severity="high",
-                    app="gcp",
-                    item=(
-                        f"Muster cannot prove this federated GCP role is limited to baseline users — "
-                        f"root cause: empty attributeCondition on workforce pool {pool_id} provider {provider_id}"
-                    ),
-                    raw=raw_json(provider),
-                ))
+                wif_providers.append({
+                    "pool_kind": "workforce",
+                    "pool_id": pool_id,
+                    "provider_name": provider_name,
+                    "provider_id": provider_name.rsplit("/", 1)[-1],
+                    "state": str(provider.get("state", "ACTIVE")),
+                    "disabled": bool(provider.get("disabled")),
+                    "attribute_condition": str(provider.get("attributeCondition") or ""),
+                    "raw": provider,
+                })
 
         for project in projects[: self.MAX_PROJECTS]:
             try:
@@ -656,24 +581,23 @@ class GcpPlugin:
                         continue
                     raise
                 for provider in providers:
-                    if provider.get("state", "ACTIVE") != "ACTIVE" or provider.get("disabled"):
-                        continue
-                    if str(provider.get("attributeCondition") or "").strip():
-                        continue
                     provider_name = str(provider.get("name") or provider.get("displayName") or "unknown")
-                    provider_id = provider_name.rsplit("/", 1)[-1]
-                    issues.append(ConfigIssue(
-                        code="gcp_wif_unrestricted_provider",
-                        subject=f"{provider_name} (workload pool {pool_id})",
-                        severity="high",
-                        app="gcp",
-                        item=(
-                            f"Muster cannot prove this federated GCP role is limited to baseline users — "
-                            f"root cause: empty attributeCondition on workload pool {pool_id} provider {provider_id}"
-                        ),
-                        raw=raw_json(provider),
-                    ))
-        return issues
+                    wif_providers.append({
+                        "pool_kind": "workload",
+                        "pool_id": pool_id,
+                        "provider_name": provider_name,
+                        "provider_id": provider_name.rsplit("/", 1)[-1],
+                        "state": str(provider.get("state", "ACTIVE")),
+                        "disabled": bool(provider.get("disabled")),
+                        "attribute_condition": str(provider.get("attributeCondition") or ""),
+                        "raw": provider,
+                    })
+        if not wif_providers:
+            return []
+        return _gcp_rego_engine().evaluate(
+            {"wif_providers": wif_providers},
+            only={"gcp_wif_unrestricted_provider"},
+        )
 
     def _direct_user_binding_issues(self, context: ConfigAuditContext) -> list[ConfigIssue]:
         asset = getattr(self, "_asset_gcp", self._gcp)
@@ -699,17 +623,7 @@ class GcpPlugin:
         }
         sensitive_patterns = _sensitive_permissions()
         role_cache: dict[str, bool] = {}
-        issues: list[ConfigIssue] = []
-        seen: set[tuple[str, str, str, str]] = set()
-        seen_tombstones: set[tuple[str, str, str, str]] = set()
-        seen_impersonation: set[tuple[str, str, str, str]] = set()
-        seen_external: set[tuple[str, str, str, str]] = set()
-        seen_public: set[tuple[str, str, str, str]] = set()
-        seen_default_sa: set[tuple[str, str, str, str]] = set()
-        seen_primitive: set[tuple[str, str, str, str]] = set()
         seen_custom_role: set[tuple[str, str, str]] = set()
-        seen_domain: set[tuple[str, str, str, str]] = set()
-        seen_wildcard_ps: set[tuple[str, str, str, str]] = set()
         custom_role_cache: dict[str, list[str] | None] = {}
         custom_role_unread = False
         org_projects = {s.split("/", 1)[1].lower() for s in context.scopes if s.startswith("projects/")}
@@ -718,6 +632,8 @@ class GcpPlugin:
             if s.startswith("projects/"):
                 org_projects.add(s.split("/", 1)[1].lower())
         domain = getattr(self, "_workspace_domain", "")
+        iam_role_bindings: list[dict[str, Any]] = []
+        iam_bindings: list[dict[str, Any]] = []
         for result in policies:
             scope = _short(str(result.get("resource") or ""))
             bindings = (result.get("policy") or {}).get("bindings") or []
@@ -727,6 +643,7 @@ class GcpPlugin:
                 cond_text = ""
                 if isinstance(condition, dict) and condition:
                     cond_text = str(condition.get("expression") or condition.get("title") or "conditional").strip()
+                cond_suffix = f" · condition: {cond_text}" if cond_text else ""
                 if role.startswith(("projects/", "organizations/")) and "/roles/" in role:
                     cr_key = (scope, role, cond_text)
                     if cr_key not in seen_custom_role:
@@ -740,247 +657,84 @@ class GcpPlugin:
                                 ("gcp_custom_role_escalation",),
                             ))
                         elif matched_perms:
-                            cr_item = (
-                                f"bound custom role includes {', '.join(matched_perms)}, "
-                                f"allowing users to escalate past their baseline"
-                            )
-                            if cond_text:
-                                cr_item += f" · condition: {cond_text}"
-                            issues.append(ConfigIssue(
-                                code="gcp_custom_role_escalation",
-                                subject=f"{role} on {scope}",
-                                severity="high",
-                                app="gcp",
-                                step_kind="app_state",
-                                item=cr_item,
-                                raw=raw_json({
+                            iam_role_bindings.append({
+                                "scope": scope,
+                                "role": role,
+                                "cond_suffix": cond_suffix,
+                                "custom_escalation_perms": matched_perms,
+                                "raw": {
                                     "resource": result.get("resource"),
                                     "role": role,
                                     "permissions": matched_perms,
                                     "binding": binding,
-                                }),
-                            ))
+                                },
+                            })
                 for member in binding.get("members") or []:
                     text = str(member or "").strip()
-                    if text in ("allUsers", "allAuthenticatedUsers"):
-                        pub_key = (text, scope, role, cond_text)
-                        if pub_key in seen_public:
-                            continue
-                        seen_public.add(pub_key)
-                        pub_item = f"role {role} on {scope}"
-                        if cond_text:
-                            pub_item += f" · condition: {cond_text}"
-                        issues.append(ConfigIssue(
-                            code="gcp_public_iam_binding",
-                            subject=f"{text} · {role} on {scope}",
-                            severity="high",
-                            app="gcp",
-                            item=pub_item,
-                            raw=raw_json({
-                                "resource": result.get("resource"),
-                                "role": role,
-                                "member": text,
-                                "binding": binding,
-                            }),
-                        ))
-                        continue
-                    if text.startswith("domain:"):
-                        dom_key = (text, scope, role, cond_text)
-                        if dom_key not in seen_domain:
-                            seen_domain.add(dom_key)
-                            dom_name = text.split(":", 1)[1].strip()
-                            dom_item = (
-                                f"every account in {dom_name} (including movers, contractors, and fallback accounts) "
-                                f"can reach {role} on {scope} outside baselines"
-                            )
-                            if cond_text:
-                                dom_item += f" · condition: {cond_text}"
-                            issues.append(ConfigIssue(
-                                code="gcp_domain_wide_iam_binding",
-                                subject=f"{text} · {role} on {scope}",
-                                severity="high",
-                                app="gcp",
-                                step_kind="app_state",
-                                item=dom_item,
-                                raw=raw_json({
-                                    "resource": result.get("resource"),
-                                    "role": role,
-                                    "member": text,
-                                    "binding": binding,
-                                }),
-                            ))
-                        continue
-                    if text.startswith("principalSet://") and text.endswith("/*"):
-                        ps_key = (text, scope, role, cond_text)
-                        if ps_key not in seen_wildcard_ps:
-                            seen_wildcard_ps.add(ps_key)
-                            ps_item = (
-                                f"wildcard {text} grants {role} on {scope} to every identity in the pool, "
-                                f"bypassing group-scoped baselines"
-                            )
-                            if cond_text:
-                                ps_item += f" · condition: {cond_text}"
-                            issues.append(ConfigIssue(
-                                code="gcp_broad_principalset_wildcard",
-                                subject=f"{text} · {role} on {scope}",
-                                severity="high",
-                                app="gcp",
-                                step_kind="app_state",
-                                item=ps_item,
-                                raw=raw_json({
-                                    "resource": result.get("resource"),
-                                    "role": role,
-                                    "member": text,
-                                    "binding": binding,
-                                }),
-                            ))
-                        continue
-                    if text.startswith(("deleted:user:", "deleted:serviceAccount:")):
-                        t_key = (text, scope, role, cond_text)
-                        if t_key in seen_tombstones:
-                            continue
-                        seen_tombstones.add(t_key)
-                        t_item = f"role {role} on {scope}"
-                        if cond_text:
-                            t_item += f" · condition: {cond_text}"
-                        issues.append(ConfigIssue(
-                            code="gcp_deleted_iam_tombstone",
-                            subject=f"{text} · {role} on {scope}",
-                            app="gcp",
-                            item=t_item,
-                            raw=raw_json({
-                                "resource": result.get("resource"),
-                                "role": role,
-                                "member": text,
-                                "binding": binding,
-                            }),
-                        ))
-                        continue
-                    if role in _BROAD_SA_IMPERSONATION_ROLES and scope.startswith(("projects/", "folders/", "organizations/")):
-                        imp_key = (text, scope, role, cond_text)
-                        if imp_key not in seen_impersonation:
-                            seen_impersonation.add(imp_key)
-                            imp_item = f"broad service account impersonation role {role} on {scope}"
-                            if cond_text:
-                                imp_item += f" · condition: {cond_text}"
-                            issues.append(ConfigIssue(
-                                code="gcp_broad_sa_impersonation",
-                                subject=f"{text} · {role} on {scope}",
-                                severity="high",
-                                app="gcp",
-                                step_kind="app_state",
-                                item=imp_item,
-                                raw=raw_json({
-                                    "resource": result.get("resource"),
-                                    "role": role,
-                                    "member": text,
-                                    "binding": binding,
-                                }),
-                            ))
-                    if role in ("roles/owner", "roles/editor"):
-                        if text.startswith("serviceAccount:") and text.split(":", 1)[1].strip().lower().endswith((
-                            "-compute@developer.gserviceaccount.com",
-                            "@appspot.gserviceaccount.com",
-                        )):
-                            dsa_key = (text, scope, role, cond_text)
-                            if dsa_key not in seen_default_sa:
-                                seen_default_sa.add(dsa_key)
-                                dsa_item = (
-                                    f"users who can launch workloads or actAs in {scope} inherit {role} "
-                                    f"past their baseline — root cause: default service account holds {role}"
-                                )
-                                if cond_text:
-                                    dsa_item += f" · condition: {cond_text}"
-                                issues.append(ConfigIssue(
-                                    code="gcp_default_sa_privileged",
-                                    subject=f"{text} · {role} on {scope}",
-                                    severity="high",
-                                    app="gcp",
-                                    step_kind="app_state",
-                                    item=dsa_item,
-                                    raw=raw_json({
-                                        "resource": result.get("resource"),
-                                        "role": role,
-                                        "member": text,
-                                        "binding": binding,
-                                    }),
-                                ))
-                        elif text.startswith(("user:", "group:")):
-                            prim_key = (text, scope, role, cond_text)
-                            if prim_key not in seen_primitive:
-                                seen_primitive.add(prim_key)
-                                prim_item = (
-                                    f"standing {role} on {scope} can modify IAM policies outside the identity provider and baselines"
-                                    if role == "roles/owner"
-                                    else f"standing {role} on {scope} grants broad write access across every service, past any service-scoped baseline"
-                                )
-                                if cond_text:
-                                    prim_item += f" · condition: {cond_text}"
-                                issues.append(ConfigIssue(
-                                    code="gcp_primitive_owner_editor_binding",
-                                    subject=f"{text} · {role} on {scope}",
-                                    severity="high",
-                                    app="gcp",
-                                    step_kind="app_state",
-                                    item=prim_item,
-                                    raw=raw_json({
-                                        "resource": result.get("resource"),
-                                        "role": role,
-                                        "member": text,
-                                        "binding": binding,
-                                    }),
-                                ))
-                    if domain and _is_external_iam_member(text, domain, org_projects):
-                        ext_key = (text, scope, role, cond_text)
-                        if ext_key not in seen_external:
-                            seen_external.add(ext_key)
-                            ext_item = f"external principal outside {domain} with {role} on {scope}"
-                            if cond_text:
-                                ext_item += f" · condition: {cond_text}"
-                            issues.append(ConfigIssue(
-                                code="gcp_external_iam_principal",
-                                subject=f"{text} · {role} on {scope}",
-                                severity="high",
-                                app="gcp",
-                                step_kind="app_state",
-                                item=ext_item,
-                                raw=raw_json({
-                                    "resource": result.get("resource"),
-                                    "role": role,
-                                    "member": text,
-                                    "binding": binding,
-                                }),
-                            ))
-                    if not condition and (scope, role) in d2_targets:
-                        continue  # D2 (extra_app_member) owns non-conditional bindings on baseline targets.
-                    if not text.startswith("user:"):
-                        continue
-                    email = email_key(text.split(":", 1)[1])
-                    if not email:
-                        continue
-                    key = (email, scope, role, cond_text)
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    sensitive = _role_is_sensitive(asset, role, sensitive_patterns, role_cache)
-                    actor = actors.get((scope, role, text.lower())) or actors.get((scope, role, ""))
-                    item = f"role {role} on {scope}"
-                    if cond_text:
-                        item += f" · condition: {cond_text}"
-                    if actor:
-                        item += f" · added by {actor}"
-                    issues.append(ConfigIssue(
-                        code="direct_user_bindings",
-                        subject=f"{email} · {role} on {scope}",
-                        severity="high" if sensitive else None,
-                        app="gcp",
-                        item=item,
-                        raw=raw_json({
-                            "resource": scope, "role": role, "member": text,
-                            "condition": condition, "actor": actor,
-                        }),
-                    ))
-        return issues
+                    early_handled = (
+                        text in ("allUsers", "allAuthenticatedUsers")
+                        or text.startswith("domain:")
+                        or (text.startswith("principalSet://") and text.endswith("/*"))
+                        or text.startswith(("deleted:user:", "deleted:serviceAccount:"))
+                    )
+                    is_user = text.startswith("user:")
+                    email = email_key(text.split(":", 1)[1]) if is_user else ""
+                    skip_d2 = bool((not condition and (scope, role) in d2_targets) or early_handled or not is_user or not email)
+                    sensitive = False
+                    actor = ""
+                    if not skip_d2:
+                        sensitive = _role_is_sensitive(asset, role, sensitive_patterns, role_cache)
+                        actor = actors.get((scope, role, text.lower())) or actors.get((scope, role, "")) or ""
+                    iam_bindings.append({
+                        "scope": scope,
+                        "role": role,
+                        "cond_suffix": cond_suffix,
+                        "member": text,
+                        "member_lower": text.lower(),
+                        "early_handled": early_handled,
+                        "email": email,
+                        "skip_d2": skip_d2,
+                        "sensitive": sensitive,
+                        "actor": actor,
+                        "raw": {
+                            "resource": result.get("resource"),
+                            "role": role,
+                            "member": text,
+                            "binding": binding,
+                        },
+                        "direct_raw": {
+                            "resource": scope,
+                            "role": role,
+                            "member": text,
+                            "condition": condition,
+                            "actor": actor,
+                        },
+                    })
+        if not iam_role_bindings and not iam_bindings:
+            return []
+        issues = _gcp_rego_engine().evaluate(
+            {
+                "workspace_domain": domain,
+                "org_projects": sorted(org_projects),
+                "iam_role_bindings": iam_role_bindings,
+                "iam_bindings": iam_bindings,
+            },
+            only=set(_GCP_IAM_POLICY_CHECK_IDS),
+        )
+        order_map: dict[tuple[str, str, str], int] = {}
+        for idx, b in enumerate(iam_bindings):
+            order_map.setdefault((b["scope"], b["role"], b["member"]), idx)
+        for b in iam_role_bindings:
+            order_map.setdefault((b["scope"], b["role"], ""), -1)
+        return _sort_issues_by_raw(
+            _dedupe_issues(issues),
+            order_map,
+            lambda d: (
+                _short(str(d.get("resource") or "")),
+                str(d.get("role") or ""),
+                str(d.get("member") or ""),
+            ),
+        )
 
     def test_read(self, context: TestReadContext) -> TestReadResult:
         def credential() -> str:
@@ -1359,9 +1113,12 @@ def _custom_role_escalation_perms(
 
 @lru_cache(maxsize=1)
 def _sensitive_permissions() -> tuple[str, ...]:
-    """#57: load sensitive IAM/impersonation permissions from gcp_types.yaml, never hardcoded."""
-    data = yaml.safe_load((Path(__file__).resolve().parent.parent / "gcp_types.yaml").read_text(encoding="utf-8")) or {}
-    perms = ((data.get("types") or {}).get("direct_user_bindings") or {}).get("sensitive_permissions") or []
+    """#57: load sensitive IAM/impersonation permissions from direct_user_bindings.rego, never hardcoded."""
+    from ...rego.metadata import _extract_metadata_yaml
+
+    rego_path = Path(__file__).resolve().parent.parent.parent / "checks" / "gcp" / "direct_user_bindings.rego"
+    meta = _extract_metadata_yaml(rego_path.read_text(encoding="utf-8"), rego_path.name)
+    perms = (meta.get("custom") or {}).get("sensitive_permissions") or []
     return tuple(str(p).strip() for p in perms if str(p).strip())
 
 
@@ -1426,26 +1183,99 @@ def _left(email: str, active: frozenset[str]) -> bool:
     return bool(email) and "@" in email and not email.endswith(".gserviceaccount.com") and email not in active
 
 
+_GCP_IAM_POLICY_CHECK_IDS = frozenset({
+    "gcp_custom_role_escalation",
+    "gcp_public_iam_binding",
+    "gcp_domain_wide_iam_binding",
+    "gcp_broad_principalset_wildcard",
+    "gcp_deleted_iam_tombstone",
+    "gcp_broad_sa_impersonation",
+    "gcp_default_sa_privileged",
+    "gcp_primitive_owner_editor_binding",
+    "gcp_external_iam_principal",
+    "direct_user_bindings",
+})
+
+
+@lru_cache(maxsize=1)
+def _gcp_rego_engine() -> RegoEngine:
+    from ...rego.engine import BUILTIN_CHECKS_DIR, RegoEngine
+    return RegoEngine((BUILTIN_CHECKS_DIR / "gcp",))
+
+
+def _dedupe_issues(issues: list[ConfigIssue]) -> list[ConfigIssue]:
+    seen: set[tuple[str, str, str]] = set()
+    unique: list[ConfigIssue] = []
+    for issue in issues:
+        key = (issue.code, issue.subject, issue.item)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(issue)
+    return unique
+
+
+def _sort_issues_by_raw(
+    issues: list[ConfigIssue],
+    order_map: dict[tuple[str, str, str], int],
+    key_fn: Callable[[dict[str, Any]], tuple[str, str, str]],
+) -> list[ConfigIssue]:
+    if len(issues) <= 1:
+        return issues
+
+    def _idx(issue: ConfigIssue) -> int:
+        if not issue.raw:
+            return len(order_map)
+        try:
+            data = json.loads(issue.raw)
+        except ValueError:
+            return len(order_map)
+        if not isinstance(data, dict):
+            return len(order_map)
+        return order_map.get(key_fn(data), len(order_map))
+
+    return sorted(issues, key=_idx)
+
+
 def key_issues(project: str, sa_keys: list[dict[str, Any]], api_keys: list[dict[str, Any]], creators: dict[str, str],
                active: frozenset[str]) -> list[ConfigIssue]:
-    issues: list[ConfigIssue] = []
+    sa_entries: list[dict[str, Any]] = []
     for key in sa_keys:
         key_id = str(key.get("name") or "").rsplit("/", 1)[-1]
         who = creators.get(key_id, "")
-        if _left(who, active):
-            issues.append(ConfigIssue(
-                code="sa_key_creator_left", subject=f"key {key.get('serviceAccount')} · {key_id[:8]}", app="gcp",
-                item=f"in {project}; made by {who}, who is not an active person",
-                raw=raw_json({"project": project, "key": key, "creator": who})))
+        sa_entries.append({
+            "service_account": str(key.get("serviceAccount")),
+            "key_id_short": key_id[:8],
+            "creator": who,
+            "creator_email": email_key(who),
+            "raw": {"project": project, "key": key, "creator": who},
+        })
+    api_entries: list[dict[str, Any]] = []
     for key in api_keys:
         name = str(key.get("name") or "")
         who = creators.get(name.rsplit("/", 1)[-1], "") or creators.get(str(key.get("uid") or ""), "")
-        if _left(who, active):
-            issues.append(ConfigIssue(
-                code="api_key_creator_left", subject=f"API key {key.get('displayName') or name.rsplit('/', 1)[-1]}",
-                app="gcp", item=f"in {project}; made by {who}, who is not an active person",
-                raw=raw_json({"project": project, "key": {k: v for k, v in key.items() if k != "keyString"},
-                              "creator": who})))
+        api_entries.append({
+            "display_or_id": str(key.get("displayName") or name.rsplit("/", 1)[-1]),
+            "creator": who,
+            "creator_email": email_key(who),
+            "raw": {
+                "project": project,
+                "key": {k: v for k, v in key.items() if k != "keyString"},
+                "creator": who,
+            },
+        })
+    engine = _gcp_rego_engine()
+    payload = {
+        "project": project,
+        "active_emails": sorted(active),
+        "sa_keys": sa_entries,
+        "api_keys": api_entries,
+    }
+    issues: list[ConfigIssue] = []
+    if sa_entries:
+        issues.extend(engine.evaluate(payload, only={"sa_key_creator_left"}))
+    if api_entries:
+        issues.extend(engine.evaluate(payload, only={"api_key_creator_left"}))
     return issues
 
 
@@ -1583,7 +1413,7 @@ PLUGIN = PluginSpec(
     id="gcp",
     app_labels={"gcp": "Google Cloud (GCP)"},
     finding_types=GCP_FINDING_TYPES,
-    finding_catalog=str(Path(__file__).resolve().parent.parent / "gcp_types.yaml"),
+    finding_catalog=str(Path(__file__).resolve().parent.parent.parent / "checks" / "gcp"),
     settings_defaults={"google_service_account_file": "", "google_service_account_json": "", "google_workspace_domain": "",
                        "gcp_effective_access": False, "google_organization": "", "gcp_bigquery_audit": True},
     optional_settings=("gcp_effective_access", "google_organization", "gcp_bigquery_audit"),

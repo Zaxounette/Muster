@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from ..base import ConnectorError, Person, raw_json
+from ..base import ConnectorError, Person
 from ..okta_hr import (
     HR_FINDING_TYPES,
 )
@@ -62,6 +62,17 @@ def rule_exclusions(rule: dict[str, Any]) -> list[str]:
     return [str(u) for u in users if u]
 
 
+def _evaluate_okta_rego(
+    inventory: dict[str, Any],
+    *,
+    only: set[str] | frozenset[str],
+) -> list[ConfigIssue]:
+    from ...rego.engine import BUILTIN_CHECKS_DIR, RegoEngine
+
+    engine = RegoEngine((BUILTIN_CHECKS_DIR / "okta",))
+    return engine.evaluate(inventory, only=set(only))
+
+
 def exclusion_issues(rules: list[dict[str, Any]], baseline_group_ids: dict[str, str],
                      people: list[Person]) -> list[ConfigIssue]:
     """A2: active people that a rule for a baseline group excludes; lists near the limit.
@@ -69,31 +80,30 @@ def exclusion_issues(rules: list[dict[str, Any]], baseline_group_ids: dict[str, 
     `baseline_group_ids` maps an Okta group id to the group name that a
     baseline grants. Leavers are left out: the exit checks own them.
     """
-    by_id = {p.id: p for p in people}
-    issues: list[ConfigIssue] = []
+    people_by_id = {
+        p.id: {"id": p.id, "status": p.status, "label": p.email or p.name or p.id}
+        for p in people
+    }
+    norm_rules = []
     for rule in rules:
         targets = ((rule.get("actions") or {}).get("assignUserToGroups") or {}).get("groupIds") or []
         groups = sorted({baseline_group_ids[g] for g in targets if g in baseline_group_ids})
-        if not groups:
-            continue
-        name = rule.get("name") or rule.get("id") or "?"
-        excluded = rule_exclusions(rule)
-        for uid in excluded:
-            person = by_id.get(uid)
-            if person is None or person.status != "active":
-                continue
-            issues.append(okta_issue(
-                "rule_excluded_person", person.email or person.name or uid,
-                f"excluded from rule {name}, which fills {', '.join(groups)}; the rule does not add them back",
-                step_kind="rule", people=(uid,),
-                raw=raw_json({"rule": {"id": rule.get("id"), "name": name, "status": rule.get("status"),
-                                       "groupIds": targets}, "excluded": uid})))
-        if len(excluded) >= EXCLUSION_LIMIT * 0.9:
-            issues.append(okta_issue(
-                "rule_exclusion_limit", f"rule {name}", f"{len(excluded)} of {EXCLUSION_LIMIT} excluded people",
-                "low", step_kind="rule", raw=raw_json({"rule": {"id": rule.get("id"), "name": name},
-                                                        "excluded": len(excluded)})))
-    return issues
+        norm_rules.append({
+            "id": rule.get("id"),
+            "name": rule.get("name") or rule.get("id") or "?",
+            "status": rule.get("status"),
+            "target_ids": targets,
+            "baseline_groups": groups,
+            "excluded": rule_exclusions(rule),
+        })
+    return _evaluate_okta_rego(
+        {
+            "rules": norm_rules,
+            "people_by_id": people_by_id,
+            "exclusion_limit": EXCLUSION_LIMIT,
+        },
+        only={"rule_excluded_person", "rule_exclusion_limit"},
+    )
 
 
 def _okta_refusal(response: httpx.Response, path: str) -> str:
@@ -124,22 +134,18 @@ def baseline_group_app_mastered_issues(
     baseline_groups: set[str] | frozenset[str],
 ) -> list[ConfigIssue]:
     """#216: detect baseline target groups that are APP_GROUP (not OKTA_GROUP)."""
-    issues: list[ConfigIssue] = []
-    for group in groups:
-        name = str((group.get("profile") or {}).get("name") or "")
-        if not name or name not in baseline_groups:
-            continue
-        gtype = str(group.get("type") or "").upper()
-        if gtype == "APP_GROUP":
-            issues.append(okta_issue(
-                "baseline_group_app_mastered",
-                name,
-                "group type is APP_GROUP; Okta group rules cannot manage its membership",
-                "high",
-                step_kind="rule",
-                raw=raw_json({"id": group.get("id"), "type": gtype, "profile": group.get("profile")}),
-            ))
-    return issues
+    norm_groups: list[dict[str, Any]] = [
+        {
+            "name": str((g.get("profile") or {}).get("name") or ""),
+            "type": str(g.get("type") or "").upper(),
+            "raw": {"id": g.get("id"), "type": str(g.get("type") or "").upper(), "profile": g.get("profile")},
+        }
+        for g in groups
+    ]
+    return _evaluate_okta_rego(
+        {"groups": norm_groups, "baseline_groups": sorted(baseline_groups)},
+        only={"baseline_group_app_mastered"},
+    )
 
 
 def push_and_assign_conflict_issues(
@@ -149,24 +155,21 @@ def push_and_assign_conflict_issues(
     group_names: dict[str, str],
 ) -> list[ConfigIssue]:
     """#216: detect Okta groups used for both App Assignment and Group Push on the same app."""
-    assigned_ids = {str(g.get("id") or "") for g in assigned_groups if g.get("id")}
-    pushed_ids = {
+    assigned_ids = sorted({str(g.get("id") or "") for g in assigned_groups if g.get("id")})
+    pushed_ids = sorted({
         str(m.get("sourceGroupId") or "")
         for m in push_mappings
         if m.get("sourceGroupId") and str(m.get("status") or "ACTIVE").upper() == "ACTIVE"
-    }
-    issues: list[ConfigIssue] = []
-    for gid in sorted(assigned_ids & pushed_ids):
-        gname = group_names.get(gid, gid)
-        issues.append(okta_issue(
-            "group_push_and_assign_conflict",
-            f"{app_label} · {gname}",
-            "group is both assigned to the app and pushed via Group Push",
-            "high",
-            step_kind="push",
-            raw=raw_json({"app": app_label, "group_id": gid, "group_name": gname}),
-        ))
-    return issues
+    })
+    return _evaluate_okta_rego(
+        {
+            "app_label": app_label,
+            "assigned_group_ids": assigned_ids,
+            "pushed_group_ids": pushed_ids,
+            "group_names": group_names,
+        },
+        only={"group_push_and_assign_conflict"},
+    )
 
 
 def _norm_attr(value: Any) -> str:
@@ -189,37 +192,36 @@ def app_group_priority_conflict_issues(
         (g for g in assigned_groups if g.get("id")),
         key=lambda g: (int(g["priority"]) if isinstance(g.get("priority"), int) else 9999, str(g.get("id") or "")),
     )
-    issues: list[ConfigIssue] = []
+    norm_groups: list[dict[str, Any]] = [
+        {
+            "id": str(g.get("id") or ""),
+            "name": group_names.get(str(g.get("id") or ""), str(g.get("id") or "")),
+            "norm_attrs": {attr: _norm_attr((g.get("profile") or {}).get(attr)) for attr in _CONFLICT_ATTRS},
+            "raw": {
+                "id": g.get("id"),
+                "name": group_names.get(str(g.get("id") or ""), ""),
+                "priority": g.get("priority"),
+                "profile": g.get("profile"),
+            },
+        }
+        for g in ordered
+    ]
+    candidates = []
     for person in people:
         if person.status != "active":
             continue
-        member_groups = [g for g in ordered if person.id in members_by_group.get(str(g.get("id") or ""), set())]
+        member_groups = [ng for ng in norm_groups if person.id in members_by_group.get(ng["id"], set())]
         if len(member_groups) < 2:
             continue
-        conflicts: list[str] = []
-        for attr in _CONFLICT_ATTRS:
-            vals = [_norm_attr((g.get("profile") or {}).get(attr)) for g in member_groups]
-            non_empty = [v for v in vals if v]
-            if len(set(non_empty)) > 1:
-                conflicts.append(attr)
-        if not conflicts:
-            continue
-        gnames = [group_names.get(str(g.get("id") or ""), str(g.get("id") or "")) for g in member_groups]
-        winner = gnames[0]
-        issues.append(okta_issue(
-            "app_group_priority_conflict",
-            f"{app_label} · {person.email or person.name or person.id}",
-            f"conflicting {', '.join(conflicts)} across {', '.join(gnames)}; priority {winner} wins",
-            "medium",
-            step_kind="idp_profile",
-            people=(person.id,),
-            raw=raw_json({
-                "app": app_label,
-                "user": person.email or person.id,
-                "conflicts": conflicts,
-                "groups": [{"id": g.get("id"), "name": group_names.get(str(g.get("id") or ""), ""), "priority": g.get("priority"), "profile": g.get("profile")} for g in member_groups],
-            }),
-        ))
-    return issues
+        candidates.append({
+            "id": person.id,
+            "label": person.email or person.name or person.id,
+            "raw_user": person.email or person.id,
+            "member_groups": member_groups,
+        })
+    return _evaluate_okta_rego(
+        {"app_label": app_label, "priority_candidates": candidates},
+        only={"app_group_priority_conflict"},
+    )
 
 

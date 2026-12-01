@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+pysqlite:///./baseline.db"
 
     spec_path: str = "specs/acme.yaml"
+    custom_checks_dir: str = ""
     tenant: str = DEFAULT_DEV_TENANT
 
     @field_validator("tenant")

@@ -17,7 +17,7 @@ dependencies = [
   "pydantic-settings>=2.3,<3",
   "pyyaml>=6.0,<7",
   "psycopg[binary]>=3.1,<4",
-  "httpx>=0.27,<1",
+  "httpx>=0.29.0,<1",
   "pyjwt[crypto]>=2.8,<3",
   # Imported directly by the connector secret store (Fernet).
   "cryptography>=42",
@@ -31,6 +31,8 @@ dependencies = [
   "defusedxml>=0.7.1,<1",
   # CEL evaluator for baseline `when` expressions.
   "cel-expr-python>=0.1.4,<1",
+  # OPA/Rego v1 engine (in-process Rust runtime) for risk & compliance checks.
+  "regopy>=1.5,<2",
 ]
 
 [project.scripts]
@@ -39,7 +41,7 @@ muster = "muster.cli:main"
 [project.optional-dependencies]
 dev = [
   "pytest>=9.0.3,<10",  # tmpdir advisory fixed in 9.0.3
-  "httpx>=0.27,<1",
+  "httpx>=0.29.0,<1",
   "mypy>=2.3,<3",
   "types-PyYAML>=6.0,<7",
   "types-defusedxml>=0.7,<1",
@@ -51,7 +53,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-muster = ["*.yaml", "connectors/*.yaml"]
+muster = ["*.yaml", "connectors/*.yaml", "checks/**/*.rego"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
@@ -63,6 +65,10 @@ python_version = "3.12"
 strict = true
 files = ["src"]
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["regopy", "regopy.*"]
+ignore_missing_imports = true
 
 [tool.ruff]
 target-version = "py312"

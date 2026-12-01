@@ -146,3 +146,39 @@ Run by the Slack integration (`src/muster/connectors/slack_types.yaml`):
 | `slack_guest_in_usergroup` | Active Slack guests inside baseline user groups | `app_state` |
 
 For integration credentials and optional scopes, see [integrations.md](integrations.md).
+
+## Custom OPA/Rego tests
+
+You can add custom read-only policy checks as `.rego` files (OPA Rego v1) in a local directory configured via `MUSTER_CUSTOM_CHECKS_DIR`.
+
+Each `.rego` file declares a `# METADATA` header above `package muster.checks.<id>` and a `deny` rule evaluated in-process against Muster's normalized inventory:
+
+```rego
+# METADATA
+# title: Users missing a department attribute
+# description: Flags active users without a department attribute.
+# custom:
+#   id: missing_department
+#   short: Missing department
+#   severity: medium
+#   step: idp_profile
+#   group: people
+#   updated: 2026-12-01
+#   fix:
+#     - Populate the department attribute in your identity provider.
+package muster.checks.missing_department
+
+import rego.v1
+
+deny contains finding if {
+  some u in input.active_users
+  not u.attributes.department
+  finding := {
+    "subject": u.email,
+    "user_id": u.id,
+    "item": "active user has no department attribute",
+  }
+}
+```
+
+Custom checks follow the same toggle and exception workflows in **Settings › Tests** and must be regular `.rego` files inside `MUSTER_CUSTOM_CHECKS_DIR` (symlinks are rejected).

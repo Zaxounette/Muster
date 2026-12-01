@@ -48,11 +48,10 @@ def test_near_the_limit():
 
 
 def test_types_are_in_the_okta_catalog():
-    import yaml
+    from muster.connectors.okta import OKTA_FINDING_TYPES
+    from muster.finding_types import catalog as finding_catalog
 
-    from muster.connectors.okta import OKTA_FINDING_TYPES, PLUGIN
-
-    catalog = yaml.safe_load(open(PLUGIN.finding_catalog, encoding="utf-8"))
+    cat = finding_catalog()
     for code in ("rule_excluded_person", "rule_exclusion_limit"):
         assert code in OKTA_FINDING_TYPES
-        assert catalog["types"][code]["step"] == "rule"
+        assert cat[code].step == "rule"

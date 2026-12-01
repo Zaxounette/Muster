@@ -294,6 +294,21 @@ def _reconcile_locked(
                 log.exception("integrity check unprovisioned_issues failed")
                 failed_check_types.add("unprovisioned_account")
 
+            if settings.custom_checks_dir:
+                try:
+                    from pathlib import Path
+
+                    from ..rego.engine import RegoEngine, build_inventory_input
+
+                    custom_engine = RegoEngine((Path(settings.custom_checks_dir),))
+                    if custom_engine.checks:
+                        custom_inv = build_inventory_input(spec, world, results, session)
+                        integrity_issues += [
+                            ("custom", issue) for issue in custom_engine.evaluate(custom_inv)
+                        ]
+                except Exception:
+                    log.exception("custom OPA/Rego checks failed")
+
             integrity += config_results(spec, world, integrity_issues)
             keep_prefixes = [f"{spec.tenant}:config:{pid}:" for pid in failed] + [
                 f"{spec.tenant}:config:{pid}:{code}:"

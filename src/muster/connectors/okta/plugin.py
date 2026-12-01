@@ -129,7 +129,7 @@ PLUGIN = PluginSpec(
                        "okta_client_id": "", "okta_private_key": "", "okta_key_id": ""},
     contracts=CONTRACTS,
     finding_types=OKTA_FINDING_TYPES,
-    finding_catalog=str(Path(__file__).resolve().parent.parent / "okta_types.yaml"),
+    finding_catalog=str(Path(__file__).resolve().parent.parent.parent / "checks" / "okta"),
     live_preset=True,
     app_labels={"okta": "Okta"},
     setting_labels={"okta_org_url": "Org URL", "okta_token": "API token (read-only admin)", "okta_push_app_id": "Push app ID",

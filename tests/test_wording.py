@@ -4,17 +4,16 @@ from __future__ import annotations
 
 import re
 
-import yaml
-
 from muster.finding_types import CORE_FILE
+from muster.rego.metadata import parse_rego_file
 
 
 def test_catalog_text_is_returned_exactly_as_written(client):
-    written = yaml.safe_load(CORE_FILE.read_text(encoding="utf-8"))["types"]
+    written = {m.id: m for m in (parse_rego_file(p) for p in sorted(CORE_FILE.glob("*.rego")))}
     shown = {t["id"]: t for t in client.get("/api/v1/finding-types", params={"all": "true"}).json()["types"]}
-    for type_id, raw in written.items():
-        assert shown[type_id]["title"] == raw["title"].strip(), type_id
-        assert shown[type_id]["fix"] == [s.strip() for s in raw["fix"]], type_id
+    for type_id, meta in written.items():
+        assert shown[type_id]["title"] == meta.title, type_id
+        assert shown[type_id]["fix"] == list(meta.fix), type_id
 
 
 def test_composed_text_names_the_identity_provider(client):

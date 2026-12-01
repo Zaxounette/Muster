@@ -205,27 +205,14 @@ def config_results(spec: Spec, world: World, issues: list[tuple[str, ConfigIssue
 
 
 def attribute_missing_issues(spec: Spec, world: World) -> list[tuple[str, ConfigIssue]]:
-    """#61: active people with no value for an attribute that a baseline reads."""
-    from ..spec import when_attributes
+    """#61: active people with no value for an attribute that a baseline reads (evaluated via OPA/Rego)."""
+    from ..rego.engine import BUILTIN_CHECKS_DIR, RegoEngine, build_inventory_input
 
-    readers: dict[str, list[str]] = {}
-    for baseline in spec.baselines:
-        for name in when_attributes(baseline.when):
-            readers.setdefault(name, []).append(baseline.id)
-    if not readers:
+    engine = RegoEngine((BUILTIN_CHECKS_DIR / "core",))
+    inventory = build_inventory_input(spec, world, [])
+    if not inventory["baseline_attributes"]:
         return []
-    active = [p for p in world.people() if p.status == "active"]
-    issues: list[tuple[str, ConfigIssue]] = []
-    for name, baselines in sorted(readers.items()):
-        lacking = tuple(sorted(p.id for p in active
-                               if (v := (p.attributes or {}).get(name)) is None or (isinstance(v, str) and not v.strip())))
-        if not lacking:
-            continue
-        issues.append(("directory", ConfigIssue(
-            code="attribute_missing", subject=f"attribute {name}",
-            item=f"no {name} (read by {', '.join(sorted(baselines))})", people=lacking,
-            raw=json.dumps({"attribute": name, "baselines": sorted(baselines), "people": len(lacking)}))))
-    return issues
+    return [("directory", issue) for issue in engine.evaluate(inventory, only={"attribute_missing"})]
 
 
 def downstream_extra_issues(spec: Spec, world: World) -> list[tuple[str, ConfigIssue]]:

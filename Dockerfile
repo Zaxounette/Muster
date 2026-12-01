@@ -5,7 +5,7 @@
 # every target, so a multi-arch build does not run Node under emulation.
 # Debian slim (glibc), not Alpine: the native build tools ship gnu builds first.
 # Base images by digest (multi-arch index); Dependabot proposes updates.
-FROM --platform=$BUILDPLATFORM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS frontend
+FROM --platform=$BUILDPLATFORM node:25-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS frontend
 
 WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
@@ -36,9 +36,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Pull Debian security patches for base OS libraries (e.g. zlib1g, libzstd1).
+# Pull Debian security patches and libatomic1 (required by regopy's native library).
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Dependencies first, from the lockfiles only: exact versions, and pip checks
@@ -54,7 +55,7 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 RUN pip install --no-cache-dir --no-deps --no-build-isolation . \
     && pip check \
-    && python -c "import muster, cryptography, psycopg; print('muster', muster.__version__)"
+    && python -c "import muster, cryptography, psycopg, regopy; print('muster', muster.__version__)"
 
 COPY alembic.ini ./
 COPY migrations ./migrations
