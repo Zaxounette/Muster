@@ -73,7 +73,7 @@ These variables configure the four built-in integrations via environment variabl
 | `MUSTER_GOOGLE_SERVICE_ACCOUNT_FILE` | empty | **Workspace & GCP:** Path to Google service account JSON key file. |
 | `MUSTER_GOOGLE_SERVICE_ACCOUNT_JSON` | empty | **Workspace & GCP:** Inline Google service account JSON key. |
 | `MUSTER_GOOGLE_WORKSPACE_DOMAIN` | empty | **Workspace:** Primary Google Workspace domain. |
-| `MUSTER_GOOGLE_ORGANIZATION` | empty | **Workspace & GCP:** Google Cloud organization ID (Cloud Logging admin events, WIF pools, Cloud Asset IAM scan). |
+| `MUSTER_GOOGLE_ORGANIZATION` | empty | **Workspace & GCP:** Optional Google Cloud organization ID override for multi-org setups (auto-discovered from the service account by default for Cloud Logging admin events, WIF pools, and Cloud Asset IAM scans). |
 | `MUSTER_GOOGLE_GROUP_SETTINGS` | `false` | **Workspace:** Read group self-join and external-member settings (`apps.groups.settings`). |
 | `MUSTER_GOOGLE_RESIDUAL` | `true` | **Workspace:** Read leaver OAuth tokens and app passwords (`admin.directory.user.security`). |
 | `MUSTER_GOOGLE_GMAIL_DELEGATION` | `true` | **Workspace:** Read Gmail mailbox delegates (`gmail.readonly`, requires delegation). |

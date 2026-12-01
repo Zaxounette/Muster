@@ -312,7 +312,9 @@ def _build(settings: Settings, _capabilities: Mapping[str, object]) -> Workspace
     token = _ws_pkg.google_token(settings, scopes=WORKSPACE_SCOPES)
     role_token = _ws_pkg.google_token(settings, scopes=[ROLE_SCOPE])
     reports = _ws_pkg.google_token(settings, scopes=[REPORTS_SCOPE])
-    organization = str(plugin_setting(settings, "google_organization") or "")
+    from ..google_auth import discover_organization_id
+
+    organization = discover_organization_id(settings)
     logging = _ws_pkg.google_token(settings, scopes=[LOGGING_SCOPE]) if organization else None
     security = (_ws_pkg.google_token(settings, scopes=[SECURITY_SCOPE])
                 if plugin_setting(settings, "google_residual") else None)
@@ -405,7 +407,7 @@ PLUGIN = PluginSpec(
     # delegation) gets HTTP 400 for customer=my_customer (found against a live tenant).
     requires_settings=("google_service_account_file", "google_workspace_domain"),
     setting_alternatives=(("google_service_account_file", "google_service_account_json"),),
-    optional_settings=("google_organization",),
+    optional_settings=(),
     secret_settings=("google_service_account_json",),
     description="Google Workspace: group membership and account state; also the group directory.",
     label="Google Workspace",

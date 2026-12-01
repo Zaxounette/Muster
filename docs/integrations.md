@@ -24,7 +24,7 @@ Google Workspace provides user/account state, group membership, nested-group exp
 
 1. **Required settings:** Set `MUSTER_GOOGLE_SERVICE_ACCOUNT_FILE` (or `MUSTER_GOOGLE_SERVICE_ACCOUNT_JSON`) and `MUSTER_GOOGLE_WORKSPACE_DOMAIN`.
 2. **Service account role:** Grant a custom read-only admin role covering users, groups, and org units (no domain-wide delegation required for core reads).
-3. **Admin audit logs without delegation:** Set `MUSTER_GOOGLE_ORGANIZATION` (organization ID), enable **Google Cloud Platform sharing options** in Google Admin (`Account settings > Legal and compliance > Sharing options`), and grant `roles/logging.viewer` on the organization. Muster reads `admin.googleapis.com` events from Cloud Logging instead of the Reports API.
+3. **Admin audit logs without delegation:** Muster automatically discovers your Google Cloud organization ID from the service account credentials (set `MUSTER_GOOGLE_ORGANIZATION` only as an optional env-var override in multi-org setups). Enable **Google Cloud Platform sharing options** in Google Admin (`Account settings > Legal and compliance > Sharing options`) and grant `roles/logging.viewer` on the organization so Muster reads `admin.googleapis.com` events from Cloud Logging instead of the Reports API.
 4. **Capabilities & env-var overrides:** All Workspace plugin capabilities default to enabled (`MUSTER_GOOGLE_RESIDUAL`, `MUSTER_GOOGLE_GMAIL_DELEGATION`, `MUSTER_GOOGLE_CALENDAR_DELEGATION`, `MUSTER_GOOGLE_LICENSING`, `MUSTER_GOOGLE_DRIVE_AUDIT`, `MUSTER_GOOGLE_GROUP_ADMIN_ROLES` all default to `true`; set any to `false` via env vars if needed). Set `MUSTER_GOOGLE_GROUP_SETTINGS=true` to read group self-join/external settings (`apps.groups.settings`), and optionally `MUSTER_GOOGLE_OKTA_API_ADMIN` or `MUSTER_GOOGLE_OAUTH_ALLOWLIST` via env vars.
 
 ## Google Cloud (GCP)
@@ -34,7 +34,7 @@ GCP verifies IAM bindings, Workforce Identity Federation pools, and cloud-level 
 1. **Required settings:** `MUSTER_GOOGLE_SERVICE_ACCOUNT_FILE` (or `MUSTER_GOOGLE_SERVICE_ACCOUNT_JSON`), plus a group directory integration (`workspace` or `demo_data`).
 2. **IAM roles & capabilities:**
    - Base IAM binding reads use `cloud-platform.read-only`.
-   - Policy Troubleshooter effective-access (`MUSTER_GCP_EFFECTIVE_ACCESS`, default `true`), BigQuery/GCS/HMAC audits (`MUSTER_GCP_BIGQUERY_AUDIT`, default `true`), key-creator, and Workforce Identity Federation checks use `cloud-platform` scope with read-only IAM roles (`roles/iam.securityReviewer`, `roles/logging.viewer`, `roles/serviceusage.apiKeysViewer`, and `roles/cloudasset.viewer` when `MUSTER_GOOGLE_ORGANIZATION` is set for direct-user binding scans).
+   - Policy Troubleshooter effective-access (`MUSTER_GCP_EFFECTIVE_ACCESS`, default `true`), BigQuery/GCS/HMAC audits (`MUSTER_GCP_BIGQUERY_AUDIT`, default `true`), key-creator, and Workforce Identity Federation checks use `cloud-platform` scope with read-only IAM roles (`roles/iam.securityReviewer`, `roles/logging.viewer`, `roles/serviceusage.apiKeysViewer`, and `roles/cloudasset.viewer` for organization-wide direct-user binding scans using the auto-discovered organization ID or `MUSTER_GOOGLE_ORGANIZATION` override).
 3. **Proof strength:** Expanded group membership + resolved binding gives `verified_at_app`; conditional bindings or unexpanded groups report `config_and_logs`.
 
 ## Slack

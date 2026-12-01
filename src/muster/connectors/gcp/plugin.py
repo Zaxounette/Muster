@@ -1330,7 +1330,9 @@ def _build(settings: Settings, capabilities: Mapping[str, object]) -> GcpPlugin:
     expansion = cast(GroupExpansion | None, capabilities.get(GROUP_EXPANSION))
     connector = GcpConnector(_gcp_pkg.google_token(settings, scopes=GCP_SCOPES))
     effective_on = bool(plugin_setting(settings, "gcp_effective_access"))
-    org = str(plugin_setting(settings, "google_organization") or "")
+    from ..google_auth import discover_organization_id
+
+    org = discover_organization_id(settings)
     # Role reads, Policy Troubleshooter and workforce pool reads refuse
     # cloud-platform.read-only (found against a live tenant): they get their own
     # token with the full scope only when an opt-in feature needs it.
@@ -1416,7 +1418,7 @@ PLUGIN = PluginSpec(
     finding_catalog=str(Path(__file__).resolve().parent.parent.parent / "checks" / "gcp"),
     settings_defaults={"google_service_account_file": "", "google_service_account_json": "", "google_workspace_domain": "",
                        "gcp_effective_access": True, "google_organization": "", "gcp_bigquery_audit": True},
-    optional_settings=("google_organization",),
+    optional_settings=(),
     live_preset=True,
     tiers={"gcp": "medium"},
     chain_label=_chain,
