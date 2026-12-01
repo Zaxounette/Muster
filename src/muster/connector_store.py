@@ -216,7 +216,7 @@ def _apply(base: Settings, rows: dict[str, ConnectorConfig], strict: bool = Fals
             except SecretError as exc:
                 if strict:
                     raise SecretError(f"{name}: {exc}") from None
-                log.warning("connector %s secret %s not resolved: %s", pid, name, redact(str(exc)))
+                log.warning("connector %s secret %s could not be resolved (%s)", pid, name, type(exc).__name__)
     return base.model_copy(update=update)
 
 
@@ -419,10 +419,16 @@ def save_config(plugin_id: str, body: ConfigRequest, request: Request, db: Sessi
             world = build_world(candidate)
         except ConnectorError as exc:
             text = str(exc)
+            log.warning("connector %s configuration incomplete: %s", plugin_id, redact(text))
             if "provided twice" in text or "unknown plugin" in text:
-                raise HTTPException(status_code=422,
-                                    detail=f"the connectors would not work together: {text}") from None
-            warnings.append(f"passes cannot run yet: {text}")
+                raise HTTPException(
+                    status_code=422,
+                    detail="the selected integrations conflict; check the configuration and server logs",
+                ) from None
+            if "no directory" in text:
+                warnings.append("syncs cannot run yet: no directory integration is enabled")
+            else:
+                warnings.append("syncs cannot run yet; check the integration configuration and server logs")
             world = None
         except Exception as exc:
             log.warning("connector %s cannot be built: %s", plugin_id, redact(str(exc)))
