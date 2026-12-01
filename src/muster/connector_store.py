@@ -92,6 +92,38 @@ def can_encrypt() -> bool:
         return False
 
 
+def ensure_dev_secret_key(cfg: Settings, key_path: Path | None = None) -> bool:
+    """Auto-generate or load a local Fernet key when running in dev/local without MUSTER_SECRET_KEY."""
+    if (cfg.secret_key or "").strip() or cfg.env not in ("dev", "local"):
+        return False
+    target = key_path or Path(".muster_secret_key")
+    if target.is_symlink():
+        raise SecretError(f"refusing to use symlinked dev secret key: {target}")
+    if target.exists():
+        candidate = target.read_text(encoding="utf-8").strip()
+        try:
+            Fernet(candidate.encode())
+        except (ValueError, TypeError):
+            candidate = ""
+        if candidate:
+            cfg.secret_key = candidate
+            log.info("loaded local dev secret key from %s", target)
+            return True
+
+    generated = Fernet.generate_key().decode()
+    if target.is_symlink():
+        raise SecretError(f"refusing to use symlinked dev secret key: {target}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(target, flags, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(generated + "\n")
+    if os.name != "nt":
+        os.chmod(target, 0o600)
+    cfg.secret_key = generated
+    log.info("generated local dev secret key at %s", target)
+    return True
+
+
 def encrypt(value: str) -> str:
     return _cipher().encrypt(value.encode()).decode()
 

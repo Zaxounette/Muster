@@ -235,6 +235,9 @@ def create_app() -> FastAPI:
         log.info("MUSTER_ENV=%s", settings.env)
         if settings.env == "dev":
             log.warning("%s", DEV_ENV_WARNING)
+        from .connector_store import ensure_dev_secret_key
+
+        ensure_dev_secret_key(settings)
         # Finding types (v0.57.0): a bad catalog or an undeclared type stops the
         # start here, with the reason, not in the middle of a pass.
         from .finding_types import catalog

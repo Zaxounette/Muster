@@ -20,6 +20,7 @@ data/
 
 # Env
 .env
+.muster_secret_key
 
 # Editors / OS
 .vscode/
