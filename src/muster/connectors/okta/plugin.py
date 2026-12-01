@@ -151,8 +151,7 @@ PLUGIN = PluginSpec(
     secret_settings=("okta_token", "okta_private_key"),
     description="Okta directory: people, groups, Group Push status, rule status.",
     label="Okta",
-    optional_settings=("okta_push_app_id", "okta_termination_attribute", "okta_push_apps",
-                       "okta_client_id", "okta_key_id"),
+    optional_settings=("okta_client_id", "okta_key_id"),
     capabilities=(
         CapabilityInfo("directory", "People", "who is active and their attributes",
                        "API token or API service app with okta.*.read scopes (Read-only Admin for users/groups/apps/logs; "

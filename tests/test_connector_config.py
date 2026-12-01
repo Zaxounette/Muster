@@ -208,3 +208,116 @@ def test_rotate_secrets_moves_every_secret_to_the_first_key(monkeypatch):
         session.execute(delete(ConnectorConfig).where(ConnectorConfig.plugin_id == "rotate-test"))
         session.commit()
         session.close()
+
+
+def test_disabling_demo_data_purges_synced_data_and_stays_off(client, monkeypatch):
+    """Disabling demo_data purges all demo rows while preserving SpecVersion, AuditEvent, and config."""
+    from muster.models import (
+        ChangeEventRow,
+        ConnectorHealth,
+        CoverageGap,
+        DirectoryAccount,
+        Finding,
+        Grant,
+        GrantPeriod,
+        HopState,
+        Leaver,
+        ReconcileRun,
+        Risk,
+        RiskStep,
+        SpecVersion,
+        VendorIncident,
+        VendorStatus,
+    )
+    from muster.scheduler import _run_once
+
+    monkeypatch.setattr(settings, "connectors", "demo_data")
+    monkeypatch.setattr(settings, "plugins", "")
+    session_factory = get_session_factory()
+
+    # Seed full demo_data world via a reconcile pass.
+    assert _run_once("full", None, session_factory) is not None
+    before_overview = client.get("/api/v1/overview").json()
+    assert before_overview["grants"]["total"] > 0
+    assert client.get("/api/v1/grants").json()["grants"]
+    assert client.get("/api/v1/people").json()["people"]
+
+    session = session_factory()
+    try:
+        spec_count_before = len(session.scalars(select(SpecVersion)).all())
+        assert spec_count_before >= 1
+        assert len(session.scalars(select(Grant)).all()) > 0
+        assert len(session.scalars(select(Finding)).all()) > 0
+        assert len(session.scalars(select(DirectoryAccount)).all()) > 0
+    finally:
+        session.close()
+
+    # Dry-run disable must NOT purge anything.
+    dry = put(client, "demo_data", {"enabled": False, "dry_run": True})
+    assert dry.status_code == 200 and dry.json()["saved"] is False
+    session = session_factory()
+    try:
+        assert len(session.scalars(select(Grant)).all()) > 0
+    finally:
+        session.close()
+
+    # Real disable purges all demo rows and keeps demo_data off across scheduler ticks & API reads.
+    off = put(client, "demo_data", {"enabled": False})
+    assert off.status_code == 200 and off.json()["saved"] is True
+
+    session = session_factory()
+    try:
+        eff = connector_store.effective_settings(session)
+        assert plugin_mod.selected_ids(eff) == []
+        assert connector_store.world_for(session) is None
+
+        for model in (
+            Finding, HopState, Grant, RiskStep, Risk, GrantPeriod,
+            DirectoryAccount, Leaver, CoverageGap, ChangeEventRow,
+            ConnectorHealth, VendorIncident, VendorStatus, ReconcileRun,
+        ):
+            assert session.scalars(select(model)).all() == [], model.__name__
+
+        assert len(session.scalars(select(SpecVersion)).all()) == spec_count_before
+        assert session.scalars(select(AuditEvent).where(AuditEvent.action == "connector.config.update")).all()
+        assert session.get(Watermark, connector_store.VERSION_KEY) is not None
+        assert session.scalars(select(Watermark).where(Watermark.key != connector_store.VERSION_KEY)).all() == []
+    finally:
+        session.close()
+
+    # Subsequent scheduler tick must do nothing and API endpoints must be clean/empty.
+    assert _run_once("full", None, session_factory) is None
+    overview = client.get("/api/v1/overview").json()
+    assert overview["connectors"] == 0
+    assert overview["grants"]["total"] == 0
+    assert overview["findings"]["open"] == 0
+    assert overview["vendor_status"] == []
+    assert overview["active_incidents"] == []
+    assert overview["last_run"] is None
+    assert client.get("/api/v1/grants").json()["grants"] == []
+    assert client.get("/api/v1/finding-groups").json()["groups"] == []
+    assert client.get("/api/v1/people").json()["people"] == []
+    connectors_resp = client.get("/api/v1/connectors")
+    assert connectors_resp.status_code == 200
+    demo_row = next(c for c in connectors_resp.json()["connectors"] if c["id"] == "demo_data")
+    assert demo_row["enabled"] is False
+    assert demo_row.get("health") is None
+
+    # Re-enabling demo_data immediately syncs and repopulates the UI without clicking Retest all.
+    on = put(client, "demo_data", {"enabled": True})
+    assert on.status_code == 200 and on.json()["saved"] is True
+    overview_after = client.get("/api/v1/overview").json()
+    assert overview_after["grants"]["total"] > 0
+    assert overview_after["findings"]["open"] > 0
+    assert client.get("/api/v1/grants").json()["grants"]
+    assert client.get("/api/v1/finding-groups").json()["groups"]
+    assert client.get("/api/v1/people").json()["people"]
+
+    # Clean up ConnectorConfig row created by this test.
+    session = session_factory()
+    try:
+        session.execute(delete(ConnectorConfig).where(ConnectorConfig.plugin_id == "demo_data"))
+        session.execute(delete(Watermark).where(Watermark.key == connector_store.VERSION_KEY))
+        session.commit()
+    finally:
+        session.close()

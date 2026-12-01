@@ -166,7 +166,8 @@ def test_221_calendar_delegate_coverage_gap_and_plugin_setting() -> None:
     assert len(unread) == 1
     assert unread[0].codes == ("calendar_delegate_risk",)
     assert CALENDAR_READONLY_SCOPE in unread[0].reason
-    assert "google_calendar_delegation" in PLUGIN.optional_settings
+    assert PLUGIN.settings_defaults["google_calendar_delegation"] is True
+    assert "google_calendar_delegation" not in PLUGIN.optional_settings
     assert "google_calendar_delegation" in PLUGIN.settings_defaults
 
 

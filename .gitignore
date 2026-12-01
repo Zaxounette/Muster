@@ -12,12 +12,15 @@ dist/
 
 # Local data
 *.db
+*.db-shm
+*.db-wal
 *.sqlite3
 *.log
 data/
 
 # Env
 .env
+.muster_secret_key
 
 # Editors / OS
 .vscode/

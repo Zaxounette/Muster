@@ -69,11 +69,19 @@ def test_a_new_address_needs_the_credential_again(client, monkeypatch):
 
 def test_a_key_file_path_is_under_the_secret_directory(client, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "secret_file_dir", str(tmp_path))
-    refused = client.put("/api/v1/connectors/workspace/config", json={
+    # Raw google_service_account_file path is no longer writable via the UI config API at all.
+    plain_refused = client.put("/api/v1/connectors/workspace/config", json={
         "enabled": False, "values": {"google_service_account_file": "/etc/passwd"}})
-    assert refused.status_code == 422 and "google_service_account_file" in refused.json()["detail"]
+    assert plain_refused.status_code == 422 and "google_service_account_file" in plain_refused.json()["detail"]
+
+    # file: secret references on google_service_account_json must stay inside secret_file_dir.
+    refused = client.put("/api/v1/connectors/workspace/config", json={
+        "enabled": False, "secrets": {"google_service_account_json": {"ref": "file:/etc/passwd"}}})
+    assert refused.status_code == 422
+    key_file = tmp_path / "key.json"
+    key_file.write_text('{"client_email":"sa@test.iam.gserviceaccount.com","private_key":"k"}', encoding="utf-8")
     inside = client.put("/api/v1/connectors/workspace/config", json={
-        "enabled": False, "values": {"google_service_account_file": str(tmp_path / "key.json")}})
+        "enabled": False, "secrets": {"google_service_account_json": {"ref": f"file:{key_file}"}}})
     assert inside.status_code == 200, inside.text
     client.put("/api/v1/connectors/workspace/config", json={
-        "enabled": False, "values": {"google_service_account_file": ""}})
+        "enabled": False, "secrets": {"google_service_account_json": {"clear": True}}})

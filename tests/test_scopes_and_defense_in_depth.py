@@ -29,6 +29,8 @@ def test_workspace_build_requests_only_directory_scopes_and_gates_security_scope
         google_organization="",
         google_group_settings=False,
         google_residual=False,
+        google_licensing=False,
+        google_drive_audit=False,
     )
     workspace._build(settings, {})
     assert asked == [workspace.WORKSPACE_SCOPES, [workspace.ROLE_SCOPE], [workspace.REPORTS_SCOPE]]
