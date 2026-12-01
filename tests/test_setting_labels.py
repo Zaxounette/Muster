@@ -27,3 +27,10 @@ def test_inventory_and_config_carry_the_labels(client):
     fields = {f["env"]: f for f in connectors["okta"]["config"]["fields"]}
     assert fields["MUSTER_OKTA_ORG_URL"]["label"] == "Org URL"
     assert fields["MUSTER_OKTA_TOKEN"]["label"] == "API token (read-only admin)"
+    assert set(fields) == {
+        "MUSTER_OKTA_ORG_URL",
+        "MUSTER_OKTA_TOKEN",
+        "MUSTER_OKTA_CLIENT_ID",
+        "MUSTER_OKTA_PRIVATE_KEY",
+        "MUSTER_OKTA_KEY_ID",
+    }

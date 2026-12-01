@@ -58,7 +58,7 @@ Every Muster setting uses the `MUSTER_` prefix (see [`.env.example`](../.env.exa
 
 ## Integration settings
 
-These variables configure the four built-in integrations when not managed in **Settings › Integrations** (see [integrations.md](integrations.md) and [permissions.md](permissions.md) for required scopes and roles):
+These variables configure the four built-in integrations via environment variables. **Settings › Integrations** shows only connection credentials and identifiers; all capabilities default to enabled, and you can turn individual checks on or off on the **Tests** page (see [integrations.md](integrations.md) and [permissions.md](permissions.md) for required scopes and roles):
 
 | Variable | Default | Integration / Description |
 | --- | --- | --- |
@@ -75,15 +75,15 @@ These variables configure the four built-in integrations when not managed in **S
 | `MUSTER_GOOGLE_WORKSPACE_DOMAIN` | empty | **Workspace:** Primary Google Workspace domain. |
 | `MUSTER_GOOGLE_ORGANIZATION` | empty | **Workspace & GCP:** Google Cloud organization ID (Cloud Logging admin events, WIF pools, Cloud Asset IAM scan). |
 | `MUSTER_GOOGLE_GROUP_SETTINGS` | `false` | **Workspace:** Read group self-join and external-member settings (`apps.groups.settings`). |
-| `MUSTER_GOOGLE_RESIDUAL` | `false` | **Workspace:** Read leaver OAuth tokens and app passwords (`admin.directory.user.security`). |
-| `MUSTER_GOOGLE_GMAIL_DELEGATION` | `false` | **Workspace:** Read Gmail mailbox delegates (`gmail.readonly`, requires delegation). |
-| `MUSTER_GOOGLE_CALENDAR_DELEGATION` | `false` | **Workspace:** Read Calendar delegation ACLs (`calendar.readonly`, requires delegation). |
-| `MUSTER_GOOGLE_LICENSING` | `false` | **Workspace:** Read license assignments (`apps.licensing`, read+write scope used read-only). |
-| `MUSTER_GOOGLE_DRIVE_AUDIT` | `false` | **Workspace:** Audit Shared Drive direct permissions (`drive.metadata.readonly`). |
+| `MUSTER_GOOGLE_RESIDUAL` | `true` | **Workspace:** Read leaver OAuth tokens and app passwords (`admin.directory.user.security`). |
+| `MUSTER_GOOGLE_GMAIL_DELEGATION` | `true` | **Workspace:** Read Gmail mailbox delegates (`gmail.readonly`, requires delegation). |
+| `MUSTER_GOOGLE_CALENDAR_DELEGATION` | `true` | **Workspace:** Read Calendar delegation ACLs (`calendar.readonly`, requires delegation). |
+| `MUSTER_GOOGLE_LICENSING` | `true` | **Workspace:** Read license assignments (`apps.licensing`, read+write scope used read-only). |
+| `MUSTER_GOOGLE_DRIVE_AUDIT` | `true` | **Workspace:** Audit Shared Drive direct permissions (`drive.metadata.readonly`). |
 | `MUSTER_GOOGLE_OKTA_API_ADMIN` | empty | **Workspace:** Email of Okta's Workspace API admin to distinguish push vs. manual changes. |
 | `MUSTER_GOOGLE_OAUTH_ALLOWLIST` | empty | **Workspace:** Comma-separated approved OAuth client IDs for wide-scope OAuth checks. |
 | `MUSTER_GOOGLE_GROUP_ADMIN_ROLES` | `true` | **Workspace:** Evaluate group-based Workspace admin roles. |
-| `MUSTER_GCP_EFFECTIVE_ACCESS` | `false` | **GCP:** Enable Policy Troubleshooter effective-access checks (`cloud-platform` scope). |
+| `MUSTER_GCP_EFFECTIVE_ACCESS` | `true` | **GCP:** Enable Policy Troubleshooter effective-access checks (`cloud-platform` scope). |
 | `MUSTER_GCP_BIGQUERY_AUDIT` | `true` | **GCP:** Audit BigQuery dataset ACLs, GCS bucket IAM policies, and HMAC keys. |
 | `MUSTER_SLACK_TOKEN` | empty | **Slack:** Bot token (`users:read`, `users:read.email`; add `usergroups:read` for `path: usergroup`). |
 | `MUSTER_SLACK_SCIM_TOKEN` | empty | **Slack:** Optional SCIM bearer token for IdP-synced groups (`path: group`). |

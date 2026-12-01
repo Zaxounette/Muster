@@ -1,6 +1,6 @@
 # Integrations
 
-Every vendor connection in Muster is a read-only integration. You can configure integrations with environment variables or in **Settings › Integrations**.
+Every vendor connection in Muster is a read-only integration. You can configure integrations with environment variables or in **Settings › Integrations**, which asks only for connection credentials and identifiers (all capabilities are enabled by default, and individual tests can be turned on or off on the **Tests** page).
 
 ## Quick selection
 
@@ -16,35 +16,25 @@ Okta serves as a directory integration (users, groups, Group Push mappings, grou
    - **API Service App (recommended):** Set `MUSTER_OKTA_ORG_URL`, `MUSTER_OKTA_CLIENT_ID`, `MUSTER_OKTA_PRIVATE_KEY` (PEM), and optionally `MUSTER_OKTA_KEY_ID`. Turn off **Require DPoP** in Okta and grant `okta.users.read`, `okta.groups.read`, `okta.apps.read`, `okta.logs.read`, `okta.roles.read`, `okta.schemas.read`, `okta.userTypes.read`, and `okta.profileMappings.read`.
    - **SSWS API token:** Set `MUSTER_OKTA_ORG_URL` and `MUSTER_OKTA_TOKEN`.
 2. **Admin role in Okta:** Assign **Organization Administrator** to read profile schemas (read-only/custom roles return HTTP 403 on `/api/v1/meta/schemas/`). Reading `/api/v1/iam/assignees/users` for admin-role checks requires **Super Administrator**; without it, Muster reports `admin_role_not_read` and continues all other checks.
-3. **Group Push mapping & HR end date:** In **Settings › Integrations › Okta**, map each baseline app (`MUSTER_OKTA_PUSH_APPS`, e.g. `workspace=0oa1,slack=0oa2`, or single-app `MUSTER_OKTA_PUSH_APP_ID`), or leave blank to auto-discover active Okta apps. Set `MUSTER_OKTA_TERMINATION_ATTRIBUTE` (default `terminationDate`) if your HR end date uses another profile attribute.
+3. **Group Push & HR end date:** Muster auto-discovers active Okta apps for Group Push. Power users can override via environment variables (`MUSTER_OKTA_PUSH_APPS`, `MUSTER_OKTA_PUSH_APP_ID`, `MUSTER_OKTA_TERMINATION_ATTRIBUTE`).
 
 ## Google Workspace
 
-Google Workspace provides user/account state, group membership, nested-group expansion, and optional security audits.
+Google Workspace provides user/account state, group membership, nested-group expansion, and security audits.
 
 1. **Required settings:** Set `MUSTER_GOOGLE_SERVICE_ACCOUNT_FILE` (or `MUSTER_GOOGLE_SERVICE_ACCOUNT_JSON`) and `MUSTER_GOOGLE_WORKSPACE_DOMAIN`.
 2. **Service account role:** Grant a custom read-only admin role covering users, groups, and org units (no domain-wide delegation required for core reads).
 3. **Admin audit logs without delegation:** Set `MUSTER_GOOGLE_ORGANIZATION` (organization ID), enable **Google Cloud Platform sharing options** in Google Admin (`Account settings > Legal and compliance > Sharing options`), and grant `roles/logging.viewer` on the organization. Muster reads `admin.googleapis.com` events from Cloud Logging instead of the Reports API.
-4. **Optional Workspace checks:**
-   - `MUSTER_GOOGLE_GROUP_SETTINGS=true` (adds `apps.groups.settings` scope to check self-join and external-member settings).
-   - `MUSTER_GOOGLE_RESIDUAL=true` (reads leaver OAuth tokens and app passwords via `admin.directory.user.security`).
-   - `MUSTER_GOOGLE_GMAIL_DELEGATION=true` (reads Gmail delegates with `gmail.readonly` via domain-wide delegation).
-   - `MUSTER_GOOGLE_CALENDAR_DELEGATION=true` (reads Calendar delegation ACLs with `calendar.readonly` via domain-wide delegation).
-   - `MUSTER_GOOGLE_LICENSING=true` (reads license assignments with `apps.licensing`, read+write scope used read-only).
-   - `MUSTER_GOOGLE_DRIVE_AUDIT=true` (reads Shared Drive direct permissions with `drive.metadata.readonly`).
-   - `MUSTER_GOOGLE_OKTA_API_ADMIN` (email of Okta's Workspace API admin so Muster distinguishes Okta-created accounts/members from manual changes).
-   - `MUSTER_GOOGLE_OAUTH_ALLOWLIST` (comma-separated approved OAuth client IDs for wide-scope OAuth grant checks).
-   - `MUSTER_GOOGLE_GROUP_ADMIN_ROLES` (default `true`; controls whether group-based Workspace admin roles are evaluated).
+4. **Capabilities & env-var overrides:** All Workspace plugin capabilities default to enabled (`MUSTER_GOOGLE_RESIDUAL`, `MUSTER_GOOGLE_GMAIL_DELEGATION`, `MUSTER_GOOGLE_CALENDAR_DELEGATION`, `MUSTER_GOOGLE_LICENSING`, `MUSTER_GOOGLE_DRIVE_AUDIT`, `MUSTER_GOOGLE_GROUP_ADMIN_ROLES` all default to `true`; set any to `false` via env vars if needed). Set `MUSTER_GOOGLE_GROUP_SETTINGS=true` to read group self-join/external settings (`apps.groups.settings`), and optionally `MUSTER_GOOGLE_OKTA_API_ADMIN` or `MUSTER_GOOGLE_OAUTH_ALLOWLIST` via env vars.
 
 ## Google Cloud (GCP)
 
 GCP verifies IAM bindings, Workforce Identity Federation pools, and cloud-level risks.
 
 1. **Required settings:** `MUSTER_GOOGLE_SERVICE_ACCOUNT_FILE` (or `MUSTER_GOOGLE_SERVICE_ACCOUNT_JSON`), plus a group directory integration (`workspace` or `demo_data`).
-2. **IAM roles & optional checks:**
+2. **IAM roles & capabilities:**
    - Base IAM binding reads use `cloud-platform.read-only`.
-   - `MUSTER_GCP_EFFECTIVE_ACCESS=true` (Policy Troubleshooter), key-creator, and Workforce Identity Federation checks use `cloud-platform` scope with read-only IAM roles (`roles/iam.securityReviewer`, `roles/logging.viewer`, `roles/serviceusage.apiKeysViewer`, and `roles/cloudasset.viewer` when `MUSTER_GOOGLE_ORGANIZATION` is set for direct-user binding scans).
-   - `MUSTER_GCP_BIGQUERY_AUDIT` (default `true`): audits BigQuery dataset ACLs, GCS bucket IAM policies, and HMAC key metadata.
+   - Policy Troubleshooter effective-access (`MUSTER_GCP_EFFECTIVE_ACCESS`, default `true`), BigQuery/GCS/HMAC audits (`MUSTER_GCP_BIGQUERY_AUDIT`, default `true`), key-creator, and Workforce Identity Federation checks use `cloud-platform` scope with read-only IAM roles (`roles/iam.securityReviewer`, `roles/logging.viewer`, `roles/serviceusage.apiKeysViewer`, and `roles/cloudasset.viewer` when `MUSTER_GOOGLE_ORGANIZATION` is set for direct-user binding scans).
 3. **Proof strength:** Expanded group membership + resolved binding gives `verified_at_app`; conditional bindings or unexpanded groups report `config_and_logs`.
 
 ## Slack

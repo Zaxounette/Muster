@@ -12,6 +12,8 @@ dist/
 
 # Local data
 *.db
+*.db-shm
+*.db-wal
 *.sqlite3
 *.log
 data/
