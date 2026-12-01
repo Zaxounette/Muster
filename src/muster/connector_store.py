@@ -27,7 +27,7 @@ from typing import Any
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from .audit import record
@@ -35,7 +35,25 @@ from .config import Settings, settings
 from .connectors import ConnectorError, World, build_world
 from .connectors.plugin import PluginSpec, discover_plugins, plugin_setting, selected_ids, setting_label
 from .db import get_db
-from .models import ConnectorConfig, Watermark, utcnow
+from .models import (
+    ChangeEventRow,
+    ConnectorConfig,
+    ConnectorHealth,
+    CoverageGap,
+    DirectoryAccount,
+    Finding,
+    Grant,
+    GrantPeriod,
+    HopState,
+    Leaver,
+    ReconcileRun,
+    Risk,
+    RiskStep,
+    VendorIncident,
+    VendorStatus,
+    Watermark,
+    utcnow,
+)
 from .redaction import redact
 from .security import Principal, require_write
 from .timeutil import iso_z
@@ -462,11 +480,75 @@ def save_config(plugin_id: str, body: ConfigRequest, request: Request, db: Sessi
     else:
         existing.enabled, existing.values, existing.secrets = row.enabled, row.values, row.secrets
         existing.updated_at, existing.updated_by = now, row.updated_by
+    if plugin_id == "demo_data" and not body.enabled:
+        purge_demo_data(db, settings.tenant)
     _bump(db, now)
     record(db, "connector.config.update", actor=principal, target_type="connector", target_id=plugin_id,
            detail={"changes": changes, "tested": test["status"] if test else None,
                    "forced": bool(body.force and test and test["status"] == "error")},
            request=request)
     db.commit()
+    if plugin_id == "demo_data" and body.enabled and world is not None:
+        from .main import _seed_dev_history
+        from .service import reconcile
+
+        current_spec = get_spec(db)
+        reconcile(db, current_spec, world, scope="full")
+        if settings.synthetic_history:
+            _seed_dev_history(current_spec)
     return {"saved": True, "changes": sorted(changes), "test": test, "warnings": warnings,
             "connector": get_connector(plugin_id, db, principal)}
+
+
+def purge_demo_data(db: Session, tenant: str) -> dict[str, int]:
+    """Delete all synced demo_data rows for ``tenant`` when demo_data is disabled.
+
+    Deletes children before parents for SQLite/PostgreSQL FK safety and never
+    touches User, AuthSession, ApiToken, AuditEvent, SpecVersion, CheckSetting,
+    RemediationLink, ConnectorConfig, or Watermark[VERSION_KEY].
+    """
+    grant_ids = select(Grant.id).where(Grant.tenant == tenant)
+    risk_ids = select(Risk.id).where(Risk.tenant == tenant)
+    counts: dict[str, int] = {}
+
+    def _del(name: str, stmt: Any) -> None:
+        res = db.execute(stmt)
+        counts[name] = int(getattr(res, "rowcount", 0) or 0)
+
+    _del(
+        "findings",
+        delete(Finding).where(
+            or_(Finding.tenant == tenant, Finding.grant_id.in_(grant_ids), Finding.risk_id.in_(risk_ids))
+        ),
+    )
+    _del("hop_states", delete(HopState).where(HopState.grant_id.in_(grant_ids)))
+    _del("grants", delete(Grant).where(Grant.tenant == tenant))
+    _del("risk_steps", delete(RiskStep).where(RiskStep.risk_id.in_(risk_ids)))
+    _del("risks", delete(Risk).where(Risk.tenant == tenant))
+    _del("grant_periods", delete(GrantPeriod).where(GrantPeriod.tenant == tenant))
+    _del("directory_accounts", delete(DirectoryAccount).where(DirectoryAccount.tenant == tenant))
+    _del("leavers", delete(Leaver).where(Leaver.tenant == tenant))
+    _del("coverage_gaps", delete(CoverageGap).where(CoverageGap.tenant == tenant))
+    _del("change_events", delete(ChangeEventRow).where(ChangeEventRow.tenant == tenant))
+
+    other_enabled = [
+        pid for pid in selected_ids(_apply(settings, _rows(db, tenant))) if pid != "demo_data"
+    ]
+    if other_enabled:
+        _del(
+            "connector_health",
+            delete(ConnectorHealth).where(
+                ConnectorHealth.tenant == tenant, ConnectorHealth.plugin_id == "demo_data"
+            ),
+        )
+        _del(
+            "vendor_incidents",
+            delete(VendorIncident).where(VendorIncident.external_id.like("synthetic-%")),
+        )
+    else:
+        _del("connector_health", delete(ConnectorHealth).where(ConnectorHealth.tenant == tenant))
+        _del("vendor_incidents", delete(VendorIncident))
+        _del("vendor_status", delete(VendorStatus))
+        _del("reconcile_runs", delete(ReconcileRun))
+        _del("watermarks", delete(Watermark).where(Watermark.key != VERSION_KEY))
+    return counts
