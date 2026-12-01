@@ -88,7 +88,8 @@ def test_238_coverage_gap_and_plugin_setting() -> None:
     assert len(unread) == 1
     assert "unapproved_wide_oauth_grant" in unread[0].codes
     assert SECURITY_SCOPE in unread[0].reason
-    assert "google_oauth_allowlist" in PLUGIN.optional_settings
+    assert "google_oauth_allowlist" in PLUGIN.settings_defaults
+    assert "google_oauth_allowlist" not in PLUGIN.optional_settings
     assert "google_oauth_allowlist" in PLUGIN.settings_defaults
 
 

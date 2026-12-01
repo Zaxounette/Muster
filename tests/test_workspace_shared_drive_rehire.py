@@ -87,7 +87,8 @@ def test_222_shared_drive_coverage_gap_and_plugin_setting() -> None:
     assert len(unread) == 1
     assert unread[0].codes == ("shared_drive_direct_leaver",)
     assert DRIVE_READONLY_SCOPE in unread[0].reason
-    assert "google_drive_audit" in PLUGIN.optional_settings
+    assert PLUGIN.settings_defaults["google_drive_audit"] is True
+    assert "google_drive_audit" not in PLUGIN.optional_settings
     assert "google_drive_audit" in PLUGIN.settings_defaults
 
 

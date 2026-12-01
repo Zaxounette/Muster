@@ -312,7 +312,9 @@ def _build(settings: Settings, _capabilities: Mapping[str, object]) -> Workspace
     token = _ws_pkg.google_token(settings, scopes=WORKSPACE_SCOPES)
     role_token = _ws_pkg.google_token(settings, scopes=[ROLE_SCOPE])
     reports = _ws_pkg.google_token(settings, scopes=[REPORTS_SCOPE])
-    organization = str(plugin_setting(settings, "google_organization") or "")
+    from ..google_auth import discover_organization_id
+
+    organization = discover_organization_id(settings)
     logging = _ws_pkg.google_token(settings, scopes=[LOGGING_SCOPE]) if organization else None
     security = (_ws_pkg.google_token(settings, scopes=[SECURITY_SCOPE])
                 if plugin_setting(settings, "google_residual") else None)
@@ -384,7 +386,7 @@ CONTRACTS = (
 PLUGIN = PluginSpec(
     id="workspace",
     app_labels={"workspace": "Google Workspace"},
-    settings_defaults={**{"google_service_account_file": "", "google_service_account_json": "", "google_workspace_domain": ""}, "google_group_settings": False, "google_residual": False, "google_gmail_delegation": False, "google_calendar_delegation": False, "google_licensing": False, "google_drive_audit": False, "google_organization": "", "google_okta_api_admin": "", "google_oauth_allowlist": "", "google_group_admin_roles": True},
+    settings_defaults={**{"google_service_account_file": "", "google_service_account_json": "", "google_workspace_domain": ""}, "google_group_settings": False, "google_residual": True, "google_gmail_delegation": True, "google_calendar_delegation": True, "google_licensing": True, "google_drive_audit": True, "google_organization": "", "google_okta_api_admin": "", "google_oauth_allowlist": "", "google_group_admin_roles": True},
     live_preset=True,
     contracts=CONTRACTS,
     finding_types=GOOGLE_FINDING_TYPES,
@@ -403,9 +405,9 @@ PLUGIN = PluginSpec(
     provides=frozenset({"app:workspace", GROUP_DIRECTORY, GROUP_EXPANSION}),
     # The domain is required: a service account that holds an admin role (no
     # delegation) gets HTTP 400 for customer=my_customer (found against a live tenant).
-    requires_settings=("google_service_account_file", "google_workspace_domain"),
-    setting_alternatives=(("google_service_account_file", "google_service_account_json"),),
-    optional_settings=("google_organization", "google_residual", "google_gmail_delegation", "google_calendar_delegation", "google_licensing", "google_drive_audit", "google_okta_api_admin", "google_oauth_allowlist", "google_group_admin_roles"),
+    requires_settings=("google_workspace_domain", "google_service_account_json"),
+    setting_alternatives=(("google_service_account_json", "google_service_account_file"),),
+    optional_settings=(),
     secret_settings=("google_service_account_json",),
     description="Google Workspace: group membership and account state; also the group directory.",
     label="Google Workspace",

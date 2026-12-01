@@ -27,7 +27,7 @@ from typing import Any
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from .audit import record
@@ -35,7 +35,25 @@ from .config import Settings, settings
 from .connectors import ConnectorError, World, build_world
 from .connectors.plugin import PluginSpec, discover_plugins, plugin_setting, selected_ids, setting_label
 from .db import get_db
-from .models import ConnectorConfig, Watermark, utcnow
+from .models import (
+    ChangeEventRow,
+    ConnectorConfig,
+    ConnectorHealth,
+    CoverageGap,
+    DirectoryAccount,
+    Finding,
+    Grant,
+    GrantPeriod,
+    HopState,
+    Leaver,
+    ReconcileRun,
+    Risk,
+    RiskStep,
+    VendorIncident,
+    VendorStatus,
+    Watermark,
+    utcnow,
+)
 from .redaction import redact
 from .security import Principal, require_write
 from .timeutil import iso_z
@@ -72,6 +90,38 @@ def can_encrypt() -> bool:
         return True
     except SecretError:
         return False
+
+
+def ensure_dev_secret_key(cfg: Settings, key_path: Path | None = None) -> bool:
+    """Auto-generate or load a local Fernet key when running in dev/local without MUSTER_SECRET_KEY."""
+    if (cfg.secret_key or "").strip() or cfg.env not in ("dev", "local"):
+        return False
+    target = key_path or Path(".muster_secret_key")
+    if target.is_symlink():
+        raise SecretError(f"refusing to use symlinked dev secret key: {target}")
+    if target.exists():
+        candidate = target.read_text(encoding="utf-8").strip()
+        try:
+            Fernet(candidate.encode())
+        except (ValueError, TypeError):
+            candidate = ""
+        if candidate:
+            cfg.secret_key = candidate
+            log.info("loaded local dev secret key from %s", target)
+            return True
+
+    generated = Fernet.generate_key().decode()
+    if target.is_symlink():
+        raise SecretError(f"refusing to use symlinked dev secret key: {target}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(target, flags, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(generated + "\n")
+    if os.name != "nt":
+        os.chmod(target, 0o600)
+    cfg.secret_key = generated
+    log.info("generated local dev secret key at %s", target)
+    return True
 
 
 def encrypt(value: str) -> str:
@@ -179,7 +229,9 @@ def fields_of(spec: PluginSpec) -> list[tuple[str, bool, bool]]:
         out.append((name, True, name in spec.secret_settings))
         if name in alternatives:
             alt = alternatives[name]
-            out.append((alt, False, alt in spec.secret_settings))
+            # Server-side file paths are env-var fallbacks only; the UI uses the JSON secret + file picker.
+            if alt != "google_service_account_file":
+                out.append((alt, False, alt in spec.secret_settings))
     for name in spec.optional_settings:
         out.append((name, False, name in spec.secret_settings))
     return out
@@ -216,7 +268,7 @@ def _apply(base: Settings, rows: dict[str, ConnectorConfig], strict: bool = Fals
             except SecretError as exc:
                 if strict:
                     raise SecretError(f"{name}: {exc}") from None
-                log.warning("connector %s secret %s not resolved: %s", pid, name, redact(str(exc)))
+                log.warning("connector %s secret %s could not be resolved (%s)", pid, name, type(exc).__name__)
     return base.model_copy(update=update)
 
 
@@ -289,14 +341,19 @@ class ConfigRequest(BaseModel):
 def config_view(spec: PluginSpec, row: ConnectorConfig | None, effective: Settings) -> dict[str, Any]:
     values = json.loads(row.values or "{}") if row else {}
     secrets = json.loads(row.secrets or "{}") if row else {}
+    spec_fields = fields_of(spec)
+    field_names = {n for n, _, _ in spec_fields}
+    alternatives = dict(spec.setting_alternatives)
     fields = []
-    for name, required, secret in fields_of(spec):
+    for name, required, secret in spec_fields:
         env_value = plugin_setting(settings, name)
+        alt = alternatives.get(name)
+        alt_env = plugin_setting(settings, alt) if (alt and alt not in field_names) else None
         item = {"name": name, "env": f"MUSTER_{name.upper()}", "label": setting_label(spec, name),
                 "required": required, "secret": secret}
         if secret:
             entry = secrets.get(name)
-            item["origin"] = "database" if entry else "environment" if env_value else "unset"
+            item["origin"] = "database" if entry else "environment" if (env_value or alt_env) else "unset"
             item["secret_state"] = None if not entry else {
                 "kind": entry["kind"],
                 # A reference says where the secret lives; it is not the secret.
@@ -306,9 +363,12 @@ def config_view(spec: PluginSpec, row: ConnectorConfig | None, effective: Settin
             }
         else:
             stored = values.get(name)
-            item["origin"] = "database" if stored else "environment" if env_value else "unset"
+            item["origin"] = "database" if stored else "environment" if (env_value or alt_env) else "unset"
             item["value"] = stored or (str(env_value) if env_value else "")
-        item["configured"] = bool(getattr(effective, name, None))
+        item["configured"] = bool(
+            plugin_setting(effective, name)
+            or (alt and alt not in field_names and plugin_setting(effective, alt))
+        )
         fields.append(item)
     return {
         "source": "database" if row else "environment",
@@ -419,10 +479,16 @@ def save_config(plugin_id: str, body: ConfigRequest, request: Request, db: Sessi
             world = build_world(candidate)
         except ConnectorError as exc:
             text = str(exc)
+            log.warning("connector %s configuration incomplete: %s", plugin_id, redact(text))
             if "provided twice" in text or "unknown plugin" in text:
-                raise HTTPException(status_code=422,
-                                    detail=f"the connectors would not work together: {text}") from None
-            warnings.append(f"passes cannot run yet: {text}")
+                raise HTTPException(
+                    status_code=422,
+                    detail="the selected integrations conflict; check the configuration and server logs",
+                ) from None
+            if "no directory" in text:
+                warnings.append("syncs cannot run yet: no directory integration is enabled")
+            else:
+                warnings.append("syncs cannot run yet; check the integration configuration and server logs")
             world = None
         except Exception as exc:
             log.warning("connector %s cannot be built: %s", plugin_id, redact(str(exc)))
@@ -456,11 +522,75 @@ def save_config(plugin_id: str, body: ConfigRequest, request: Request, db: Sessi
     else:
         existing.enabled, existing.values, existing.secrets = row.enabled, row.values, row.secrets
         existing.updated_at, existing.updated_by = now, row.updated_by
+    if plugin_id == "demo_data" and not body.enabled:
+        purge_demo_data(db, settings.tenant)
     _bump(db, now)
     record(db, "connector.config.update", actor=principal, target_type="connector", target_id=plugin_id,
            detail={"changes": changes, "tested": test["status"] if test else None,
                    "forced": bool(body.force and test and test["status"] == "error")},
            request=request)
     db.commit()
+    if plugin_id == "demo_data" and body.enabled and world is not None:
+        from .main import _seed_dev_history
+        from .service import reconcile
+
+        current_spec = get_spec(db)
+        reconcile(db, current_spec, world, scope="full")
+        if settings.synthetic_history:
+            _seed_dev_history(current_spec)
     return {"saved": True, "changes": sorted(changes), "test": test, "warnings": warnings,
             "connector": get_connector(plugin_id, db, principal)}
+
+
+def purge_demo_data(db: Session, tenant: str) -> dict[str, int]:
+    """Delete all synced demo_data rows for ``tenant`` when demo_data is disabled.
+
+    Deletes children before parents for SQLite/PostgreSQL FK safety and never
+    touches User, AuthSession, ApiToken, AuditEvent, SpecVersion, CheckSetting,
+    RemediationLink, ConnectorConfig, or Watermark[VERSION_KEY].
+    """
+    grant_ids = select(Grant.id).where(Grant.tenant == tenant)
+    risk_ids = select(Risk.id).where(Risk.tenant == tenant)
+    counts: dict[str, int] = {}
+
+    def _del(name: str, stmt: Any) -> None:
+        res = db.execute(stmt)
+        counts[name] = int(getattr(res, "rowcount", 0) or 0)
+
+    _del(
+        "findings",
+        delete(Finding).where(
+            or_(Finding.tenant == tenant, Finding.grant_id.in_(grant_ids), Finding.risk_id.in_(risk_ids))
+        ),
+    )
+    _del("hop_states", delete(HopState).where(HopState.grant_id.in_(grant_ids)))
+    _del("grants", delete(Grant).where(Grant.tenant == tenant))
+    _del("risk_steps", delete(RiskStep).where(RiskStep.risk_id.in_(risk_ids)))
+    _del("risks", delete(Risk).where(Risk.tenant == tenant))
+    _del("grant_periods", delete(GrantPeriod).where(GrantPeriod.tenant == tenant))
+    _del("directory_accounts", delete(DirectoryAccount).where(DirectoryAccount.tenant == tenant))
+    _del("leavers", delete(Leaver).where(Leaver.tenant == tenant))
+    _del("coverage_gaps", delete(CoverageGap).where(CoverageGap.tenant == tenant))
+    _del("change_events", delete(ChangeEventRow).where(ChangeEventRow.tenant == tenant))
+
+    other_enabled = [
+        pid for pid in selected_ids(_apply(settings, _rows(db, tenant))) if pid != "demo_data"
+    ]
+    if other_enabled:
+        _del(
+            "connector_health",
+            delete(ConnectorHealth).where(
+                ConnectorHealth.tenant == tenant, ConnectorHealth.plugin_id == "demo_data"
+            ),
+        )
+        _del(
+            "vendor_incidents",
+            delete(VendorIncident).where(VendorIncident.external_id.like("synthetic-%")),
+        )
+    else:
+        _del("connector_health", delete(ConnectorHealth).where(ConnectorHealth.tenant == tenant))
+        _del("vendor_incidents", delete(VendorIncident))
+        _del("vendor_status", delete(VendorStatus))
+        _del("reconcile_runs", delete(ReconcileRun))
+        _del("watermarks", delete(Watermark).where(Watermark.key != VERSION_KEY))
+    return counts
