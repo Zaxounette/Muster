@@ -260,15 +260,21 @@ def _apply(base: Settings, rows: dict[str, ConnectorConfig], strict: bool = Fals
         for name, value in json.loads(row.values or "{}").items():
             if name in allowed and value not in (None, ""):
                 update[name] = value
-        for name, entry in json.loads(row.secrets or "{}").items():
-            if name not in allowed:
+        stored_secrets = json.loads(row.secrets or "{}")
+        for field_name in sorted(allowed):
+            if field_name not in stored_secrets:
                 continue
             try:
-                update[name] = _resolve(entry)
+                update[field_name] = _resolve(stored_secrets[field_name])
             except SecretError as exc:
                 if strict:
-                    raise SecretError(f"{name}: {exc}") from None
-                log.warning("connector %s secret %s could not be resolved (%s)", pid, name, type(exc).__name__)
+                    raise SecretError(f"{field_name}: {exc}") from None
+                log.warning(
+                    "connector %s credential %s could not be resolved (%s)",
+                    pid,
+                    field_name,
+                    type(exc).__name__,
+                )
     return base.model_copy(update=update)
 
 
