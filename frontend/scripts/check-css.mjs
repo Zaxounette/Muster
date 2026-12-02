@@ -114,10 +114,10 @@ function checkCss(fileLabel, css, globalVars) {
     (m) => m[1].trim().split(/\s+/).every((v) => /^(var\(--radius-(control|btn|card|pill)\)|0|50%|inherit)$/.test(v)),
     'use a --radius-* token')
   each(/#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?)\(/g, () => false, 'colors only through tokens')
-  // M7 (2026-11-17): the 64 px rail below 1200 px and rows that stack at 900 px.
+  // M7 & Phase 7: tablet (>=1024px) and desktop (>=1200px) breakpoints.
   each(/@media[^{]*\((max|min)-width:\s*(\d+)px\)/g,
-    (m) => ['640', '900', '1024', '1199', '641', '901', '1025', '1200'].includes(m[2]),
-    'breakpoints are 640, 900, 1024 and 1199')
+    (m) => ['900', '1024', '1199', '901', '1025', '1200'].includes(m[2]),
+    'breakpoints are 900, 1024 and 1199')
   each(/border-left:\s*([3-9]|\d\d)px/g, () => false, 'no colored left borders on cards')
 
   checkUndefinedVars(fileLabel, css, globalVars)

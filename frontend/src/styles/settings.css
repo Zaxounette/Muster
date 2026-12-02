@@ -1,9 +1,8 @@
-/* Exceptions and alerts ------------------------------------------------------------ */
+/* Exceptions ---------------------------------------------------------------- */
 
-.exceptions,
-.alerts {
+.exceptions {
   display: grid;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .exc-list {
@@ -112,10 +111,9 @@
 }
 
 .checkbox {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   flex: none;
-  margin-top: 1px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-control);
   background: var(--panel);
@@ -177,33 +175,6 @@
   transform: translateX(20px);
 }
 
-.maintenance-flag,
-.waiver-flag {
-  margin: 0;
-  font-size: var(--text-sm);
-  border-radius: var(--radius-btn);
-  padding: 6px 10px;
-}
-
-.maintenance-flag {
-  background: var(--warn-bg);
-  color: var(--warn);
-}
-
-.waiver-flag {
-  background: var(--unk-bg);
-  color: var(--unk);
-}
-
-@media (max-width: 640px) {
-  .exc-row {
-    flex-direction: column;
-  }
-
-  .exc-actions {
-    justify-content: flex-start;
-  }
-}
 .flow-app {
   font-weight: 700;
   color: var(--ink);
@@ -414,88 +385,13 @@ td.bad-text {
   background: var(--ok-bg);
   color: var(--ok);
 }
-/* Conversation, mentions, bulk ------------------------------------------------------- */
-
-.conversation {
-  margin-top: 16px;
-}
-
-.timeline-list {
-  list-style: none;
-  margin: 0 0 10px;
-  padding: 0;
-  border-left: 2px solid var(--line-soft);
-}
-
-.tl-event,
-.tl-comment {
-  position: relative;
-  margin-left: 12px;
-  padding: 6px 0;
-  font-size: var(--text-sm);
-}
-
-.tl-event {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  color: var(--ink-2);
-}
-
-.tl-event .muted {
-  margin-left: auto;
-  font-size: var(--text-sm);
-}
-
-.tl-dot {
-  position: absolute;
-  left: -17px;
-  top: 11px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--faint);
-}
-
-.tl-event.opened .tl-dot {
-  background: var(--drift);
-}
-
-.tl-comment {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  padding: 8px 10px;
-  margin-top: 6px;
-  margin-bottom: 6px;
-}
-
-.tl-comment::before {
-  content: "";
-  position: absolute;
-  left: -17px;
-  top: 14px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--brand);
-}
-
-.tl-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: var(--text-sm);
-}
-
-.tl-actions {
-  margin-left: auto;
-  display: inline-flex;
-  gap: 8px;
-}
+/* Links, bulk actions, and API tokens ------------------------------------- */
 
 .link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-width: 24px;
+  min-height: 24px;
   border: 0;
   background: none;
   padding: 0;
@@ -508,80 +404,8 @@ td.bad-text {
   text-decoration: underline;
 }
 
-.tl-body {
-  margin: 4px 0 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.tl-edit textarea,
-.tl-form textarea {
-  width: 100%;
-  resize: vertical;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-btn);
-  padding: 8px;
-  font-size: var(--text-sm);
-}
-
-.tl-form {
-  position: relative;
-  display: grid;
-  gap: 6px;
-}
-
-.mention-list {
-  list-style: none;
-  margin: 0;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-btn);
-  background: var(--panel);
-  box-shadow: var(--shadow-lg);
-  max-width: 360px;
-}
-
-.mention-list button {
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: none;
-  padding: 6px 8px;
-  border-radius: var(--radius-control);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.mention-list button:hover,
-.mention-list button:focus-visible {
-  background: var(--brand-soft);
-}
-
-.account-avatar {
-  position: relative;
-}
-
-.avatar-badge {
-  position: absolute;
-  top: -6px;
-  right: -8px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: var(--radius-pill);
-  background: var(--drift);
-  color: var(--on-brand);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  line-height: 16px;
-  text-align: center;
-}
-
-.mentions-list .exc-row.unread {
-  background: var(--brand-soft);
-  border-radius: var(--radius-btn);
-  padding-left: 8px;
-  padding-right: 8px;
+.link-btn.danger {
+  color: var(--drift);
 }
 
 .bulk-bar {
@@ -606,12 +430,15 @@ td.bad-text {
 .select-col {
   width: 34px;
 }
-.escalation-flag {
-  margin: 0;
-  font-size: var(--text-sm);
-  border-radius: var(--radius-btn);
-  padding: 6px 10px;
-  background: var(--drift-bg);
-  color: var(--drift);
-}
+
+.tokens-page { display: flex; flex-direction: column; gap: var(--space-4); }
+.tokens-intro { margin: 0; color: var(--muted); max-width: 820px; }
+.tokens-secret-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.tokens-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.tokens-aside { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-4); }
+.tokens-about { padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
+.tokens-about h3 { margin: 0; font-size: var(--text-base); }
+.tokens-about p { margin: 0; }
+.tokens-note { margin: 0; }
+.tokens-row-actions { display: inline-flex; gap: 6px; }
 

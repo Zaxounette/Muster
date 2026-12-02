@@ -312,14 +312,3 @@
   color: var(--muted);
 }
 
-@media (max-width: 640px) {
-  .account-facts,
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .account-button-text > span {
-    max-width: 90px;
-  }
-}
-

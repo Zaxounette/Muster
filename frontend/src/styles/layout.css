@@ -237,3 +237,60 @@ main > section.card + section.card {
   white-space: nowrap;
 }
 
+.page-head .btn {
+  min-height: 40px;
+}
+
+.sidebar-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+.sync-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.sync-btn {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sync-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sync-icon {
+  font-size: var(--text-base);
+  line-height: 1;
+}
+
+@media (max-width: 1199px) {
+  .sync-status {
+    align-items: center;
+    padding: var(--space-1) 0 var(--space-2);
+  }
+
+  .sync-text,
+  .sync-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+

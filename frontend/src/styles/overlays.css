@@ -584,6 +584,11 @@ code {
   font-size: var(--text-md);
   line-height: 1;
   opacity: 0.7;
+  min-width: 24px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .toast-close:hover {
@@ -657,18 +662,6 @@ code {
     padding: 0 5px;
   }
 
-  .product-switch { flex-direction: column; width: 56px; }
-  .product-switch .seg-item { padding: 4px 2px; font-size: var(--text-xs); }
-  .product-switch .seg-long {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-  .product-switch .seg-short { display: inline; }
-  .product-switch .badge { display: none; }
-
   .settings-back { justify-content: center; padding: 6px; }
   .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .account-button { justify-content: center; padding: 4px; }
@@ -676,38 +669,237 @@ code {
 
 @media (max-width: 1024px) {
   .main {
-    padding: 20px 16px 36px;
+    padding: var(--space-5) var(--space-4) 36px;
   }
 }
 
-@media (max-width: 640px) {
-  .main {
-    padding: 18px 16px 32px;
-  }
+/* Grant drawer, form dialogs, and picker overlays ------------------------- */
 
-  .kpis {
-    grid-template-columns: 1fr;
-  }
+.gd-summary {
+  margin: 14px 18px var(--space-1);
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
 
-  th,
-  td {
-    padding-left: 11px;
-    padding-right: 11px;
-  }
+.gd-summary .meta-row {
+  padding: 0;
+  border: 0;
+}
 
-  .top-actions {
-    width: 100%;
-    margin-left: 0;
-  }
+.gd-sentence {
+  margin: 10px 0 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
 
-  .chain-row {
-    grid-template-columns: 1fr 80px;
-  }
+.gd-sla {
+  margin-top: var(--space-3);
+}
 
-  .chain-meta {
-    grid-column: 1 / -1;
-    text-align: left;
-  }
+.gd-sla-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--text-base);
+  flex-wrap: wrap;
+}
+
+.gd-sla-bar {
+  margin-top: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  overflow: hidden;
+}
+
+.gd-sla-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+}
+
+.gd-sla-bar.inside > span {
+  background: var(--info-bar);
+}
+
+.gd-sla-bar.over > span {
+  background: var(--drift);
+}
+
+.drawer-foot {
+  margin-top: auto;
+  padding: var(--space-3) 18px var(--space-4);
+  border-top: 1px solid var(--line-soft);
+  background: var(--panel);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.gd-primary {
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+}
+
+.gd-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.gd-actions .btn {
+  justify-content: center;
+}
+
+.flow-desc .hop-evidence {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+}
+
+.dialog > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100vh - 32px);
+}
+
+.dialog .dialog-body {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.dialog .dialog-actions {
+  flex: none;
+  background: var(--panel);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+.dialog.form-dialog {
+  max-width: 560px;
+}
+
+.form-dialog-body .form-row {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.form-dialog-body .form-row > span {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.form-dialog-body .form-row input {
+  width: 100%;
+}
+
+.card-head-action {
+  margin-left: var(--space-2);
+}
+
+.empty-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.picker {
+  position: relative;
+}
+
+.picker input {
+  width: 100%;
+}
+
+.picker-list {
+  position: absolute;
+  z-index: 95;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  box-shadow: 0 8px 24px var(--shade-12);
+}
+
+.picker-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.picker-list li.active,
+.picker-list li:hover {
+  background: var(--brand-soft);
+}
+
+.bulk-bar .picker {
+  min-width: 220px;
+}
+
+.channel-steps {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+}
+
+.channel-steps h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.channel-steps ol {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.channel-steps code {
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+}
+
+.dialog-ok {
+  margin: 0;
+  color: var(--ok);
+}
+
+.drawer-body > .account-seg,
+.drawer-body > .account-section,
+.drawer-body .account-section {
+  margin-left: 18px;
+  margin-right: 18px;
+}
+
+.drawer-body > .account-seg {
+  margin-top: 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {
