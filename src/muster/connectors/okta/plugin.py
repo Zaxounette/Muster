@@ -13,7 +13,6 @@ from ..okta_hr import (
 from ..plugin import (
     DIRECTORY,
     CapabilityInfo,
-    MappingSpec,
     PluginSpec,
     Remedy,
     RemedyContext,
@@ -21,7 +20,6 @@ from ..plugin import (
 )
 from .client import OktaConnector, OktaServiceApp
 from .config_checks import OKTA_FINDING_TYPES
-from .events import push_choices
 
 
 def _build(settings: Settings, _capabilities: Mapping[str, object]) -> OktaConnector:
@@ -138,12 +136,6 @@ PLUGIN = PluginSpec(
                     "okta_private_key": "Service app private key (PEM)", "okta_client_id": "Service app client ID",
                     "okta_key_id": "Service app key ID"},
     remedy=remedy,
-    mapping=MappingSpec(
-        setting="okta_push_apps",
-        title="Group Push: which Okta app pushes to each tool",
-        help="Muster checks the push of each baseline group in the Okta app you choose here.",
-        choices=push_choices,
-    ),
     provides=frozenset({DIRECTORY}),
     requires_settings=("okta_org_url", "okta_token"),
     # A5: an API service app (private key JWT) instead of the API token.
@@ -159,7 +151,7 @@ PLUGIN = PluginSpec(
         CapabilityInfo("groups", "Groups and membership", "who Okta put in each group"),
         CapabilityInfo("rules", "Group rules", "whether the baseline rule is active"),
         CapabilityInfo("push_status", "Group Push mappings", "whether push to each tool is healthy",
-                       "the Okta app for each tool (Group Push section)", optional=True),
+                       "discovered automatically from Okta apps & System Log", optional=True),
         CapabilityInfo("changes", "System Log", "who changed a group, a push or a user, and when",
                        "read-only API token with System Log access", optional=True),
     ),

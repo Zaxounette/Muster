@@ -108,7 +108,7 @@ def test_okta_reads_import_events_and_tolerates_no_system_log():
     okta = OktaConnector("https://acme.okta.test", "token", termination_attribute="hrEnd",
                          client=httpx.Client(transport=httpx.MockTransport(handler)))
     issues = okta.config_issues(ConfigAuditContext(attributes=frozenset(), groups=frozenset()))
-    assert seen == ['eventType sw "system.import"']
+    assert 'eventType sw "system.import"' in seen
     assert {(i.code, i.subject) for i in issues} == {("import_safeguard_stop", "app HR"),
                                                     ("active_after_termination", "ana@acme.test")}
 

@@ -1,4 +1,4 @@
-"""M14: which Okta app pushes to each tool."""
+"""Automatic Okta Group Push app discovery and env-override tests."""
 
 from __future__ import annotations
 
@@ -15,14 +15,22 @@ APPS = [
 ]
 
 
-def _okta(push_apps: str = "") -> OktaConnector:
+def _okta(push_apps: str = "", *, apps: list[dict] | None = None, logs_status: int = 200, logs: list[dict] | None = None) -> OktaConnector:
+    app_list = APPS if apps is None else apps
+
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == "/api/v1/apps":
-            return httpx.Response(200, json=APPS)
+            return httpx.Response(200, json=app_list)
         if path.startswith("/api/v1/apps/"):
-            app = next((a for a in APPS if a["id"] == path.rsplit("/", 1)[-1]), None)
+            app = next((a for a in app_list if a["id"] == path.rsplit("/", 1)[-1]), None)
             return httpx.Response(200, json=app) if app else httpx.Response(404, json={})
+        if path == "/api/v1/logs":
+            if logs_status != 200:
+                return httpx.Response(logs_status, json={"errorSummary": "forbidden"})
+            if "application.provision.group_push" in (request.url.params.get("filter") or ""):
+                return httpx.Response(200, json=logs or [])
+            return httpx.Response(200, json=[])
         return httpx.Response(200, json=[])
 
     return OktaConnector(ORG, "t", push_apps=push_apps, client=httpx.Client(transport=httpx.MockTransport(handler)))
@@ -43,20 +51,62 @@ def test_the_test_read_reads_each_chosen_app():
     assert "github: app 0oa-gone not found" in push.detail
 
 
-def test_without_a_choice_the_test_read_says_so():
+def test_test_read_auto_discovers_push_apps_and_skips_when_none_exist():
     result = _okta().test_read(TestReadContext())
     push = next(c for c in result.checks if c.capability == "push_status")
-    assert "no Okta app is chosen" in push.detail
+    assert "workspace: 'Google Workspace' active" in push.detail
+    assert "slack: 'Slack' active, Group Push is off" in push.detail
+
+    empty_result = _okta(apps=[]).test_read(TestReadContext())
+    empty_push = next(c for c in empty_result.checks if c.capability == "push_status")
+    assert empty_push.state == "skipped"
+    assert "no Okta Group Push app discovered" in empty_push.detail
 
 
-def test_a_connector_without_a_mapping_has_no_mapping_page(client):
+def test_push_app_ids_prioritizes_group_push_and_discovers_from_system_log():
+    # Priority: GROUP_PUSH feature first, even when a non-GROUP_PUSH app appears earlier.
+    apps = [
+        {"id": "0oa-slack-nopush", "name": "slack", "label": "Slack SAML", "status": "ACTIVE", "features": []},
+        {"id": "0oa-slack-push", "name": "slack", "label": "Slack Push", "status": "ACTIVE", "features": ["GROUP_PUSH"]},
+    ]
+    log_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal log_calls
+        path = request.url.path
+        if path == "/api/v1/apps":
+            return httpx.Response(200, json=apps)
+        if path == "/api/v1/logs":
+            log_calls += 1
+            return httpx.Response(200, json=[
+                {
+                    "eventType": "application.provision.group_push.create",
+                    "target": [
+                        {"type": "AppInstance", "id": "0oa-custom-ws", "alternateId": "Google Workspace Custom", "displayName": "Custom Workspace"},
+                        {"type": "AppInstance", "id": "0oa-slack-push", "alternateId": "Slack", "displayName": "Slack Push"},
+                    ],
+                },
+            ])
+        return httpx.Response(200, json=[])
+
+    okta = OktaConnector(ORG, "t", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert okta._push_app_ids("slack") == ["0oa-slack-push", "0oa-slack-nopush"]
+    assert okta._push_app_ids("workspace") == ["0oa-custom-ws"]
+    assert okta._push_app_ids("gcp") == ["0oa-custom-ws"]
+    # Cached per RULES_TTL: only 1 System Log call across multiple lookups.
+    assert log_calls == 1
+
+    # 403 on /api/v1/logs is tolerated gracefully.
+    okta_403 = _okta(apps=[], logs_status=403)
+    assert okta_403._push_app_ids("workspace") == []
+
+    # Env override (MUSTER_OKTA_PUSH_APPS) takes Priority 1.
+    okta_override = _okta("workspace=0oa-env-override")
+    assert okta_override._push_app_ids("workspace") == ["0oa-env-override"]
+
+
+def test_okta_connector_no_longer_exposes_manual_mapping_form(client):
     assert client.get("/api/v1/connectors/demo_data/mapping").status_code == 404
     okta = client.get("/api/v1/connectors/okta").json()
-    assert okta["mapping"]["setting"] == "okta_push_apps"
-
-
-def test_the_mapping_page_lists_pushed_tools_even_when_okta_cannot_be_read(client):
-    body = client.get("/api/v1/connectors/okta/mapping").json()
-    apps = [t["app"] for t in body["tools"]]
-    assert "workspace" in apps and "okta" not in apps
-    assert body["error"]  # no Okta credentials in tests: the tools still show
+    assert okta["mapping"] is None
+    assert client.get("/api/v1/connectors/okta/mapping").status_code == 404
