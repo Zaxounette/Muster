@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { api, errorMessage } from '../api'
+import { ErrorBox } from './ErrorBox'
 import { formatDateTime } from '../format'
 import { BaselinesTable } from './BaselinesTable'
 import { useUrlParam } from '../router'
@@ -187,9 +188,7 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
 
   if (!live) {
     return error ? (
-      <div className="error-box">
-        <span>{error}</span>
-      </div>
+      <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />
     ) : (
       <div className="panel-state">Loading baselines…</div>
     )

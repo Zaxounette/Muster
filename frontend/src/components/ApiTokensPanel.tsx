@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../api'
+import { ErrorBox } from './ErrorBox'
 import { formatDate, formatRelative, parseUtc } from '../format'
 import { label } from '../labels'
 import type { ApiToken } from '../types'
@@ -130,11 +131,7 @@ export function ApiTokensPanel({ tenant, onNotify }: ApiTokensPanelProps) {
   }
 
   if (error && !tokens) {
-    return (
-      <div className="error-box">
-        <span>{error}</span>
-      </div>
-    )
+    return <ErrorBox error={error} onRetry={load} />
   }
   if (!tokens) {
     return <div className="panel-state">Loading API tokens…</div>

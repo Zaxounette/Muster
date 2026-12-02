@@ -161,25 +161,8 @@ export function ConnectorDrawer({
           </DrawerClose>
         </div>
 
-        {connector && (
-          <div className="drawer-body">
-            <div className="meta-row">
-              <ConnectorStatusPill status={connector.status} />
-              {connector.apps.map((app) => (
-                <span key={app} className="chip neutral">{app}</span>
-              ))}
-              {connector.enabled && canTest && (
-                <button
-                  type="button"
-                  className="btn small push-right"
-                  onClick={() => onTest(connector.id)}
-                  disabled={testing}
-                >
-                  {testing ? 'Test in progress…' : 'Test read'}
-                </button>
-              )}
-            </div>
-
+        {connector && (() => {
+          const capabilitiesSection = (
             <div className="aside-box">
               <h3>
                 Capabilities{' '}
@@ -208,165 +191,70 @@ export function ConnectorDrawer({
                 ))}
               </ul>
             </div>
+          )
 
-            {(connector.health || test) && (
-              <div className="aside-box">
-                <h3>Health and access</h3>
-                <dl className="kv">
-                  {connector.health && (
-                    <>
-                      <dt>Last good read</dt>
-                      <dd>{formatDateTime(connector.health.last_success_at)}</dd>
-                      <dt>Last pass</dt>
-                      <dd>
-                        {connector.health.last_pass_at
-                          ? `${formatRelative(connector.health.last_pass_at)} · ${connector.health.last_pass_ok} ok, ${connector.health.last_pass_errors} failed`
-                          : '—'}
-                      </dd>
-                      {connector.health.last_error && (
-                        <>
-                          <dt>Last error</dt>
-                          <dd className="bad-text">
-                            {connector.health.last_error}
-                            <span className="muted"> · {formatRelative(connector.health.last_error_at)}</span>
-                          </dd>
-                        </>
-                      )}
-                    </>
-                  )}
-                  {test && (
-                    <>
-                      {test.rate_limit && (
-                        <>
-                          <dt>Rate limit</dt>
-                          <dd>{test.rate_limit}</dd>
-                        </>
-                      )}
-                      <dt>Scopes</dt>
-                      <dd>
-                        {test.granted_scopes === null
-                          ? 'The vendor does not report scopes'
-                          : test.granted_scopes.join(', ') || 'none'}
-                      </dd>
-                      {test.missing_scopes.length > 0 && (
-                        <>
-                          <dt>Missing scopes</dt>
-                          <dd className="bad-text">{test.missing_scopes.join(', ')}</dd>
-                        </>
-                      )}
-                      <dt>Credential expiry</dt>
-                      <dd>
-                        {test.credential_expires_at
-                          ? formatDateTime(test.credential_expires_at)
-                          : 'Not reported'}
-                      </dd>
-                    </>
-                  )}
-                </dl>
-              </div>
-            )}
-
-            {connector.schedule && (
-              <div className="aside-box">
-                <h3>Polling</h3>
-                {!connector.schedule.scheduler_enabled && (
-                  <p className="hint">Automatic polling is off. Runs only start manually.</p>
+          const quickSetupSection = bootstrap ? (
+            <details key={`bootstrap-${connector.id}`} className="aside-box" open={!connector.enabled}>
+              <summary>
+                <strong>Quick setup (zero-trust)</strong>{' '}
+                <span className="tag">{bootstrap.estimated_time}</span>
+              </summary>
+              <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
+                <strong>{bootstrap.title}</strong>
+                <p className="hint">{bootstrap.summary}</p>
+                {bootstrap.action_url && (
+                  <div>
+                    <a
+                      className="btn small primary"
+                      href={bootstrap.action_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {bootstrap.action_label || 'Open setup'}
+                    </a>
+                  </div>
                 )}
-                <table className="mini-table">
-                  <thead>
-                    <tr>
-                      <th>Tier</th>
-                      <th>Every</th>
-                      <th>Last run</th>
-                      <th>Next</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {connector.schedule.tiers.map((tier) => (
-                      <tr key={tier.scope}>
-                        <td>{label('tier', tier.scope)}</td>
-                        <td>{tier.interval_seconds > 0 ? `${Math.round(tier.interval_seconds / 60)} min` : 'off'}</td>
-                        <td>{tier.last_run_at ? formatRelative(tier.last_run_at) : '—'}</td>
-                        <td>{tier.next_run_at ? formatRelative(tier.next_run_at) : '—'}</td>
-                      </tr>
+                {bootstrap.steps.length > 0 && (
+                  <ol style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
+                    {bootstrap.steps.map((step, idx) => (
+                      <li key={idx}>{step}</li>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {connector.mapping && (
-              <div className="aside-box">
-                <PushMapping
-                  connector={connector}
-                  canWrite={Boolean(canWrite && onSaved && onError)}
-                  onSaved={onSaved ?? (() => undefined)}
-                  onError={onError ?? (() => undefined)}
-                />
-              </div>
-            )}
-
-            {bootstrap && (
-              <details key={`bootstrap-${connector.id}`} className="aside-box" open={!connector.enabled}>
-                <summary>
-                  <strong>Quick setup (zero-trust)</strong>{' '}
-                  <span className="tag">{bootstrap.estimated_time}</span>
-                </summary>
-                <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
-                  <strong>{bootstrap.title}</strong>
-                  <p className="hint">{bootstrap.summary}</p>
-                  {bootstrap.action_url && (
-                    <div>
-                      <a
-                        className="btn small primary"
-                        href={bootstrap.action_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                  </ol>
+                )}
+                {bootstrap.snippet && (
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <span className="hint">{bootstrap.snippet_language || 'snippet'}</span>
+                      <button
+                        type="button"
+                        className="btn small"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(bootstrap.snippet ?? '').then(() => {
+                            setCopied(true)
+                            setTimeout(() => setCopied(false), 2000)
+                          })
+                        }}
                       >
-                        {bootstrap.action_label || 'Open setup'}
-                      </a>
+                        {copied ? 'Copied' : 'Copy'}
+                      </button>
                     </div>
-                  )}
-                  {bootstrap.steps.length > 0 && (
-                    <ol style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
-                      {bootstrap.steps.map((step, idx) => (
-                        <li key={idx}>{step}</li>
-                      ))}
-                    </ol>
-                  )}
-                  {bootstrap.snippet && (
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                        <span className="hint">{bootstrap.snippet_language || 'snippet'}</span>
-                        <button
-                          type="button"
-                          className="btn small"
-                          onClick={() => {
-                            void navigator.clipboard.writeText(bootstrap.snippet ?? '').then(() => {
-                              setCopied(true)
-                              setTimeout(() => setCopied(false), 2000)
-                            })
-                          }}
-                        >
-                          {copied ? 'Copied' : 'Copy'}
-                        </button>
-                      </div>
-                      <pre style={{ margin: 0, padding: 10, overflowX: 'auto', fontSize: 'var(--text-xs)', borderRadius: 'var(--radius-btn)', border: '1px solid var(--line)', background: 'var(--panel)' }}>
-                        <code>{bootstrap.snippet}</code>
-                      </pre>
-                    </div>
-                  )}
-                  {bootstrap.notes && bootstrap.notes.length > 0 && (
-                    <ul className="hint" style={{ margin: 0, paddingLeft: 18 }}>
-                      {bootstrap.notes.map((note, idx) => (
-                        <li key={idx}>{note}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </details>
-            )}
+                    <pre style={{ margin: 0, padding: 10, overflowX: 'auto', fontSize: 'var(--text-xs)', borderRadius: 'var(--radius-btn)', border: '1px solid var(--line)', background: 'var(--panel)' }}>
+                      <code>{bootstrap.snippet}</code>
+                    </pre>
+                  </div>
+                )}
+                {bootstrap.notes && bootstrap.notes.length > 0 && (
+                  <ul className="hint" style={{ margin: 0, paddingLeft: 18 }}>
+                    {bootstrap.notes.map((note, idx) => (
+                      <li key={idx}>{note}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </details>
+          ) : null
 
+          const configSection = (
             <div className="aside-box">
               <h3>Configuration</h3>
               {canWrite && onSaved && onError ? (
@@ -380,21 +268,21 @@ export function ConnectorDrawer({
                   onError={onError}
                 />
               ) : (
-              <>
-              <p className="hint">Secret values are write-only and hidden after saving.</p>
-              <ul className="setting-list">
-                {connector.settings.length === 0 && <li className="muted">No settings required.</li>}
-                {connector.settings.map((setting) => (
-                  <li key={setting.name}>
-                    <code>{setting.name}</code>
-                    <span className="muted">{setting.required ? 'required' : 'optional'}</span>
-                    <span className={`pill ${setting.configured ? 'ok' : setting.required ? 'bad' : 'neutral'}`}>
-                      {setting.configured ? 'Set' : 'Not set'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              </>
+                <>
+                  <p className="hint">Secret values are write-only and hidden after saving.</p>
+                  <ul className="setting-list">
+                    {connector.settings.length === 0 && <li className="muted">No settings required.</li>}
+                    {connector.settings.map((setting) => (
+                      <li key={setting.name}>
+                        <code>{setting.name}</code>
+                        <span className="muted">{setting.required ? 'required' : 'optional'}</span>
+                        <span className={`pill ${setting.configured ? 'ok' : setting.required ? 'bad' : 'neutral'}`}>
+                          {setting.configured ? 'Set' : 'Not set'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
               {connector.status_pages.length > 0 && (
                 <p className="hint">
@@ -405,8 +293,142 @@ export function ConnectorDrawer({
                 </p>
               )}
             </div>
-          </div>
-        )}
+          )
+
+          return (
+            <div className="drawer-body">
+              <div className="meta-row">
+                <ConnectorStatusPill status={connector.status} />
+                {connector.apps.map((app) => (
+                  <span key={app} className="chip neutral">{app}</span>
+                ))}
+                {connector.enabled && canTest && (
+                  <button
+                    type="button"
+                    className="btn small push-right"
+                    onClick={() => onTest(connector.id)}
+                    disabled={testing}
+                  >
+                    {testing ? 'Test in progress…' : 'Test read'}
+                  </button>
+                )}
+              </div>
+
+              {!connector.enabled && (
+                <>
+                  {quickSetupSection}
+                  {configSection}
+                </>
+              )}
+
+              {capabilitiesSection}
+
+              {(connector.health || test) && (
+                <div className="aside-box">
+                  <h3>Health and access</h3>
+                  <dl className="kv">
+                    {connector.health && (
+                      <>
+                        <dt>Last good read</dt>
+                        <dd>{formatDateTime(connector.health.last_success_at)}</dd>
+                        <dt>Last pass</dt>
+                        <dd>
+                          {connector.health.last_pass_at
+                            ? `${formatRelative(connector.health.last_pass_at)} · ${connector.health.last_pass_ok} ok, ${connector.health.last_pass_errors} failed`
+                            : '—'}
+                        </dd>
+                        {connector.health.last_error && (
+                          <>
+                            <dt>Last error</dt>
+                            <dd className="bad-text">
+                              {connector.health.last_error}
+                              <span className="muted"> · {formatRelative(connector.health.last_error_at)}</span>
+                            </dd>
+                          </>
+                        )}
+                      </>
+                    )}
+                    {test && (
+                      <>
+                        {test.rate_limit && (
+                          <>
+                            <dt>Rate limit</dt>
+                            <dd>{test.rate_limit}</dd>
+                          </>
+                        )}
+                        <dt>Scopes</dt>
+                        <dd>
+                          {test.granted_scopes === null
+                            ? 'The vendor does not report scopes'
+                            : test.granted_scopes.join(', ') || 'none'}
+                        </dd>
+                        {test.missing_scopes.length > 0 && (
+                          <>
+                            <dt>Missing scopes</dt>
+                            <dd className="bad-text">{test.missing_scopes.join(', ')}</dd>
+                          </>
+                        )}
+                        <dt>Credential expiry</dt>
+                        <dd>
+                          {test.credential_expires_at
+                            ? formatDateTime(test.credential_expires_at)
+                            : 'Not reported'}
+                        </dd>
+                      </>
+                    )}
+                  </dl>
+                </div>
+              )}
+
+              {connector.schedule && (
+                <div className="aside-box">
+                  <h3>Polling</h3>
+                  {!connector.schedule.scheduler_enabled && (
+                    <p className="hint">Automatic polling is off. Runs only start manually.</p>
+                  )}
+                  <table className="mini-table">
+                    <thead>
+                      <tr>
+                        <th>Tier</th>
+                        <th>Every</th>
+                        <th>Last run</th>
+                        <th>Next</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {connector.schedule.tiers.map((tier) => (
+                        <tr key={tier.scope}>
+                          <td>{label('tier', tier.scope)}</td>
+                          <td>{tier.interval_seconds > 0 ? `${Math.round(tier.interval_seconds / 60)} min` : 'off'}</td>
+                          <td>{tier.last_run_at ? formatRelative(tier.last_run_at) : '—'}</td>
+                          <td>{tier.next_run_at ? formatRelative(tier.next_run_at) : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {connector.mapping && (
+                <div className="aside-box">
+                  <PushMapping
+                    connector={connector}
+                    canWrite={Boolean(canWrite && onSaved && onError)}
+                    onSaved={onSaved ?? (() => undefined)}
+                    onError={onError ?? (() => undefined)}
+                  />
+                </div>
+              )}
+
+              {connector.enabled && (
+                <>
+                  {quickSetupSection}
+                  {configSection}
+                </>
+              )}
+            </div>
+          )
+        })()}
       </DrawerContent>
     </Drawer>
   )

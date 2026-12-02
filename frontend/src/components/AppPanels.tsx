@@ -225,7 +225,14 @@ export function AppPanels({
       return <GrantsPanel version={version} onOpenGrant={openGrant} />
 
     case 'coverage':
-      return <CoveragePanel version={version} onOpenGrant={openGrant} onOpenConnections={() => setTab('connectors')} />
+      return (
+        <CoveragePanel
+          version={version}
+          onOpenGrant={openGrant}
+          onOpenConnections={() => setTab('connectors')}
+          canManageConnectors={can('connectors:read')}
+        />
+      )
 
     case 'connectors':
       return can('connectors:read') ? <ConnectorsPanel version={version} onNotify={notify} /> : null

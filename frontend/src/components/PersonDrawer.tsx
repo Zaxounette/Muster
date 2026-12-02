@@ -14,6 +14,7 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { api, errorMessage } from '../api'
+import { ErrorBox } from './ErrorBox'
 import { formatDate, formatDateTime, formatRelative } from '../format'
 import { accountTool, accountToolName, toolForApp } from '../tools'
 import type { PersonAccess, PersonDetail, PersonEntry, PersonTool, ResidualItem } from '../types'
@@ -141,6 +142,7 @@ export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue, onO
   const [data, setData] = useState<PersonDetail | null>(null)
   const [residual, setResidual] = useState<ResidualItem[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
   const [filter, setFilter] = useState('all')
 
   useEffect(() => {
@@ -150,7 +152,10 @@ export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue, onO
     api
       .personDetail(person.key)
       .then((body) => {
-        if (!cancelled) setData(body)
+        if (!cancelled) {
+          setData(body)
+          setError(null)
+        }
       })
       .catch((err) => {
         if (!cancelled) setError(errorMessage(err))
@@ -174,7 +179,7 @@ export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue, onO
     return () => {
       cancelled = true
     }
-  }, [person])
+  }, [person, reload])
 
   // ui-sdk beta: Escape does not fire for a controlled, triggerless drawer.
   useEffect(() => {
@@ -237,7 +242,7 @@ export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue, onO
             </div>
           )}
 
-          {error && <div className="error-box"><span>{error}</span></div>}
+          {error && <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />}
           {!data && !error && <div className="panel-state">Loading attributes…</div>}
 
           {data && (

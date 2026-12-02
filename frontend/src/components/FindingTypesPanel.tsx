@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { api, errorMessage } from '../api'
+import { ErrorBox } from './ErrorBox'
 import { buildPath } from '../router'
 import type { CheckGroup, FindingTypeView } from '../types'
 import { FilterMenu } from './FilterMenu'
@@ -58,7 +59,7 @@ export function FindingTypesPanel({ version = 0, canWrite, onOpen, onNotify, onC
     }
   }, [reload, version])
 
-  if (error && !types) return <div className="error-box"><span>{error}</span></div>
+  if (error && !types) return <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />
   if (!types) return <div className="panel-state">Loading tests…</div>
 
   const toggle = async (t: FindingTypeView, enabled: boolean) => {

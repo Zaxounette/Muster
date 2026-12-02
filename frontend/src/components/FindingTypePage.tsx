@@ -2,6 +2,7 @@ import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { theIdp } from '../idp'
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../api'
+import { ErrorBox } from './ErrorBox'
 import { formatRelative } from '../format'
 import { appLabel } from '../labels'
 import { buildPath, inApp } from '../router'
@@ -71,7 +72,7 @@ export function FindingTypePage({ typeId, canWrite, onBack, onOpenRootCause, onN
     return (
       <div className="rcp">
         {crumb}
-        <div className="error-box"><span>{error}</span></div>
+        <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />
       </div>
     )
   }

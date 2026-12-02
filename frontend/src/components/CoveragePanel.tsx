@@ -17,6 +17,7 @@ import { SelectFilter } from './SelectFilter'
 import { ToolIcon } from './ToolIcon'
 import { appLabel as appName, plural } from '../labels'
 import { EmptyState } from './EmptyState'
+import { ErrorBox } from './ErrorBox'
 
 const LEVELS: { key: CoverageLevel; label: string; hint: string }[] = [
   { key: 'verified_at_app', label: 'Proven at the app', hint: 'The app confirms the membership or binding.' },
@@ -50,6 +51,7 @@ interface CoveragePanelProps {
   version: number
   onOpenGrant: (id: string) => void
   onOpenConnections?: () => void
+  canManageConnectors?: boolean
 }
 
 type Hover = { app: string; level: CoverageLevel; left: number } | null
@@ -58,12 +60,13 @@ type Hover = { app: string; level: CoverageLevel; left: number } | null
  * How strongly each access is proven, and what to do to prove it better.
  * Coverage is not conformance: a weak level is not an issue.
  */
-export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: CoveragePanelProps) {
+export function CoveragePanel({ version, onOpenGrant, onOpenConnections, canManageConnectors = false }: CoveragePanelProps) {
   const [app, setApp] = useState('all')
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const [hover, setHover] = useState<Hover>(null)
   const [data, setData] = useState<CoverageReport | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -81,7 +84,7 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
     return () => {
       cancelled = true
     }
-  }, [version, app])
+  }, [version, app, reload])
 
   // The app list must not shrink when a filter is set, so keep the first full list.
   const [apps, setApps] = useState<string[]>([])
@@ -89,7 +92,7 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
     setApps(data.by_app.map((a) => a.app))
   }
 
-  if (error) return <div className="error-box"><span>{error}</span></div>
+  if (error) return <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />
   if (!data) return <div className="panel-state">Loading coverage…</div>
 
   const { summary, trend } = data
@@ -260,7 +263,7 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
         items={actionable}
         grants={actionable.reduce((s, i) => s + i.grants, 0)}
         onOpenGrant={onOpenGrant}
-        onOpenConnections={onOpenConnections}
+        onOpenConnections={canManageConnectors ? onOpenConnections : undefined}
       />
 
       {productLimits.length > 0 && (

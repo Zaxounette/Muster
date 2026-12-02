@@ -29,7 +29,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <p className="gate-copy">
               {this.state.error.message || 'An unexpected error interrupted this page.'}
             </p>
-            <div className="form-actions">
+            <div className="drawer-actions">
               <button
                 type="button"
                 className="btn primary"

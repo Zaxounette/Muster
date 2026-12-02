@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Input, InputClear, InputGroup } from '@ui-sdk/react/input'
 import { api, errorMessage } from '../api'
+import { ErrorBox } from './ErrorBox'
 import { formatRelative, searchKey } from '../format'
 import { idpName, theIdp } from '../idp'
 import { label } from '../labels'
@@ -82,6 +83,7 @@ interface PeoplePanelProps {
 export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
   const [data, setData] = useState<PeopleResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
   const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState<string[]>([])
   const [employmentFilter, setEmploymentFilter] = useState<string[]>(() =>
@@ -124,7 +126,7 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
     return () => {
       cancelled = true
     }
-  }, [version])
+  }, [version, reload])
 
   const allPeople = useMemo(() => data?.people ?? [], [data])
 
@@ -167,7 +169,7 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
       .sort((a, b) => sortRank(a) - sortRank(b) || a.name.localeCompare(b.name))
   }, [allPeople, q, statusFilter, employmentFilter, movedRecently])
 
-  if (error) return <div className="error-box"><span>{error}</span></div>
+  if (error) return <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />
   if (!data) return <div className="panel-state">Loading users…</div>
 
   const lifecyclePeople = people.filter((p) => !isUnmanaged(p))

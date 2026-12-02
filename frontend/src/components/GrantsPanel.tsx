@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo, useState } from 'react'
 import { Input, InputClear, InputGroup } from '@ui-sdk/react/input'
-import { useGrants } from '../hooks'
+import { useGrants, useKnownApps } from '../hooks'
 import { appLabel, baselineName, label } from '../labels'
 import { useUrlParam } from '../router'
 import type { Grant } from '../types'
@@ -18,8 +18,6 @@ const LIFECYCLE_OPTIONS = [
   { value: 'movers', label: 'Movers' },
   { value: 'leavers', label: 'Leavers' },
 ] as const
-
-const APP_OPTIONS = ['workspace', 'gcp', 'slack', 'okta'] as const
 
 const STATUS_OPTIONS = [
   { value: 'drifted', label: 'Failing' },
@@ -62,6 +60,7 @@ function renderStatusPill(grant: Grant) {
 }
 
 export function GrantsPanel({ version, onOpenGrant }: GrantsPanelProps) {
+  const knownApps = useKnownApps()
   const [lifecycleParam, setLifecycleParam] = useUrlParam('lifecycle', 'active')
   const [appParam, setAppParam] = useUrlParam('app', 'all')
   const [resultParam, setResultParam] = useUrlParam('result', 'problems')
@@ -102,14 +101,14 @@ export function GrantsPanel({ version, onOpenGrant }: GrantsPanelProps) {
   const hasFilters =
     lifecycleParam !== 'active' ||
     selectedApp.length > 0 ||
-    selectedStatus.length > 0 ||
+    resultParam !== 'problems' ||
     proofFilter.length > 0 ||
     q.trim().length > 0
 
   const clearFilters = () => {
     setLifecycleParam('active')
     setAppParam('all')
-    setResultParam('all')
+    setResultParam('problems')
     setProofFilter([])
     setQ('')
   }
@@ -129,7 +128,7 @@ export function GrantsPanel({ version, onOpenGrant }: GrantsPanelProps) {
           />
           <FilterMenu
             label="App"
-            options={APP_OPTIONS.map((o) => ({ value: o, label: appLabel(o) }))}
+            options={knownApps.map((o) => ({ value: o, label: appLabel(o) }))}
             selected={selectedApp}
             onChange={(next) => setAppParam(next.length === 0 ? 'all' : next.join(','))}
           />

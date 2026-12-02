@@ -3,6 +3,7 @@ import { api, errorMessage } from '../api'
 import { toolForApp } from '../tools'
 import type { CoverageGapsResponse } from '../types'
 import { appLabel as appName } from '../labels'
+import { ErrorBox } from './ErrorBox'
 import { ToolIcon } from './ToolIcon'
 
 interface CoverageGapsProps {
@@ -18,6 +19,7 @@ interface CoverageGapsProps {
 export function CoverageGaps({ version, app }: CoverageGapsProps) {
   const [data, setData] = useState<CoverageGapsResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -35,7 +37,7 @@ export function CoverageGaps({ version, app }: CoverageGapsProps) {
     return () => {
       cancelled = true
     }
-  }, [version, app])
+  }, [version, app, reload])
 
   return (
     <section className="card">
@@ -46,7 +48,8 @@ export function CoverageGaps({ version, app }: CoverageGapsProps) {
         </span>
         <span className="count">{data?.total ?? 0}</span>
       </div>
-      {error && <div className="error-box"><span>{error}</span></div>}
+      {error && <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />}
+      {!data && !error && <div className="panel-state">Loading coverage gaps…</div>}
       {data && data.groups.length === 0 && (
         <div className="empty">All declared steps are readable under your current plan.</div>
       )}

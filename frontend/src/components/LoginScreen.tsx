@@ -61,6 +61,18 @@ export function LoginScreen({
   }
 
   const message = localError ?? configError ?? error
+  const ssoConfig = config as
+    | (AuthConfig & {
+        oidc_enabled?: boolean
+        sso_url?: string | null
+        sso_label?: string | null
+        providers?: Array<{ id?: string; name?: string; url?: string }>
+      })
+    | null
+  const ssoProviders = ssoConfig?.providers?.filter((p) => p.url) ?? []
+  const hasSingleSso = Boolean(ssoConfig && (ssoConfig.oidc_enabled || ssoConfig.sso_url) && ssoProviders.length === 0)
+  const ssoHref = ssoConfig?.sso_url || '/api/v1/auth/oidc/login'
+  const showSso = hasSingleSso || ssoProviders.length > 0
 
   return (
     <div className="gate">
@@ -91,6 +103,24 @@ export function LoginScreen({
             </code>
           </div>
         )}
+
+        {ssoProviders.map((provider) => (
+          <a
+            key={provider.id ?? provider.url}
+            href={provider.url}
+            className="btn primary gate-sso"
+          >
+            Sign in with {provider.name || 'SSO'}
+          </a>
+        ))}
+
+        {hasSingleSso && (
+          <a href={ssoHref} className="btn primary gate-sso">
+            {ssoConfig?.sso_label || 'Sign in with SSO'}
+          </a>
+        )}
+
+        {showSso && config?.local_login && <div className="gate-divider">or</div>}
 
         {config?.local_login && (
           <form className="gate-form" onSubmit={submitPassword}>
