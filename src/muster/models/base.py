@@ -32,15 +32,74 @@ def phase_of(grant: Grant | Risk) -> str:
     return "no_sla"
 
 
-def sla_minutes_for(lifecycle: str, spec: Spec) -> int | None:
-    """The SLA window that applies to a lifecycle; None when there is none."""
+# Per-tool and per-endpoint minimum SLA floors (minutes), bounded by vendor API
+# eventual consistency + 2x Muster poll interval (scheduler.py: fast=5m, medium=15m, full=60m).
+TOOL_MIN_SLA_MINUTES: dict[str, int] = {
+    "idp": 10,
+    "slack": 15,
+    "github": 15,
+    "workspace": 20,
+    "aws": 30,
+    "gcp": 45,
+}
+
+STEP_MIN_SLA_MINUTES: dict[str, int] = {
+    "idp_profile": 10,
+    "idp_group": 10,
+    "rule": 10,
+    "push": 15,
+    "scim": 15,
+    "app_state": 15,
+    "app_presence": 15,
+    "usergroup": 15,
+    "group_expansion": 20,
+    "iam_binding": 45,
+    "federation": 45,
+    "federation_config": 45,
+    "unused_grant": 120,
+}
+
+
+def sla_floor_for(app: str = "", step: str = "", type_id: str = "") -> int:
+    """Minimum verifiable SLA floor (minutes) for a tool and endpoint/step."""
+    tool_floor = TOOL_MIN_SLA_MINUTES.get(app.lower(), 15 if app else 0)
+    step_floor = max(
+        STEP_MIN_SLA_MINUTES.get(step, 0),
+        STEP_MIN_SLA_MINUTES.get(type_id, 0),
+    )
+    try:
+        from ..connectors.plugin import discover_plugins
+
+        for p_spec in discover_plugins().values():
+            if app in p_spec.apps or (app == "idp" and "directory" in p_spec.provides):
+                tool_floor = max(tool_floor, int(p_spec.min_sla_minutes or 0))
+                if step in p_spec.step_min_sla_minutes:
+                    step_floor = max(step_floor, int(p_spec.step_min_sla_minutes[step]))
+    except Exception:
+        # Plugin discovery is best-effort when computing static defaults outside an app context.
+        return max(tool_floor, step_floor)
+    return max(tool_floor, step_floor)
+
+
+def sla_minutes_for(
+    lifecycle: str,
+    spec: Spec,
+    *,
+    app: str = "",
+    step: str = "",
+    type_id: str = "",
+) -> int | None:
+    """Effective SLA window (minutes) for a lifecycle, bounded by tool/step minimum floor."""
     if lifecycle == "leaver":
-        return spec.leaver_sla_minutes
-    if lifecycle == "mover":
-        return spec.mover_overlap_minutes
-    if lifecycle == "active":
-        return spec.sla_minutes
-    return None
+        base = spec.leaver_sla_minutes
+    elif lifecycle == "mover":
+        base = spec.mover_overlap_minutes
+    elif lifecycle == "active":
+        base = spec.sla_minutes
+    else:
+        return None
+    floor = sla_floor_for(app=app, step=step, type_id=type_id)
+    return max(base, floor)
 
 
 NO_BASELINE = "no-baseline"

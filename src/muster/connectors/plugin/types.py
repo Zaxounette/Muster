@@ -430,6 +430,10 @@ class PluginSpec:
     # catalog file for the types that only its vendor has.
     finding_types: tuple[str, ...] = ()
     finding_catalog: str | None = None
+    # Per-tool and per-step minimum SLA floors (minutes), bounded by vendor API
+    # propagation latency and poll cadence.
+    min_sla_minutes: int = 0
+    step_min_sla_minutes: Mapping[str, int] = field(default_factory=dict)
 
     @property
     def apps(self) -> frozenset[str]:

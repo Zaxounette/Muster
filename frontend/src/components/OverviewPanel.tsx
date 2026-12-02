@@ -139,7 +139,15 @@ function NeedsActionCard({ data, onNavigate, onOpenRootCause }: Omit<OverviewPan
                 <span className="muted"> of {cause.blast_radius.expected}</span>
               </td>
               <td>
-                <TestStatusPill phase="stuck" status="open" />
+                <TestStatusPill
+                  phase="stuck"
+                  status="open"
+                  overdueMinutes={
+                    cause.sla_minutes
+                      ? Math.max(0, (cause.oldest_age_minutes ?? 0) - cause.sla_minutes)
+                      : cause.oldest_age_minutes
+                  }
+                />
               </td>
               <td>
                 <SlaRatio cause={cause} />

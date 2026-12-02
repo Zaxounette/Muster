@@ -34,38 +34,40 @@ test('a test can be deactivated and activated in place on the Tests page', async
   await expect(page.locator('tbody tr').first()).toBeVisible()
 })
 
-test('a test opens its own page with everything about the type', async ({ page }) => {
+test('a test opens full-width Test Detail with Results, Evidence, and History tabs', async ({ page }) => {
   await reconcile(page)
   await page.goto('/ui/tests')
   await page.getByRole('link', { name: 'Baseline groups with external members' }).click()
   await expect(page).toHaveURL(/\/ui\/tests\/rc\//)
-  await page.getByRole('link', { name: 'About this test' }).click()
-  await expect(page).toHaveURL(/\/ui\/settings\/checks\/group_external_members$/)
-  await expect(page.getByRole('heading', { name: 'What it means' })).toBeVisible()
-  await expect(page.getByText('Recommended fix')).toBeVisible()
-  const details = page.locator('.rcp-dl')
-  await expect(details).toContainText('Definition last updated')
-  await expect(details).toContainText('Google Workspace')
-  // The breadcrumb goes back to Tests; an access kind has a page too.
+  // #84: no side rail and no orphan "About this test" sub-page link.
+  await expect(page.locator('.rcp-rail')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'About this test' })).toHaveCount(0)
+
+  // Evidence tab holds Rule logic + Run evidence table.
+  await page.getByRole('tab', { name: 'Evidence' }).click()
+  await expect(page.getByRole('heading', { name: 'Rule logic' })).toBeVisible()
+  await expect(page.locator('dl').first()).toContainText('Definition updated')
+  await expect(page.locator('dl').first()).toContainText('Google Workspace')
+  await expect(page.getByRole('heading', { name: 'Run evidence' })).toBeVisible()
+
+  // Breadcrumb goes back to Tests.
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Tests' }).click()
   await expect(page).toHaveURL(/\/ui\/tests$/)
-  await page.goto('/ui/settings/checks/retained_access')
-  await expect(page.locator('.rcp-dl')).toContainText('Muster (core catalog)')
 })
 
-test('a root cause shows its finding type exactly as the type page does, then its own details', async ({ page }) => {
+test('a root cause shows its issue summary on Results and full logic on Evidence', async ({ page }) => {
   await reconcile(page)
   const groups = (await (await page.request.get('/api/v1/finding-groups')).json()).groups
   const push = groups.find((g: { kind: string }) => g.kind === 'systemic')
-  const type = await (await page.request.get('/api/v1/finding-types/systemic')).json()
 
   await page.goto(`/ui/issues/rc/${push.id}`)
-  // M4: one card about this issue; the type's own words are behind "About this test".
   const card = page.locator('.rcp-issue')
-  await expect(card).toContainText('Okta says:')
-  await expect(card).not.toContainText(type.description)
-  await expect(page.locator('.rcp-type')).toHaveCount(0)
+  await expect(card).toContainText('What happened')
+  await expect(card).toContainText('How to fix')
+  await expect(page.locator('.rcp-rail')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'About this test' })).toHaveCount(0)
 
-  await card.getByRole('link', { name: 'About this test' }).click()
-  await expect(page).toHaveURL(/\/ui\/settings\/checks\/systemic$/)
+  // Evidence tab has clickable run evidence rows.
+  await page.getByRole('tab', { name: 'Evidence' }).click()
+  await expect(page.getByRole('heading', { name: 'Run evidence' })).toBeVisible()
 })

@@ -19,6 +19,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter
 from sqlalchemy import func, select, tuple_
@@ -304,6 +305,85 @@ def _likely_cause_from_ctx(ctx: _GroupBatchContext, grant: Subject) -> dict[str,
     return None
 
 
+def resource_link_for(
+    spec: Spec,
+    *,
+    app: str,
+    baseline_id: str,
+    group_name: str,
+    hop_kind: str = "",
+    hop_name: str = "",
+    kind: str = "",
+    fallback_resource: str = "",
+) -> tuple[str, str | None, str]:
+    """Return (resource_label, exact_object_deeplink_or_None, resource_type) for an evaluated row."""
+    scope: str | None = None
+    pool: str | None = None
+    binding: str | None = None
+    role: str | None = None
+    expected_ou: str | None = None
+    path: str = "auto"
+    for b in spec.baselines:
+        if baseline_id and b.id != baseline_id:
+            continue
+        for t in b.grants:
+            if t.app == app and (not group_name or t.group == group_name):
+                scope = t.scope or scope
+                pool = t.pool or pool
+                binding = t.binding or binding
+                role = t.role or role
+                expected_ou = t.expected_ou or expected_ou
+                path = t.path or path
+                break
+
+    base_res = fallback_resource or group_name
+    label = base_res or scope or ""
+
+    if kind == "unmanaged_account":
+        res_type = "App account"
+    elif hop_kind == "iam_binding" or (app == "gcp" and binding):
+        res_type = "IAM binding"
+    elif hop_kind in ("federation", "federation_config") or (app == "gcp" and path == "federation"):
+        res_type = "Federation pool"
+    elif hop_kind == "push":
+        res_type = "Group push"
+    elif hop_kind == "rule":
+        res_type = "Group rule"
+    elif hop_kind == "idp_profile":
+        res_type = "User profile"
+    elif hop_kind == "idp_group" or app == "idp":
+        res_type = "Directory group"
+    elif app == "workspace":
+        res_type = "Organizational unit" if expected_ou else "Workspace group"
+    elif app == "slack":
+        res_type = "User group" if group_name else "Workspace account"
+    elif app == "github":
+        res_type = "Organization role" if role and not group_name else "GitHub team"
+    elif hop_name and hop_name != label:
+        res_type = hop_name
+    elif role:
+        res_type = "Role assignment"
+    elif group_name:
+        res_type = "Group membership"
+    else:
+        res_type = "Configuration"
+
+    if app == "gcp":
+        if hop_kind in ("federation", "federation_config") and pool:
+            return label, f"https://console.cloud.google.com/iam-admin/workforce-identity-pools/pool/{quote(pool)}", res_type
+        if scope and scope.startswith("projects/"):
+            proj = scope.split("/", 1)[1].strip()
+            if proj:
+                q_param = f"&q={quote(group_name)}" if group_name else ""
+                return label, f"https://console.cloud.google.com/iam-admin/iam?project={quote(proj)}{q_param}", res_type
+        return label, None, res_type
+
+    if app == "workspace" and group_name:
+        return label, f"https://admin.google.com/ac/groups/{quote(group_name)}", res_type
+
+    return label, None, res_type
+
+
 def _group_dict(
     db: Session,
     gid: str,
@@ -336,6 +416,7 @@ def _group_dict(
     # People, not grants: one person can hold two grants for the same group
     # (GCP group path and federation path).
     typed = first_grant.lifecycle in TYPED_LIFECYCLES
+    displayed_app = "idp" if root_kind in {"push", "rule", "idp_group", "idp_profile"} else first_grant.app
     if typed:
         expected = len(members)
     else:
@@ -344,7 +425,6 @@ def _group_dict(
         for target in targets:
             people_in_targets |= ctx.target_people.get(target, set())
         expected = len(people_in_targets) or len(members)
-    displayed_app = "idp" if root_kind in {"push", "rule", "idp_group", "idp_profile"} else first_grant.app
 
     statuses = [_effective_status(f, now) for f, _ in members]
     assignees = sorted({f.assignee for f, _ in members if f.assignee})
@@ -352,22 +432,124 @@ def _group_dict(
     computed = min((f.computed_severity or f.severity for f, _ in members), key=lambda s: SEVERITY_RANK.get(s, 9))
     kind = Counter(f.kind for f, _ in members).most_common(1)[0][0]
     incident = incidents.get(first_grant.app)
-    # The worst phase among the people it affects, and the SLA that applies.
+    # Per-member effective SLA (tool/step floor + user lifecycle SLA).
+    member_rows: list[dict[str, Any]] = []
+    overdue_values: list[int] = []
+    seen_obs: set[tuple[str, str, str]] = set()
+    observed_steps: list[dict[str, Any]] = []
+    for (f, g), status in zip(members, statuses, strict=True):
+        m_lc = g.lifecycle
+        m_sla = (
+            sla_minutes_for(
+                m_lc,
+                ctx.spec,
+                app=g.app,
+                step=root_kind,
+                type_id=str(f.type_id or ""),
+            )
+            if phase_of(g) != "no_sla"
+            else None
+        )
+        m_pending = bool(m_sla is not None and f.age_minutes < m_sla)
+        m_overdue = max(0, f.age_minutes - m_sla) if m_sla is not None else f.age_minutes
+        if not m_pending:
+            overdue_values.append(m_overdue)
+        raw_res = g.actual if typed else (g.group_name or f.hop_name)
+        res_label, res_url, res_type = resource_link_for(
+            ctx.spec,
+            app=g.app,
+            baseline_id=g.baseline_id or "",
+            group_name=g.group_name or "",
+            hop_kind=f.hop_kind,
+            hop_name=f.hop_name,
+            kind=f.kind,
+            fallback_resource=raw_res,
+        )
+        m_hop = ctx.steps_by_key.get((g.id, root_kind)) or ctx.steps_by_key.get((g.id, f.hop_kind))
+        obs_key = (g.baseline_id or "", g.group_name or "", m_hop.detail if m_hop and m_hop.detail else "")
+        if m_hop is not None and obs_key not in seen_obs:
+            seen_obs.add(obs_key)
+            observed_steps.append({
+                "resource": res_label,
+                "resource_url": res_url,
+                "resource_type": res_type,
+                "baseline_id": "" if g.baseline_id == "no-baseline" else (g.baseline_id or ""),
+                "step_name": m_hop.name,
+                "detail": m_hop.detail,
+                "evidence": m_hop.evidence,
+                "note": m_hop.note,
+                "raw": getattr(m_hop, "raw", None),
+            })
+        member_rows.append({
+            "finding_id": f.id,
+            "grant_id": f.grant_id,
+            "risk_id": f.risk_id,
+            "person": {"id": g.person_id, "name": g.person_name, "email": g.person_email},
+            "lifecycle": m_lc,
+            "baseline_id": "" if g.baseline_id == "no-baseline" else g.baseline_id,
+            "group": g.group_name,
+            "resource": res_label,
+            "resource_url": res_url,
+            "resource_type": res_type,
+            "detail": g.actual if typed else (
+                f"{g.app} · {g.group_name}" if g.app != displayed_app and g.group_name else (g.group_name or None)
+            ),
+            "hop": {"kind": f.hop_kind, "name": f.hop_name},
+            "kind": f.kind,
+            "severity": f.severity,
+            "status": "pending" if m_pending else status,
+            "age_minutes": f.age_minutes,
+            "sla_minutes": m_sla,
+            "overdue_minutes": 0 if m_pending else m_overdue,
+            "pending": m_pending,
+            "sla_met": m_pending if m_sla is not None else None,
+            "assignee": f.assignee,
+            "note": f.note,
+            "muted_until": f.muted_until,
+        })
+
+    # The worst phase among the people it affects, and effective floor/SLA.
     phase = min((phase_of(g) for _, g in members), key=lambda p: PHASE_RANK[p])
-    sla = sla_minutes_for(first_grant.lifecycle, ctx.spec) if phase != "no_sla" else None
-    # M3: one title for the list, the issue page, and the Overview.
+    sla = (
+        sla_minutes_for(
+            first_grant.lifecycle,
+            ctx.spec,
+            app=first_grant.app,
+            step=root_kind,
+            type_id=str(first.type_id or ""),
+        )
+        if phase != "no_sla"
+        else None
+    )
+    distinct_groups = sorted({g.group_name for _, g in members if g.group_name})
+    all_no_baseline = all(g.baseline_id == "no-baseline" for _, g in members)
+    top_baseline_id = "no-baseline" if all_no_baseline else ""
+    top_group = distinct_groups[0] if len(distinct_groups) == 1 else ""
+    lifecycles = sorted({g.lifecycle for _, g in members if g.lifecycle})
+
+    # M3: one title for the list, the issue page, and the Overview (baseline-agnostic).
     from ..finding_types import get as finding_type
     from ..titles import issue_title
 
     ftype = finding_type(first.type_id) if first.type_id else None
     title, line = issue_title(
         issue=issue_of(first), kind=kind, root_kind=root_kind,
-        root_name=root.name if root else first.hop_name, app=displayed_app, group=first_grant.group_name,
+        root_name=root.name if root else first.hop_name, app=displayed_app, group=top_group,
         short=ftype.short if ftype and ftype.kind == "type" else None,
         members=[(g.person_id, g.person_name, g.actual if typed else None) for _, g in members],
         impacted=[n for k, n in impacted] if impacted else None,
-        baseline_id=first_grant.baseline_id,
+        baseline_id=top_baseline_id,
     )
+
+    likely_causes: list[dict[str, Any]] = []
+    seen_lc_ids: set[str] = set()
+    for _, g in members:
+        lc = _likely_cause_from_ctx(ctx, g)
+        if lc is not None:
+            lc_key = str(lc.get("id") or lc.get("occurred_at") or lc.get("summary") or "")
+            if lc_key not in seen_lc_ids:
+                seen_lc_ids.add(lc_key)
+                likely_causes.append(lc)
 
     return _worded({
         "id": gid,
@@ -380,22 +562,22 @@ def _group_dict(
             "detail": root.detail if root else None,
             "evidence": root.evidence if root else None,
             "note": root_note,
-            # True when the root is upstream of what failed (e.g. a push that
-            # stranded app memberships), not the failing hop itself.
+            "raw": getattr(root, "raw", None) if root else None,
             "upstream": bool(impacted),
         },
+        "observed_steps": observed_steps,
         "impacted": [{"kind": k, "name": n} for k, n in impacted],
         "app": displayed_app,
-        "group": first_grant.group_name,
-        "baseline_id": first_grant.baseline_id,
+        "group": top_group,
+        "baseline_id": top_baseline_id,
+        "lifecycles": lifecycles,
         "chain": first_grant.chain,
         "kind": kind,
-        # M2: break (an access) or risk (a configuration or account problem).
         "issue": issue_of(first),
-        # M8: the lifecycle of the access (active, mover, leaver); a risk's source.
-        "lifecycle": first_grant.lifecycle,
+        "lifecycle": lifecycles[0] if len(lifecycles) == 1 else "all",
         "phase": phase,
         "sla_minutes": sla,
+        "overdue_minutes": max(overdue_values) if overdue_values else 0,
         "severity": severity,
         "computed_severity": computed,
         "type_id": first.type_id,
@@ -407,32 +589,10 @@ def _group_dict(
         "first_seen": min(f.first_seen for f, _ in members),
         "last_seen": max(f.last_seen for f, _ in members),
         "vendor_incident": incident_dict(incident),
-        # The change most likely behind this root cause, if one was recorded.
-        "likely_cause": next((lc for _, g in members if (lc := _likely_cause_from_ctx(ctx, g)) is not None), None),
-        # S3: tickets and messages where the team handles this root cause.
+        "likely_cause": likely_causes[0] if likely_causes else None,
+        "likely_causes": likely_causes,
         "links": ctx.links.get(gid, []),
-        "members": [
-            {
-                "finding_id": f.id,
-                # M1: the subject is an access or a risk; the other id is None.
-                "grant_id": f.grant_id,
-                "risk_id": f.risk_id,
-                "person": {"id": g.person_id, "name": g.person_name, "email": g.person_email},
-                # A finding type's row: what is specific to this item (v0.55.0), or the affected group/resource.
-                "detail": g.actual if typed else (
-                    f"{g.app} · {g.group_name}" if g.app != displayed_app and g.group_name else (g.group_name or None)
-                ),
-                "hop": {"kind": f.hop_kind, "name": f.hop_name},
-                "kind": f.kind,
-                "severity": f.severity,
-                "status": status,
-                "age_minutes": f.age_minutes,
-                "assignee": f.assignee,
-                "note": f.note,
-                "muted_until": f.muted_until,
-            }
-            for (f, g), status in zip(members, statuses, strict=True)
-        ],
+        "members": member_rows,
     })
 
 

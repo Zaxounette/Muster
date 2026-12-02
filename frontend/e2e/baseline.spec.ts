@@ -36,7 +36,7 @@ test('a mover: old access, and the add-to-baseline disclosure', async ({ page })
   await expect(page.getByText('Nora Becker').first()).toBeVisible()
 
   await nav(page, 'Mover issues')
-  const cause = page.locator('tbody tr', { hasText: 'Old access' }).getByRole('link', { name: 'Access not removed' }).first()
+  const cause = page.locator('tbody tr').getByRole('link', { name: 'Access not removed' }).first()
   await cause.click()
   // Add to baseline is in the More menu of the root cause page.
   await page.getByRole('button', { name: 'More' }).click()

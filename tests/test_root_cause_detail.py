@@ -25,7 +25,10 @@ def test_root_cause_detail_passing_logic_and_sla_history(client, monkeypatch) ->
     # 1. Access group detail: real passing_members, real baseline logic, real sla_history.
     access_detail = client.get(f"/api/v1/finding-groups/{access_group['id']}").json()
     assert access_detail["passing_count"] == len(access_detail["passing_members"])
-    assert all(m["result"] == "conformant" and m["app"] == access_group["app"] for m in access_detail["passing_members"])
+    assert all(
+        m["result"] == "conformant" and (access_group["app"] == "idp" or m["app"] == access_group["app"])
+        for m in access_detail["passing_members"]
+    )
 
     logic = access_detail["logic"]
     assert logic["kind"] == "access"
@@ -89,19 +92,20 @@ def test_root_cause_detail_passing_logic_and_sla_history(client, monkeypatch) ->
         # 4. Member-level sla_met on failing access group.
         assert all(isinstance(m["sla_met"], bool) for m in access_detail["members"])
 
-        # 5. Synthetic passing access:* and passing/deactivated type:* detail resolution.
+        # 5. Synthetic passing access:all:<app> and passing/deactivated type:* detail resolution.
         all_tests = client.get("/api/v1/tests", params={"status": "all"}).json()["items"]
-        passing_access = next(it for it in all_tests if it["id"].startswith("access:"))
-        access_syn = client.get(f"/api/v1/finding-groups/{passing_access['id']}")
+        access_syn = client.get("/api/v1/finding-groups/access:all:workspace")
         assert access_syn.status_code == 200
         access_syn_body = access_syn.json()
         assert access_syn_body["status"] == "passing"
         assert access_syn_body["can_toggle"] is False
         assert access_syn_body["passing_count"] == len(access_syn_body["passing_members"])
         assert access_syn_body["passing_count"] > 0
+        assert all("resource_type" in m and m["resource_type"] for m in access_syn_body["passing_members"])
         assert access_syn_body["logic"]["kind"] == "access"
         assert len(access_syn_body["sla_history"]["days"]) == 30
         assert all(set(d.keys()) == {"date", "status"} for d in access_syn_body["sla_history"]["days"])
+        assert isinstance(access_detail.get("evidence_runs"), list) and len(access_detail["evidence_runs"]) >= 1
 
         passing_risk = next(it for it in all_tests if it["id"].startswith("type:"))
         risk_syn = client.get(f"/api/v1/finding-groups/{passing_risk['id']}")

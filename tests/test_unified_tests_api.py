@@ -24,10 +24,10 @@ def test_unified_tests_demo_data_filters_and_sorting(client, monkeypatch) -> Non
     assert body["summary"]["failing"] > 0
     assert body["summary"]["passing"] > 0
 
-    rank = {"failing": 0, "not_provable": 1, "passing": 2, "deactivated": 3}
+    rank = {"failing": 0, "pending": 1, "not_provable": 2, "passing": 3, "deactivated": 4}
     phase_rank = {"stuck": 0, "transient": 1, "no_sla": 2}
     keys = [
-        (rank[it["status"]], phase_rank[it["phase"]] if it["status"] == "failing" else 9)
+        (rank[it["status"]], phase_rank[it["phase"]] if it["status"] in {"failing", "pending"} else 9)
         for it in items
     ]
     assert keys == sorted(keys)
@@ -57,7 +57,10 @@ def test_unified_tests_demo_data_filters_and_sorting(client, monkeypatch) -> Non
         assert all(it["status"] == "failing" and it["phase"] == "transient" for it in transient_only["items"])
 
         all_rows = client.get("/api/v1/tests", params={"status": "all"}).json()["items"]
-        assert any(it["id"].startswith("access:") for it in all_rows)
+        assert any(it["category"] == "access" for it in all_rows)
+        assert "pending" in body["summary"]
+        assert all(it["status"] in {"failing", "pending", "passing", "deactivated", "not_provable"} for it in all_rows)
+        assert client.get("/api/v1/finding-groups/access:all:workspace").status_code == 200
         assert any(it["id"].startswith("type:") for it in all_rows)
         assert any(it["status"] == "deactivated" for it in all_rows)
         for it in all_rows:

@@ -7,7 +7,6 @@ import { BaselinesPanel } from './BaselinesPanel'
 import { ConnectorsPanel } from './ConnectorsPanel'
 import { CoveragePanel } from './CoveragePanel'
 import { FindingsPanel } from './FindingsPanel'
-import { FindingTypePage } from './FindingTypePage'
 import { GrantsPanel } from './GrantsPanel'
 import { OverviewPanel } from './OverviewPanel'
 import { PeoplePanel } from './PeoplePanel'
@@ -60,7 +59,7 @@ export function AppPanels({
   overviewLoading,
   overviewError,
   rcFocus,
-  typeFocus,
+  typeFocus: _typeFocus,
   personFilter,
   pendingSearch,
   can,
@@ -69,11 +68,11 @@ export function AppPanels({
   notify,
   setTab,
   setRcFocus,
-  setTypeFocus,
+  setTypeFocus: _setTypeFocus,
   setPersonFilter,
   setPaneFor,
   openGrant,
-  openRootCause,
+  openRootCause: _openRootCause,
   openFindingType,
   openSetupTarget,
 }: AppPanelsProps) {
@@ -246,23 +245,7 @@ export function AppPanels({
       ) : null
 
     case 'finding-types':
-      return typeFocus ? (
-        <FindingTypePage
-          key={typeFocus}
-          typeId={typeFocus}
-          canWrite={can('settings:write')}
-          onBack={() => {
-            setTypeFocus(null)
-            setTab('findings')
-          }}
-          onOpenRootCause={(target, id) => {
-            setTypeFocus(null)
-            openRootCause(target, id)
-          }}
-          onNotify={notify}
-          onChanged={refresh}
-        />
-      ) : null
+      return null
 
     case 'api-tokens':
       return can('api_tokens:write') ? <ApiTokensPanel tenant={tenant} onNotify={notify} /> : null

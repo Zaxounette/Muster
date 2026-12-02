@@ -31,7 +31,7 @@ test('a root cause link opens that root cause', async ({ page, request }) => {
 
   // A root cause that does not exist (or closed) says so.
   await page.goto('/ui/tests/rc/rc-does-not-exist')
-  await expect(page.getByText('This issue is closed, or it does not exist.')).toBeVisible()
+  await expect(page.getByText(/This test issue is closed, or it does not exist\./)).toBeVisible()
 })
 
 test('the grant drawer has a URL, and Back closes it', async ({ page, request }) => {

@@ -1,3 +1,4 @@
+import { formatAge } from '../format'
 import { label as labelOf } from '../labels'
 import { StatusPill, type StatusTone } from './StatusPill'
 
@@ -59,14 +60,24 @@ interface TestStatusPillProps {
   status?: string | null
   phase?: string | null
   result?: string | null
+  overdueMinutes?: number | null
 }
 
-/** Unified v4 status pill: green Passing, red Failing (past SLA), amber Failing (inside/no SLA). */
-export function TestStatusPill({ status, phase, result }: TestStatusPillProps) {
+/** Unified test status pill: Passing, Pending (within SLA, no countdown), or Failing for Xh Ym (past SLA). */
+export function TestStatusPill({ status, phase, result, overdueMinutes }: TestStatusPillProps) {
   if (status === 'deactivated') {
     return <StatusPill tone="neutral" label="Deactivated" />
   }
-  const passing = status === 'closed' || status === 'passing' || result === 'conformant'
-  const tone: StatusTone = passing ? 'ok' : phase === 'stuck' ? 'bad' : 'warn'
-  return <StatusPill tone={tone} label={passing ? 'Passing' : 'Failing'} />
+  if (status === 'not_provable' || result === 'unverifiable') {
+    return <StatusPill tone="neutral" label="Not provable" />
+  }
+  if (status === 'closed' || status === 'passing' || result === 'conformant') {
+    return <StatusPill tone="ok" label="Passing" />
+  }
+  if (status === 'pending' || phase === 'transient') {
+    return <StatusPill tone="warn" label="Pending" />
+  }
+  const overdueLabel =
+    overdueMinutes != null && overdueMinutes > 0 ? `Failing for ${formatAge(overdueMinutes)}` : 'Failing'
+  return <StatusPill tone="bad" label={overdueLabel} />
 }

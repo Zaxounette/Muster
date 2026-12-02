@@ -87,11 +87,13 @@ def test_fast_tier_does_not_touch_iam_grants():
         assert {gid for gid, app in after.items() if app == "gcp"} == gcp
         # Configuration findings and unexplained members come from full passes
         # only; the fast tier keeps them but does not evaluate them.
+        # Under #82, apps with Pending (within-SLA) grants (e.g. gcp in demo_data)
+        # are also promoted into the fast pass so they flip to Passing immediately.
         full_only = {g.id for g in session.scalars(select(Grant).where(Grant.lifecycle.in_(("config", "unexplained"))))}
         assert summary.grants == sum(
-            1 for gid, app in after.items() if app in {"workspace", "slack"} and gid not in full_only
+            1 for gid, app in after.items() if app in {"workspace", "slack", "gcp"} and gid not in full_only
         )
-        assert summary.grants < len(after)
+        assert summary.grants <= len(after)
         # The fast tier never read IAM, so it must not judge (or close) IAM findings.
         for finding in gcp_findings:
             session.refresh(finding)

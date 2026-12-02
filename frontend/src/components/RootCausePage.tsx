@@ -1,31 +1,40 @@
-import { subjectHref, subjectKey } from '../subject'
-import { safeHttpUrl } from '../url'
 import { useEffect, useState } from 'react'
+import { Input, InputClear, InputGroup } from '@ui-sdk/react/input'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { ApiError, api, errorMessage } from '../api'
 import { getSlot } from '../extensions'
-import { formatAge, formatDateTime } from '../format'
-import { label, plural } from '../labels'
+import { formatDateTime } from '../format'
+import { baselineName, plural } from '../labels'
+import { DONE, appName, groupActions, groupTitle } from '../rootCause'
 import { buildPath, inApp } from '../router'
+import { subjectHref, subjectKey } from '../subject'
 import { toolForApp } from '../tools'
-import type { ActionKind, FindingGroup, FindingGroupMember, Product } from '../types'
+import type {
+  ActionKind,
+  FindingGroup,
+  FindingGroupMember,
+  PassingMember,
+  Product,
+  TestEvidenceRun,
+} from '../types'
+import { safeHttpUrl } from '../url'
 import { ActionDialog } from './ActionDialog'
 import { AddToBaselineDialog } from './AddToBaselineDialog'
-import { RawResponse } from './RawResponse'
-import { DONE, appName, groupActions, groupTitle, isFindingType } from '../rootCause'
-import { StatusChip, TestStatusPill } from './StatusChip'
-import { ToolIcon } from './ToolIcon'
 import { LinkDialog } from './LinkDialog'
-
-// The root cause page (design critique, Next 10, board 5): what happened in
-// one paragraph, a numbered fix, the people, details and activity.
+import { RawResponse } from './RawResponse'
+import { StatusChip, TestStatusPill } from './StatusChip'
+import { StatusPill } from './StatusPill'
+import { ToolIcon } from './ToolIcon'
 
 type DialogKind = Exclude<ActionKind, 'reopen'>
+type SectionTab = 'results' | 'evidence' | 'history'
+type ResultFilter = 'all' | 'failing' | 'pending' | 'passing'
 
 interface RootCausePageProps {
   groupId: string
@@ -42,15 +51,23 @@ interface RootCausePageProps {
   onOpenRootCause: (id: string) => void
   onNotify: (kind: 'ok' | 'error', text: string) => void
   onMutated: () => void
-  /** Open a finding type's page (Settings > Finding types). */
   onOpenFindingType?: (typeId: string) => void
 }
 
-/** Columns that differ between people; the rest is one shared line. */
-const COLUMNS: { key: string; title: string; value: (m: FindingGroupMember) => string }[] = [
-  { key: 'step', title: 'Failed step', value: (m) => m.hop.name },
-  { key: 'status', title: 'Status', value: (m) => label('status', m.status) },
-]
+type UnifiedResultRow =
+  | { kind: 'failing'; key: string; member: FindingGroupMember }
+  | { kind: 'pending'; key: string; member: FindingGroupMember }
+  | { kind: 'passing'; key: string; member: PassingMember }
+
+function formatLifecycle(lc?: string | null): string {
+  if (!lc) return '—'
+  if (lc === 'active') return 'Active'
+  if (lc === 'mover') return 'Mover'
+  if (lc === 'leaver') return 'Leaver'
+  if (lc === 'unmanaged') return 'Unmanaged'
+  if (lc === 'config' || lc === 'unexplained') return 'Config'
+  return lc
+}
 
 export function RootCausePage({
   groupId,
@@ -67,17 +84,16 @@ export function RootCausePage({
   onOpenRootCause: _onOpenRootCause,
   onNotify,
   onMutated,
-  onOpenFindingType,
 }: RootCausePageProps) {
   const [group, setGroup] = useState<FindingGroup | null>(null)
   const [error, setError] = useState<{ text: string; missing: boolean } | null>(null)
   const [reload, setReload] = useState(0)
   const [retesting, setRetesting] = useState(false)
-  const [section, setSection] = useState<'results' | 'evidence' | 'history'>('results')
-  const [resultFilter, setResultFilter] = useState<'all' | 'passing' | 'failing'>('all')
+  const [section, setSection] = useState<SectionTab>('results')
+  const [resultFilter, setResultFilter] = useState<ResultFilter>('all')
   const [memberQuery, setMemberQuery] = useState('')
   const [memberLimit, setMemberLimit] = useState(50)
-  const [evidenceMode, setEvidenceMode] = useState<'plain' | 'logic'>('plain')
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [addToBaseline, setAddToBaseline] = useState(false)
   const [linking, setLinking] = useState(false)
@@ -93,6 +109,7 @@ export function RootCausePage({
         setGroup(body)
         setMemberQuery('')
         setMemberLimit(50)
+        setSelectedRunId(body.evidence_runs?.[0]?.run_id ?? null)
         setError(null)
       })
       .catch((err: unknown) => {
@@ -123,7 +140,7 @@ export function RootCausePage({
         <div className={error.missing ? 'empty' : 'error-box'}>
           <span>
             {error.missing
-              ? 'This issue is closed, or it does not exist. An issue closes when the access arrives.'
+              ? 'This test issue is closed, or it does not exist. Open issues close as soon as expected state is verified.'
               : error.text}
           </span>
           {!error.missing && (
@@ -139,10 +156,12 @@ export function RootCausePage({
     return (
       <div className="rcp">
         {crumb}
-        <div className="panel-state">Loading issue…</div>
+        <div className="panel-state">Loading test…</div>
       </div>
     )
   }
+
+  const isSyntheticTest = group.id.startsWith('access:') || group.id.startsWith('type:')
 
   const perform = async (kind: ActionKind, values?: { assignee?: string; note?: string; minutes?: number }) => {
     try {
@@ -157,408 +176,535 @@ export function RootCausePage({
     }
   }
 
-  const actions = groupActions(group)
-  const waiverSlot = canWrite && hasFeature('exceptions') ? getSlot('issue_waiver_dialog') : null
+  const actions = isSyntheticTest ? [] : groupActions(group)
+  const waiverSlot = !isSyntheticTest && canWrite && hasFeature('exceptions') ? getSlot('issue_waiver_dialog') : null
   const more: { key: string; text: string; run: () => void }[] = []
-  if (canWrite) {
+  if (canWrite && !isSyntheticTest) {
     if (waiverSlot) more.push({ key: 'waive', text: 'Accept the risk', run: () => setWaiverOpen(true) })
     if (actions.includes('mute')) more.push({ key: 'mute', text: 'Mute', run: () => setDialog('mute') })
     if (canEditSpec && group.kind === 'stale_access' && group.members.length > 0)
       more.push({ key: 'baseline', text: 'Add to baseline', run: () => setAddToBaseline(true) })
     if (actions.includes('reopen'))
       more.push({ key: 'reopen', text: 'Reopen', run: () => void perform('reopen').catch(() => undefined) })
+    more.push({ key: 'link', text: 'Add ticket or message link', run: () => setLinking(true) })
   }
 
   const isNonUserMember = (m: FindingGroupMember) =>
     m.person.id.startsWith('config:') || m.person.id.startsWith('connector:')
   const affectedMembers = group.members.filter((m) => !isNonUserMember(m))
+  const scopeMembers = group.members.filter(isNonUserMember)
+  const failingMembers = affectedMembers.filter((m) => !m.pending)
+  const pendingMembers = affectedMembers.filter((m) => Boolean(m.pending))
   const needle = memberQuery.trim().toLowerCase()
-  const filteredMembers = needle
-    ? affectedMembers.filter((m) =>
-        [m.person.name, m.person.email ?? '', m.detail ?? '', m.hop.name].some((s) => s.toLowerCase().includes(needle)),
-      )
-    : affectedMembers
-  const visibleMembers = filteredMembers.slice(0, memberLimit)
+
+  const matchesMember = (m: FindingGroupMember) =>
+    !needle ||
+    [
+      m.person.name,
+      m.person.email ?? '',
+      formatLifecycle(m.lifecycle),
+      m.baseline_id ?? '',
+      m.resource ?? '',
+      m.resource_type ?? '',
+      m.group ?? '',
+      m.detail ?? '',
+      m.hop.name,
+    ].some((s) => s.toLowerCase().includes(needle))
+
+  const filteredFailing = failingMembers.filter(matchesMember)
+  const filteredPending = pendingMembers.filter(matchesMember)
+
   const passingMembers = group.passing_members ?? []
   const passingCount = group.passing_count ?? passingMembers.length
   const totalResultsCount = affectedMembers.length + passingCount
+
   const filteredPassing = needle
     ? passingMembers.filter((pm) =>
-        [pm.person.name, pm.person.email ?? '', pm.baseline_id, pm.group, pm.app].some((s) =>
-          s.toLowerCase().includes(needle),
-        ),
+        [
+          pm.person.name,
+          pm.person.email ?? '',
+          formatLifecycle(pm.lifecycle),
+          pm.baseline_id,
+          pm.resource ?? pm.group,
+          pm.resource_type ?? '',
+          pm.app,
+        ].some((s) => s.toLowerCase().includes(needle)),
       )
     : passingMembers
-  const visiblePassing = filteredPassing.slice(0, memberLimit)
-  const scopeItems = group.members
-    .filter(isNonUserMember)
-    .map((m) => m.detail || m.person.name)
-    .filter(Boolean)
 
-  const varying = COLUMNS.filter((col) => new Set(affectedMembers.map(col.value)).size > 1)
-  const shared =
-    affectedMembers.length > 0
-      ? COLUMNS.filter((col) => !varying.includes(col)).map((col) => col.value(affectedMembers[0]))
-      : []
-  const remedy = group.remedy
-  const ageText =
-    group.phase === 'stuck' || group.phase === 'transient' ? ` · ${formatAge(group.oldest_age_minutes)}` : ''
+  const combinedRows: UnifiedResultRow[] = [
+    ...(resultFilter === 'all' || resultFilter === 'failing'
+      ? filteredFailing.map((member): UnifiedResultRow => ({
+          kind: 'failing',
+          key: `fail:${member.finding_id}`,
+          member,
+        }))
+      : []),
+    ...(resultFilter === 'all' || resultFilter === 'pending'
+      ? filteredPending.map((member): UnifiedResultRow => ({
+          kind: 'pending',
+          key: `pend:${member.finding_id}`,
+          member,
+        }))
+      : []),
+    ...(resultFilter === 'all' || resultFilter === 'passing'
+      ? filteredPassing.map((member): UnifiedResultRow => ({
+          kind: 'passing',
+          key: `pass:${member.grant_id}`,
+          member,
+        }))
+      : []),
+  ]
+  const visibleRows = combinedRows.slice(0, memberLimit)
+
   const owner = group.assignees.length ? group.assignees.join(', ') : null
+  const links = group.links ?? []
+  const evidenceRuns: TestEvidenceRun[] = group.evidence_runs ?? []
+  const activeRun: TestEvidenceRun | null =
+    evidenceRuns.find((r) => r.run_id === selectedRunId) ?? evidenceRuns[0] ?? null
+
+  const isPassingState = group.status === 'passing' || group.status === 'closed'
+  const isDeactivatedState = group.status === 'deactivated'
+  const isPendingState = !isPassingState && !isDeactivatedState && group.phase === 'transient'
+  const plainDescription =
+    group.finding_type?.description ||
+    group.logic?.check?.description ||
+    group.logic?.summary ||
+    (group.what_happened ?? [group.summary ?? '']).join(' ')
+
+  const ruleDefinedIn = group.finding_type?.defined_in ?? group.logic?.check?.defined_in ?? null
+  const ruleUsedBy = group.finding_type?.used_by ?? group.logic?.check?.reported_by ?? []
+  const ruleUpdated = group.finding_type?.updated ?? group.logic?.check?.updated ?? ''
+  const ruleTypeId = group.finding_type?.id ?? group.logic?.check?.type_id ?? group.type_id ?? group.kind
+  const slaPolicy = group.logic?.sla_policy
+  const ruleFixSteps =
+    group.finding_type?.fix && group.finding_type.fix.length > 0
+      ? group.finding_type.fix
+      : Array.isArray(group.logic?.check?.fix)
+        ? group.logic!.check!.fix
+        : group.fix ?? []
 
   return (
     <div className="rcp">
       {crumb}
 
       <header className="rcp-head">
-        <div className="rcp-head-main">
-          <h1 className="rcp-title">
-            <ToolIcon tool={toolForApp(group.app)} size={28} />
-            <span>{groupTitle(group)}</span>
-          </h1>
-          <div className="rcp-meta">
-          <TestStatusPill phase={group.phase} status={group.status} />
-          {group.status !== 'open' && group.status !== 'passing' && group.status !== 'deactivated' && (
-            <StatusChip kind="status" value={group.status} />
-          )}
-          {ageText && (
-            <span className="muted">
-              {label('phase', group.phase)}
-              {ageText}
-            </span>
-          )}
-          <span className="muted">
-            {appName(group.app)} · {group.baseline_id === 'no-baseline' ? 'no baseline' : `baseline ${group.baseline_id}`} ·{' '}
-            {group.kind === 'connector_stale'
-              ? 'no successful read'
-              : affectedMembers.length === 0
-                ? `0 users affected${scopeItems.length > 0 ? ` · Scope: ${scopeItems.join(', ')}` : group.group ? ` · Scope: ${group.group}` : ''}`
-                : isFindingType(group)
-                  ? `${affectedMembers.length} affected`
-                  : `${group.blast_radius.affected} of ${plural(group.blast_radius.expected, 'user')}`}
-          </span>
-          </div>
-        </div>
-        <div className="rcp-actions">
-          <button
-            type="button"
-            className="btn"
-            disabled={!canRetest || retesting}
-            title={!canRetest ? 'Requires reconcile:run permission' : undefined}
-            onClick={() => {
-              setRetesting(true)
-              void api
-                .reconcile('full')
-                .then(() => {
-                  onNotify('ok', 'Retest complete.')
-                  setReload((n) => n + 1)
-                  onMutated()
-                })
-                .catch((err: unknown) => onNotify('error', errorMessage(err)))
-                .finally(() => setRetesting(false))
-            }}
-          >
-            {retesting ? 'Retesting…' : 'Retest now'}
-          </button>
-          {safeHttpUrl(remedy?.console_url) && (
-            <a className="btn primary" href={safeHttpUrl(remedy?.console_url)!} target="_blank" rel="noreferrer noopener">
-              {remedy?.console_label ?? 'Open the admin console'} ↗
-            </a>
-          )}
-          {canWrite && actions.includes('acknowledge') && (
-            <button type="button" className="btn" onClick={() => setDialog('acknowledge')}>
-              Acknowledge
-            </button>
-          )}
-          {canWrite && actions.includes('assign') && (
-            <button type="button" className="btn" onClick={() => setDialog('assign')}>
-              Assign
-            </button>
-          )}
-          {canManageTests && group.can_toggle && group.type_id && (
+        <div className="rcp-title-row">
+          <h1 className="rcp-title">{groupTitle(group)}</h1>
+
+          <div className="rcp-actions">
             <button
               type="button"
               className="btn"
-              disabled={toggling}
+              disabled={!canRetest || retesting}
+              title={!canRetest ? 'Requires reconcile:run permission' : undefined}
               onClick={() => {
-                const next = !(group.enabled ?? group.status !== 'deactivated')
-                setToggling(true)
+                setRetesting(true)
                 void api
-                  .setCheckEnabled(group.type_id!, next)
+                  .reconcile('full')
                   .then(() => {
-                    onNotify(
-                      'ok',
-                      next
-                        ? `Activated ${groupTitle(group)}. Runs on the next sync.`
-                        : `Deactivated ${groupTitle(group)}. Open issues close on the next sync.`,
-                    )
+                    onNotify('ok', 'Retest complete.')
                     setReload((n) => n + 1)
                     onMutated()
                   })
                   .catch((err: unknown) => onNotify('error', errorMessage(err)))
-                  .finally(() => setToggling(false))
+                  .finally(() => setRetesting(false))
               }}
             >
-              {(group.enabled ?? group.status !== 'deactivated') ? 'Deactivate' : 'Activate'}
+              {retesting ? 'Retesting…' : 'Retest now'}
             </button>
+            {canWrite && actions.includes('acknowledge') && (
+              <button type="button" className="btn" onClick={() => setDialog('acknowledge')}>
+                Acknowledge
+              </button>
+            )}
+            {canWrite && actions.includes('assign') && (
+              <button type="button" className="btn" onClick={() => setDialog('assign')}>
+                Assign
+              </button>
+            )}
+            {canManageTests && group.can_toggle && group.type_id && (
+              <button
+                type="button"
+                className="btn"
+                disabled={toggling}
+                onClick={() => {
+                  const next = !(group.enabled ?? group.status !== 'deactivated')
+                  setToggling(true)
+                  void api
+                    .setCheckEnabled(group.type_id!, next)
+                    .then(() => {
+                      onNotify(
+                        'ok',
+                        next
+                          ? `Activated ${groupTitle(group)}. Runs on the next sync.`
+                          : `Deactivated ${groupTitle(group)}. Open issues close on the next sync.`,
+                      )
+                      setReload((n) => n + 1)
+                      onMutated()
+                    })
+                    .catch((err: unknown) => onNotify('error', errorMessage(err)))
+                    .finally(() => setToggling(false))
+                }}
+              >
+                {(group.enabled ?? group.status !== 'deactivated') ? 'Deactivate' : 'Activate'}
+              </button>
+            )}
+            {more.length > 0 && (
+              <Menu>
+                <MenuTrigger className="btn">More ▾</MenuTrigger>
+                <MenuContent className="menu-popup" align="end">
+                  {more.map((item) => (
+                    <MenuItem key={item.key} className="menu-item" onSelect={item.run}>
+                      {item.text}
+                    </MenuItem>
+                  ))}
+                </MenuContent>
+              </Menu>
+            )}
+          </div>
+        </div>
+
+        <div className="rcp-meta">
+          <TestStatusPill
+            phase={group.phase}
+            status={group.status}
+            overdueMinutes={group.overdue_minutes}
+          />
+          {group.status !== 'open' && group.status !== 'passing' && group.status !== 'deactivated' && (
+            <StatusChip kind="status" value={group.status} />
           )}
-          {more.length > 0 && (
-            <Menu>
-              <MenuTrigger className="btn">More</MenuTrigger>
-              <MenuContent className="menu-popup" align="start">
-                {more.map((item) => (
-                  <MenuItem key={item.key} className="menu-item" onSelect={item.run}>
-                    {item.text}
-                  </MenuItem>
-                ))}
-              </MenuContent>
-            </Menu>
+
+          <span className="rcp-fact tool-cell">
+            <ToolIcon tool={toolForApp(group.app)} size={15} />
+            <span>{appName(group.app)}</span>
+          </span>
+
+          {!isSyntheticTest && (
+            <span className="rcp-fact">
+              <span className="muted">Owner:</span>{' '}
+              {owner ? (
+                <strong>{owner}</strong>
+              ) : canWrite && actions.includes('assign') ? (
+                <button type="button" className="link-btn" onClick={() => setDialog('assign')}>
+                  Unassigned (Assign)
+                </button>
+              ) : (
+                <span className="muted">Unassigned</span>
+              )}
+            </span>
+          )}
+
+          {!isSyntheticTest && (links.length > 0 || canWrite) && (
+            <span className="rcp-fact rcp-tickets">
+              <span className="muted">Tickets:</span>
+              {links.map((link) => {
+                const href = safeHttpUrl(link.url)
+                return (
+                  <span key={link.id} className="rcp-ticket">
+                    {href ? (
+                      <a href={href} target="_blank" rel="noreferrer noopener" title={`Added by ${link.added_by}`}>
+                        {link.label} ↗
+                      </a>
+                    ) : (
+                      <span title={`Added by ${link.added_by}`}>{link.label}</span>
+                    )}
+                    {canWrite && (
+                      <button
+                        type="button"
+                        className="rcp-ticket-rm"
+                        aria-label={`Remove link ${link.label}`}
+                        onClick={() =>
+                          void api
+                            .removeRootCauseLink(group.id, link.id)
+                            .then(() => {
+                              onNotify('ok', `Removed link ${link.label}`)
+                              setReload((n) => n + 1)
+                            })
+                            .catch((err) => onNotify('error', errorMessage(err)))
+                        }
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                )
+              })}
+              {canWrite && (
+                <button type="button" className="link-btn" onClick={() => setLinking(true)}>
+                  {links.length === 0 ? '+ Add link' : '+ Add'}
+                </button>
+              )}
+            </span>
           )}
         </div>
       </header>
 
-      <nav className="tabbar" aria-label="Test sections">
-        <button
-          type="button"
-          className={`tabbar-item${section === 'results' ? ' on' : ''}`}
-          aria-current={section === 'results' ? 'page' : undefined}
-          onClick={() => setSection('results')}
-        >
-          Results <span className="tabbar-c">{totalResultsCount}</span>
-        </button>
-        <button
-          type="button"
-          className={`tabbar-item${section === 'evidence' ? ' on' : ''}`}
-          aria-current={section === 'evidence' ? 'page' : undefined}
-          onClick={() => setSection('evidence')}
-        >
-          Evidence
-        </button>
-        <button
-          type="button"
-          className={`tabbar-item${section === 'history' ? ' on' : ''}`}
-          aria-current={section === 'history' ? 'page' : undefined}
-          onClick={() => setSection('history')}
-        >
-          History
-        </button>
-      </nav>
+      {group.vendor_incident && (
+        <div className="incident-banner" role="status">
+          <strong>Vendor incident:</strong>
+          <span>{group.vendor_incident.title}</span>
+          <span className="incident-caveat">Context only. Each test uses its own verification read.</span>
+        </div>
+      )}
 
-      <div className="rcp-grid">
-        <div className="rcp-main">
-          {section === 'results' && (
-            <>
-              <section className="card rcp-card rcp-issue" aria-labelledby="rcp-what">
-            <h2 className="rcp-label" id="rcp-what">
-              What happened
-            </h2>
-            <p className="rcp-summary">{(group.what_happened ?? [group.summary]).join(' ')}</p>
+      <Tabs
+        value={section}
+        onValueChange={(next) => {
+          if (next) setSection(next as SectionTab)
+        }}
+      >
+        <TabsList className="tabbar" aria-label="Test sections">
+          <TabsTab value="results" className="tabbar-item">
+            Results <span className="tabbar-c">{totalResultsCount || scopeMembers.length}</span>
+          </TabsTab>
+          <TabsTab value="evidence" className="tabbar-item">
+            Evidence {evidenceRuns.length > 0 && <span className="tabbar-c">{evidenceRuns.length}</span>}
+          </TabsTab>
+          <TabsTab value="history" className="tabbar-item">
+            History
+          </TabsTab>
+        </TabsList>
 
-            {(group.fix ?? []).length > 0 && (
-              <div className="rcp-fix">
-                <h3>Fix</h3>
-                <ol>
-                  {(group.fix ?? []).map((step) => (
-                    <li key={step}>{step}</li>
-                  ))}
-                </ol>
-              </div>
-            )}
-
-            <p className="rcp-more">
-              {group.finding_type && (
-                <a
-                  href={buildPath('baseline', 'finding-types', null, null, group.finding_type.id)}
-                  onClick={inApp(() => onOpenFindingType?.(group.finding_type!.id))}
-                >
-                  About this test
-                </a>
-              )}
-            </p>
-
-            {(group.root.detail || group.root.note || group.root.evidence || group.likely_cause) && (
-              <details className="rcp-evidence-box">
-                <summary>Show the evidence</summary>
-                {(group.root.detail || group.root.note) && (
-                  <p className="rcp-evidence">
-                    {group.root.name}
-                    {group.root.detail ? `: ${group.root.detail}` : ''}
-                    {group.root.note ? `. ${group.root.note}` : ''}
-                  </p>
-                )}
-                {group.root.evidence && <p className="rcp-evidence">Evidence: {group.root.evidence}</p>}
-                {group.likely_cause && (
-                  <p className="rcp-evidence">
-                    Likely cause: {group.likely_cause.summary || group.likely_cause.action} · by{' '}
-                    {group.likely_cause.actor || 'an unknown actor'} · {formatDateTime(group.likely_cause.occurred_at)}
-                    {group.likely_cause.synthetic ? ' · demo data' : ''}. This is a correlation by time and target,
-                    not proof.
-                  </p>
-                )}
-                {group.likely_cause?.raw && <RawResponse raw={group.likely_cause.raw} label="Show the event" />}
-              </details>
-            )}
-
-            {group.vendor_incident && (
-              <p className="incident-flag">
-                Vendor incident: {group.vendor_incident.title}. This is context only. It does not change the
-                findings.
+        <TabsPanel value="results" className="rcp-panel">
+          {isPassingState ? (
+            <section className="card rcp-card rcp-calm-ok" aria-labelledby="rcp-status-head">
+              <h2 className="rcp-label" id="rcp-status-head">
+                Passing
+              </h2>
+              <p className="rcp-summary">
+                {(group.what_happened ?? [group.summary ?? 'All evaluated items pass this test.']).join(' ')}
               </p>
-            )}
-          </section>
+            </section>
+          ) : isDeactivatedState ? (
+            <section className="card rcp-card rcp-calm-off" aria-labelledby="rcp-status-head">
+              <h2 className="rcp-label" id="rcp-status-head">
+                Deactivated
+              </h2>
+              <p className="rcp-summary">
+                This test is deactivated and does not run during sync. {plainDescription}
+              </p>
+            </section>
+          ) : isPendingState ? (
+            <section className="card rcp-card rcp-calm-warn" aria-labelledby="rcp-status-head">
+              <h2 className="rcp-label" id="rcp-status-head">
+                Pending (within SLA)
+              </h2>
+              <p className="rcp-summary">
+                Expected changes are still inside the SLA window. Muster re-checks automatically and marks this test
+                Passing as soon as observed state converges.
+              </p>
+            </section>
+          ) : (
+            <section className="card rcp-card rcp-issue" aria-labelledby="rcp-what">
+              <h2 className="rcp-label" id="rcp-what">
+                What happened
+              </h2>
+              <p className="rcp-summary">{(group.what_happened ?? [group.summary]).join(' ')}</p>
 
-          <section className="card rcp-card rcp-people" aria-labelledby="rcp-people">
+              {(group.fix ?? []).length > 0 && (
+                <div className="rcp-fix">
+                  <h3>How to fix</h3>
+                  <ol>
+                    {(group.fix ?? []).map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className="card rcp-people" aria-labelledby="rcp-people">
             <div className="rcp-people-head">
               <h2 id="rcp-people">
-                {group.kind === 'unmanaged_account' ? 'Accounts' : 'Results'} · {totalResultsCount}
+                {group.kind === 'unmanaged_account'
+                  ? 'Accounts'
+                  : totalResultsCount === 0 && scopeMembers.length > 0
+                    ? 'Inspected resources'
+                    : 'Evaluated users'}{' '}
+                · {totalResultsCount || scopeMembers.length}
               </h2>
-              {(affectedMembers.length > 0 || passingCount > 0) && (
-                <SegmentedControl
-                  aria-label="Result filter"
-                  className="seg"
-                  value={resultFilter}
-                  onValueChange={(next) => {
-                    if (next) setResultFilter(next as 'all' | 'passing' | 'failing')
-                  }}
-                >
-                  <SegmentedControlIndicator className="seg-indicator" />
-                  <SegmentedControlItem value="all" className="seg-item">
-                    All · {totalResultsCount}
-                  </SegmentedControlItem>
-                  <SegmentedControlItem value="passing" className="seg-item">
-                    Passing · {passingCount}
-                  </SegmentedControlItem>
-                  <SegmentedControlItem value="failing" className="seg-item">
-                    Failing · {affectedMembers.length}
-                  </SegmentedControlItem>
-                </SegmentedControl>
-              )}
-              {shared.length > 0 && resultFilter !== 'passing' && <span className="muted">All: {shared.join(' · ')}</span>}
-              {(affectedMembers.length > 0 || passingCount > 0) && (
-                <input
-                  type="search"
-                  className="input"
-                  placeholder="Filter users…"
-                  aria-label="Filter users"
-                  value={memberQuery}
-                  onChange={(e) => {
-                    setMemberQuery(e.target.value)
-                    setMemberLimit(50)
-                  }}
-                />
+
+              {totalResultsCount > 0 && (
+                <div className="rcp-people-controls">
+                  <SegmentedControl
+                    aria-label="Result filter"
+                    className="seg"
+                    value={resultFilter}
+                    onValueChange={(next) => {
+                      if (next) {
+                        setResultFilter(next as ResultFilter)
+                        setMemberLimit(50)
+                      }
+                    }}
+                  >
+                    <SegmentedControlIndicator className="seg-indicator" />
+                    <SegmentedControlItem value="all" className="seg-item">
+                      All · {totalResultsCount}
+                    </SegmentedControlItem>
+                    <SegmentedControlItem value="failing" className="seg-item">
+                      Failing · {failingMembers.length}
+                    </SegmentedControlItem>
+                    {pendingMembers.length > 0 && (
+                      <SegmentedControlItem value="pending" className="seg-item">
+                        Pending · {pendingMembers.length}
+                      </SegmentedControlItem>
+                    )}
+                    <SegmentedControlItem value="passing" className="seg-item">
+                      Passing · {passingCount}
+                    </SegmentedControlItem>
+                  </SegmentedControl>
+
+                  <InputGroup className="field search-field rcp-search">
+                    <span aria-hidden="true">⌕</span>
+                    <Input
+                      type="search"
+                      placeholder="Filter users or resources…"
+                      aria-label="Filter evaluated users"
+                      value={memberQuery}
+                      onValueChange={(val) => {
+                        setMemberQuery(val)
+                        setMemberLimit(50)
+                      }}
+                    />
+                    <InputClear className="search-clear" aria-label="Clear search">
+                      ×
+                    </InputClear>
+                  </InputGroup>
+                </div>
               )}
             </div>
-            {affectedMembers.length === 0 && passingCount === 0 ? (
-              <div className="empty-inline muted">No users affected yet</div>
-            ) : resultFilter === 'passing' ? (
-              filteredPassing.length === 0 ? (
-                <div className="empty-inline muted">
-                  {passingCount === 0 ? 'No passing users for this test.' : 'No matching passing users.'}
-                </div>
-              ) : (
-                <>
+
+            {totalResultsCount === 0 ? (
+              scopeMembers.length > 0 ? (
+                <div className="table-wrap">
                   <table className="table">
                     <thead>
                       <tr>
-                        <th scope="col">User</th>
-                        <th scope="col">Baseline</th>
-                        <th scope="col">Group</th>
-                        <th scope="col">Result</th>
+                        <th scope="col">Resource</th>
+                        <th scope="col">Step</th>
+                        <th scope="col">Status</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {visiblePassing.map((pm) => (
-                        <tr key={pm.grant_id}>
-                          <td>
-                            <a
-                              className="rcp-person"
-                              href={subjectHref(pm.grant_id)}
-                              onClick={inApp(() => onOpenGrant(pm.grant_id))}
-                            >
-                              <strong>{pm.person.name}</strong>
-                              {pm.person.email && <span className="muted">{pm.person.email}</span>}
-                            </a>
-                          </td>
-                          <td>{pm.baseline_id}</td>
-                          <td>{pm.group}</td>
-                          <td>
-                            <span className="pill ok">Passing</span>
-                          </td>
-                        </tr>
-                      ))}
+                      {scopeMembers.map((m) => {
+                        const resHref = safeHttpUrl(m.resource_url)
+                        const resText = m.resource || m.detail || m.person.name
+                        const resType = m.resource_type || m.hop.name
+                        return (
+                          <tr key={m.finding_id}>
+                            <td>
+                              <div className="cell-title mono-sm">
+                                {resHref ? (
+                                  <a className="rcp-res-link" href={resHref} target="_blank" rel="noreferrer noopener">
+                                    {resText} ↗
+                                  </a>
+                                ) : (
+                                  resText
+                                )}
+                              </div>
+                              {resType && <div className="list-sub">{resType}</div>}
+                            </td>
+                            <td>{m.hop.name}</td>
+                            <td>
+                              <TestStatusPill
+                                phase={m.pending ? 'transient' : group.phase}
+                                status={m.pending ? 'pending' : m.status}
+                                overdueMinutes={m.overdue_minutes}
+                              />
+                            </td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
-                  {filteredPassing.length > memberLimit && (
-                    <div className="rcp-more">
-                      <button type="button" className="btn" onClick={() => setMemberLimit((n) => n + 50)}>
-                        Show more ({filteredPassing.length - memberLimit} remaining)
-                      </button>
-                    </div>
-                  )}
-                </>
+                </div>
+              ) : (
+                <div className="empty-inline muted">
+                  {isPassingState ? 'All evaluated items pass this test.' : 'No users evaluated for this test yet.'}
+                </div>
               )
-            ) : (resultFilter === 'failing' ? filteredMembers.length === 0 : filteredMembers.length === 0 && filteredPassing.length === 0) ? (
-              <div className="empty-inline muted">No matching users.</div>
+            ) : combinedRows.length === 0 ? (
+              <div className="empty-inline muted">
+                {resultFilter === 'passing' && passingCount === 0
+                  ? 'No passing users for this test.'
+                  : resultFilter === 'failing' && failingMembers.length === 0
+                    ? 'No past-SLA failing users for this test.'
+                    : resultFilter === 'pending' && pendingMembers.length === 0
+                      ? 'No pending users within SLA for this test.'
+                      : 'No users match this filter.'}
+              </div>
             ) : (
               <>
-                {filteredMembers.length > 0 && (
-                  <>
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th scope="col">{group.kind === 'unmanaged_account' ? 'Account' : 'User'}</th>
-                          {varying.map((col) => (
-                            <th scope="col" key={col.key}>
-                              {col.title}
-                            </th>
-                          ))}
-                          <th scope="col">Age</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {visibleMembers.map((member) => (
-                          <tr key={member.finding_id}>
-                            <td>
-                              <a
-                                className="rcp-person"
-                                href={subjectHref(subjectKey(member))}
-                                onClick={inApp(() => onOpenGrant(subjectKey(member)))}
-                              >
-                                <strong>{member.person.name}</strong>
-                                {member.person.email && <span className="muted">{member.person.email}</span>}
-                                {member.detail && <span className="muted">{member.detail}</span>}
-                              </a>
-                            </td>
-                            {varying.map((col) => (
-                              <td key={col.key}>{col.value(member)}</td>
-                            ))}
-                            <td className="muted">{formatAge(member.age_minutes)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {filteredMembers.length > memberLimit && (
-                      <div className="rcp-more">
-                        <button type="button" className="btn" onClick={() => setMemberLimit((n) => n + 50)}>
-                          Show more ({filteredMembers.length - memberLimit} remaining)
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-                {resultFilter === 'all' && filteredPassing.length > 0 && (
-                  <>
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Passing user</th>
-                          <th scope="col">Baseline</th>
-                          <th scope="col">Group</th>
-                          <th scope="col">Result</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {visiblePassing.map((pm) => (
-                          <tr key={pm.grant_id}>
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{group.kind === 'unmanaged_account' ? 'Account' : 'User'}</th>
+                        <th scope="col">Lifecycle</th>
+                        <th scope="col">Baseline</th>
+                        <th scope="col">Resource</th>
+                        <th scope="col">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleRows.map((row) => {
+                        if (row.kind === 'failing' || row.kind === 'pending') {
+                          const m = row.member
+                          const baselineText =
+                            m.baseline_id && m.baseline_id !== 'no-baseline' ? baselineName(m.baseline_id) : '—'
+                          const resourceLabel = m.resource || m.group || m.detail || m.hop.name
+                          const resourceHref = safeHttpUrl(m.resource_url)
+                          const resourceType = m.resource_type || m.hop.name || 'Resource'
+                          return (
+                            <tr key={row.key}>
+                              <td>
+                                <a
+                                  className="rcp-person"
+                                  href={subjectHref(subjectKey(m))}
+                                  onClick={inApp(() => onOpenGrant(subjectKey(m)))}
+                                >
+                                  <strong>{m.person.name}</strong>
+                                  {m.person.email && <span className="muted">{m.person.email}</span>}
+                                </a>
+                              </td>
+                              <td>{formatLifecycle(m.lifecycle)}</td>
+                              <td className="mono-sm">{baselineText}</td>
+                              <td>
+                                <div className="cell-title mono-sm">
+                                  {resourceHref ? (
+                                    <a
+                                      className="rcp-res-link"
+                                      href={resourceHref}
+                                      target="_blank"
+                                      rel="noreferrer noopener"
+                                      title={`Open ${resourceLabel} in ${appName(group.app)}`}
+                                    >
+                                      {resourceLabel} ↗
+                                    </a>
+                                  ) : (
+                                    resourceLabel
+                                  )}
+                                </div>
+                                <div className="list-sub">{resourceType}</div>
+                              </td>
+                              <td>
+                                <TestStatusPill
+                                  phase={m.pending ? 'transient' : 'stuck'}
+                                  status={m.pending ? 'pending' : m.status}
+                                  overdueMinutes={m.overdue_minutes}
+                                />
+                              </td>
+                            </tr>
+                          )
+                        }
+                        const pm = row.member
+                        const passResLabel = pm.resource || pm.group || '—'
+                        const passResHref = safeHttpUrl(pm.resource_url)
+                        const passResType = pm.resource_type || 'Access grant'
+                        return (
+                          <tr key={row.key}>
                             <td>
                               <a
                                 className="rcp-person"
@@ -569,104 +715,285 @@ export function RootCausePage({
                                 {pm.person.email && <span className="muted">{pm.person.email}</span>}
                               </a>
                             </td>
-                            <td>{pm.baseline_id}</td>
-                            <td>{pm.group}</td>
+                            <td>{formatLifecycle(pm.lifecycle)}</td>
+                            <td className="mono-sm">
+                              {pm.baseline_id && pm.baseline_id !== 'no-baseline' ? baselineName(pm.baseline_id) : '—'}
+                            </td>
                             <td>
-                              <span className="pill ok">Passing</span>
+                              <div className="cell-title mono-sm">
+                                {passResHref ? (
+                                  <a
+                                    className="rcp-res-link"
+                                    href={passResHref}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                    title={`Open ${passResLabel} in ${appName(group.app)}`}
+                                  >
+                                    {passResLabel} ↗
+                                  </a>
+                                ) : (
+                                  passResLabel
+                                )}
+                              </div>
+                              <div className="list-sub">{passResType}</div>
+                            </td>
+                            <td>
+                              <StatusPill tone="ok" label="Passing" />
                             </td>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {filteredPassing.length > memberLimit && (
-                      <div className="rcp-more">
-                        <button type="button" className="btn" onClick={() => setMemberLimit((n) => n + 50)}>
-                          Show more ({filteredPassing.length - memberLimit} remaining)
-                        </button>
-                      </div>
-                    )}
-                  </>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {combinedRows.length > memberLimit && (
+                  <div className="rcp-more-bar">
+                    <button type="button" className="btn" onClick={() => setMemberLimit((n) => n + 50)}>
+                      Show more ({combinedRows.length - memberLimit} left)
+                    </button>
+                  </div>
                 )}
               </>
             )}
           </section>
-            </>
-          )}
+        </TabsPanel>
 
-          {section === 'evidence' && (
-            <section className="card rcp-card" aria-labelledby="rcp-ev-head">
-              <div className="rcp-people-head">
-                <h2 id="rcp-ev-head">What this test covers</h2>
-                <SegmentedControl
-                  aria-label="View"
-                  className="seg"
-                  value={evidenceMode}
-                  onValueChange={(next) => {
-                    if (next) setEvidenceMode(next as 'plain' | 'logic')
-                  }}
-                >
-                  <SegmentedControlIndicator className="seg-indicator" />
-                  <SegmentedControlItem value="plain" className="seg-item">
-                    Plain text
-                  </SegmentedControlItem>
-                  <SegmentedControlItem value="logic" className="seg-item">
-                    Logic
-                  </SegmentedControlItem>
-                </SegmentedControl>
+        <TabsPanel value="evidence" className="rcp-panel">
+          <section className="card rcp-card" aria-labelledby="rcp-rule-about">
+            <h2 className="rcp-label" id="rcp-rule-about">
+              Rule logic
+            </h2>
+            <p className="rcp-summary">{plainDescription || 'Continuous verification rule run on each sync.'}</p>
+
+            <dl className="rcp-rule-facts">
+              <div>
+                <dt>Kind</dt>
+                <dd>{group.issue === 'risk' ? 'Risk test' : 'Access test'}</dd>
               </div>
-              {evidenceMode === 'plain' ? (
-                <div className="rcp-ev-body">
-                  <p className="rcp-summary">{(group.what_happened ?? [group.summary]).join(' ')}</p>
-                  {group.root.detail && <p className="rcp-evidence">{group.root.name}: {group.root.detail}</p>}
-                  {group.root.evidence && <p className="rcp-evidence">Evidence: {group.root.evidence}</p>}
+              <div>
+                <dt>Integration</dt>
+                <dd>
+                  <span className="rcp-inline-tool">
+                    <ToolIcon tool={toolForApp(group.app)} size={15} />
+                    <span>{appName(group.app)}</span>
+                  </span>
+                </dd>
+              </div>
+              {slaPolicy && (
+                <div>
+                  <dt>Minimum SLA floor</dt>
+                  <dd>
+                    {slaPolicy.zero_sla
+                      ? '0 min (immediate check)'
+                      : `${slaPolicy.floor_minutes} min (${appName(group.app)} endpoint floor)`}
+                  </dd>
                 </div>
-              ) : group.logic ? (
-                <div className="rcp-ev-logic">
-                  <p className="rcp-summary">{group.logic.summary}</p>
-                  {group.logic.kind === 'access' && (group.logic.baselines ?? []).length > 0 && (
+              )}
+              {slaPolicy && !slaPolicy.zero_sla && (
+                <div>
+                  <dt>Effective SLAs</dt>
+                  <dd>
+                    Active {slaPolicy.active_minutes}m · Mover {slaPolicy.mover_minutes}m · Leaver{' '}
+                    {slaPolicy.leaver_minutes}m
+                  </dd>
+                </div>
+              )}
+              {ruleDefinedIn && (
+                <div>
+                  <dt>Defined in</dt>
+                  <dd>{ruleDefinedIn === 'core' ? 'Muster (core catalog)' : `${ruleDefinedIn} integration`}</dd>
+                </div>
+              )}
+              {ruleUsedBy.length > 0 && (
+                <div>
+                  <dt>Reported by</dt>
+                  <dd>{ruleUsedBy.join(', ')}</dd>
+                </div>
+              )}
+              {ruleUpdated && (
+                <div>
+                  <dt>Definition updated</dt>
+                  <dd>{ruleUpdated}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Test ID</dt>
+                <dd>
+                  <code>{ruleTypeId}</code>
+                </dd>
+              </div>
+            </dl>
+
+            <div className="rcp-rule-code-wrap">
+              {group.logic?.kind === 'access' ? (
+                (group.logic.baselines ?? []).length > 0 ? (
+                  <div className="rcp-ev-logic">
+                    <p className="card-sub">{group.logic.summary}</p>
                     <pre className="logic-code">
                       {(group.logic.baselines ?? [])
                         .map(
                           (b) =>
-                            `baseline ${b.id}:\n  when: ${b.when}\n  grants:\n${b.grants
-                              .map((g) => `    - app: ${g.app}${g.group ? `, group: ${g.group}` : ''}${g.role ? `, role: ${g.role}` : ''}${g.binding ? `, binding: ${g.binding}` : ''}${g.scope ? `, scope: ${g.scope}` : ''}`)
+                            `baseline ${b.id}:\n  when: ${b.when}\n  access:\n${b.grants
+                              .map(
+                                (g) =>
+                                  `    - app: ${g.app}${g.group ? `, group: ${g.group}` : ''}${g.role ? `, role: ${g.role}` : ''}${g.binding ? `, binding: ${g.binding}` : ''}${g.scope ? `, scope: ${g.scope}` : ''}`,
+                              )
                               .join('\n')}`,
                         )
                         .join('\n\n')}
                     </pre>
-                  )}
-                  {group.logic.kind === 'risk' && group.logic.check && (
-                    <dl className="rcp-dl">
-                      <dt>Test</dt>
-                      <dd>{group.logic.check.title} ({group.logic.check.type_id})</dd>
-                      {group.logic.check.source && (
-                        <>
-                          <dt>Source</dt>
-                          <dd>{group.logic.check.source}</dd>
-                        </>
-                      )}
-                      {group.logic.check.description && (
-                        <>
-                          <dt>Description</dt>
-                          <dd>{group.logic.check.description}</dd>
-                        </>
-                      )}
-                      {group.logic.check.fix && (
-                        <>
-                          <dt>Fix</dt>
-                          <dd>{group.logic.check.fix}</dd>
-                        </>
-                      )}
-                    </dl>
-                  )}
+                  </div>
+                ) : (
+                  <p className="muted">No active baseline rules target {appName(group.app)} yet.</p>
+                )
+              ) : ruleFixSteps.length > 0 ? (
+                <div className="rcp-ev-logic">
+                  <p className="card-sub">Remediation logic when this risk test flags an item:</p>
+                  <ol className="rcp-rule-steps">
+                    {ruleFixSteps.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ol>
                 </div>
-              ) : (
-                <div className="empty-inline muted">No evaluation logic available for this test.</div>
-              )}
-            </section>
-          )}
+              ) : null}
+            </div>
+          </section>
 
-          {section === 'history' && (() => {
+          <section className="card rcp-people" aria-labelledby="rcp-runs-head">
+            <div className="rcp-people-head">
+              <div>
+                <h2 id="rcp-runs-head">Run evidence · {evidenceRuns.length}</h2>
+                <span className="card-sub">
+                  One row per test run. Select any past run row to inspect the exact evidence captured on that run.
+                </span>
+              </div>
+            </div>
+
+            {evidenceRuns.length === 0 ? (
+              <div className="empty-inline muted">No test runs recorded yet.</div>
+            ) : (
+              <>
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Run time</th>
+                        <th scope="col">Cadence</th>
+                        <th scope="col">Result</th>
+                        <th scope="col">Evaluated</th>
+                        <th scope="col">Summary</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {evidenceRuns.map((run) => {
+                        const isSelected = activeRun?.run_id === run.run_id
+                        return (
+                          <tr
+                            key={run.run_id}
+                            className={isSelected ? 'clickable-row rcp-run-selected' : 'clickable-row'}
+                            tabIndex={0}
+                            aria-selected={isSelected}
+                            onClick={() => setSelectedRunId(run.run_id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                setSelectedRunId(run.run_id)
+                              }
+                            }}
+                          >
+                            <td>
+                              <strong>{formatDateTime(run.ran_at)}</strong>
+                              <div className="list-sub mono">{run.run_id}</div>
+                            </td>
+                            <td>
+                              <span className="tag">{run.scope}</span>
+                            </td>
+                            <td>
+                              <TestStatusPill status={run.status} />
+                            </td>
+                            <td className="mono-sm">{run.evaluated_count}</td>
+                            <td>{run.summary}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {activeRun && (
+                  <div className="rcp-run-detail" role="region" aria-label={`Evidence for ${activeRun.run_id}`}>
+                    <div className="rcp-run-detail-head">
+                      <div>
+                        <div className="rcp-label">Selected run evidence</div>
+                        <h3 className="rcp-section-title">
+                          {formatDateTime(activeRun.ran_at)} <span className="muted mono-sm">({activeRun.run_id})</span>
+                        </h3>
+                      </div>
+                      <TestStatusPill status={activeRun.status} />
+                    </div>
+
+                    {activeRun.observations.length === 0 && activeRun.audit_events.length === 0 ? (
+                      <p className="muted">No raw anomalies or audit events recorded on this run.</p>
+                    ) : (
+                      <div className="rcp-run-items">
+                        {activeRun.observations.map((obs, idx) => (
+                          <div key={`${activeRun.run_id}-obs-${idx}`} className="rcp-run-obs">
+                            <div className="rcp-run-obs-top">
+                              <strong>{obs.step_name || 'Verification read'}</strong>
+                              {obs.resource &&
+                                (safeHttpUrl(obs.resource_url) ? (
+                                  <a
+                                    className="tag mono rcp-res-link"
+                                    href={safeHttpUrl(obs.resource_url)!}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                  >
+                                    {obs.resource} ↗
+                                  </a>
+                                ) : (
+                                  <span className="tag mono">{obs.resource}</span>
+                                ))}
+                              {obs.resource_type && <span className="muted">{obs.resource_type}</span>}
+                              {obs.baseline_id && (
+                                <span className="muted mono-sm">Baseline: {baselineName(obs.baseline_id)}</span>
+                              )}
+                            </div>
+                            {obs.detail && (
+                              <p className="rcp-proof-line">
+                                {obs.detail}
+                                {obs.note ? ` ${obs.note}` : ''}
+                              </p>
+                            )}
+                            {obs.evidence && <p className="rcp-proof-line mono-sm">Read: {obs.evidence}</p>}
+                            {obs.raw && <RawResponse raw={obs.raw} label="Show raw response" />}
+                          </div>
+                        ))}
+
+                        {activeRun.audit_events.map((ev, idx) => (
+                          <div key={`${activeRun.run_id}-ev-${idx}`} className="rcp-run-obs">
+                            <div className="rcp-run-obs-top">
+                              <strong>Correlated vendor event</strong>
+                              <span className="muted">Correlation by time and target, not proof</span>
+                            </div>
+                            <p className="rcp-proof-line">
+                              {ev.summary || ev.action} · by {ev.actor || 'unknown actor'} ·{' '}
+                              {formatDateTime(ev.occurred_at)}
+                              {ev.synthetic ? ' · demo data' : ''}
+                            </p>
+                            {ev.raw && <RawResponse raw={ev.raw} label="Show raw event" />}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </TabsPanel>
+
+        <TabsPanel value="history" className="rcp-panel">
+          {(() => {
             const histDays = group.sla_history?.days ?? []
             const histSummary = group.sla_history?.summary ?? {
               monitored_days: 0,
@@ -676,23 +1003,30 @@ export function RootCausePage({
             }
             return (
               <section className="card rcp-card" aria-labelledby="rcp-hist-head">
-                <div className="rcp-people-head">
+                <div className="rcp-hist-top">
                   <div>
-                    <h2 id="rcp-hist-head">SLA compliance (last 30 days)</h2>
+                    <h2 className="rcp-section-title" id="rcp-hist-head">
+                      SLA compliance (last 30 days)
+                    </h2>
                     <p className="card-sub">
-                      Red for past-SLA failures (SLA missed), green for monitored days with zero breaches, gray for unmonitored days.
+                      Green for monitored days with zero breaches, red for past-SLA breaches, gray for unmonitored days.
                     </p>
                   </div>
                   <div className="hist-legend">
-                    <span><strong className="ok-text">{histSummary.met_days} {plural(histSummary.met_days, 'day')} SLA met</strong></span>
+                    <span>
+                      <strong className="ok-text">{plural(histSummary.met_days, 'day')} SLA met</strong>
+                    </span>
                     {histSummary.missed_days > 0 && (
-                      <span><strong className="bad-text">{histSummary.missed_days} {plural(histSummary.missed_days, 'day')} SLA missed</strong></span>
+                      <span>
+                        <strong className="bad-text">{plural(histSummary.missed_days, 'day')} SLA missed</strong>
+                      </span>
                     )}
                     {histSummary.unmonitored_days > 0 && (
-                      <span className="muted">{histSummary.unmonitored_days} {plural(histSummary.unmonitored_days, 'day')} unmonitored</span>
+                      <span className="muted">{plural(histSummary.unmonitored_days, 'day')} unmonitored</span>
                     )}
                   </div>
                 </div>
+
                 {histDays.length > 0 ? (
                   <div
                     className="hist-strip"
@@ -710,129 +1044,57 @@ export function RootCausePage({
                 ) : (
                   <div className="empty-inline muted">No SLA history recorded yet.</div>
                 )}
-                <p className="card-sub">
-                  First seen {formatDateTime(group.first_seen)} · {affectedMembers.length} open {plural(affectedMembers.length, 'result')}.
+
+                <p className="card-sub rcp-hist-meta">
+                  {group.first_seen ? `First seen ${formatDateTime(group.first_seen)} · ` : ''}
+                  {plural(affectedMembers.length, 'open result', 'open results')}.
                 </p>
+
                 {affectedMembers.length > 0 && (
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th scope="col">User</th>
-                        <th scope="col">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {affectedMembers.map((m) => {
-                        const met =
-                          m.sla_met != null
-                            ? m.sla_met
-                            : group.sla_minutes != null && m.age_minutes != null
-                              ? m.age_minutes < group.sla_minutes
-                              : group.phase !== 'stuck'
-                        return (
-                          <tr key={m.finding_id}>
-                            <td><strong>{m.person.name}</strong></td>
-                            <td>{met ? 'SLA met' : 'SLA missed'}</td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
+                  <div className="table-wrap rcp-hist-table">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th scope="col">User</th>
+                          <th scope="col">Lifecycle</th>
+                          <th scope="col">Baseline</th>
+                          <th scope="col">SLA outcome</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {affectedMembers.map((m) => {
+                          const met = m.sla_met != null ? m.sla_met : Boolean(m.pending)
+                          return (
+                            <tr key={m.finding_id}>
+                              <td>
+                                <strong>{m.person.name}</strong>
+                              </td>
+                              <td>{formatLifecycle(m.lifecycle)}</td>
+                              <td className="mono-sm">
+                                {m.baseline_id && m.baseline_id !== 'no-baseline' ? baselineName(m.baseline_id) : '—'}
+                              </td>
+                              <td>
+                                <StatusPill tone={met ? 'ok' : 'bad'} label={met ? 'SLA met' : 'SLA missed'} />
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </section>
             )
           })()}
-        </div>
-
-        <div className="rcp-side">
-          <section className="card rcp-card" aria-labelledby="rcp-details">
-            <h2 className="rcp-label" id="rcp-details">
-              Details
-            </h2>
-            <dl className="rcp-dl">
-              <dt>Owner</dt>
-              <dd>
-                {owner ?? <span className="muted">Unassigned</span>}
-                {canWrite && (
-                  <>
-                    {' · '}
-                    <button type="button" className="link-btn" onClick={() => setDialog('assign')}>
-                      Assign
-                    </button>
-                  </>
-                )}
-              </dd>
-              <dt>Baseline</dt>
-              <dd>{group.baseline_id === 'no-baseline' ? 'None' : group.baseline_id}</dd>
-              {group.sla_minutes != null && (
-                <>
-                  <dt>SLA</dt>
-                  <dd>{group.sla_minutes} min</dd>
-                </>
-              )}
-              <dt>Chain</dt>
-              <dd>{group.chain}</dd>
-              <dt>First seen</dt>
-              <dd>{formatDateTime(group.first_seen)}</dd>
-              <dt>Vendor status</dt>
-              <dd>{group.vendor_incident ? group.vendor_incident.title : `No incident for ${appName(group.app)}`}</dd>
-              <dt>Tickets and messages</dt>
-              <dd>
-                {(group.links ?? []).length === 0 ? (
-                  <span className="muted">None</span>
-                ) : (
-                  <ul className="rcp-links">
-                    {(group.links ?? []).map((link) => {
-                      const href = safeHttpUrl(link.url)
-                      return (
-                        <li key={link.id}>
-                          {href ? (
-                            <a href={href} target="_blank" rel="noreferrer noopener" title={`Added by ${link.added_by}`}>
-                              {link.label} ↗
-                            </a>
-                          ) : (
-                            <span title={`Added by ${link.added_by}`}>{link.label}</span>
-                          )}
-                        {canWrite && (
-                          <button
-                            type="button"
-                            className="btn small ghost"
-                            aria-label={`Remove the link ${link.label}`}
-                            onClick={() =>
-                              void api
-                                .removeRootCauseLink(group.id, link.id)
-                                .then(() => {
-                                  onNotify('ok', `You removed the link ${link.label}`)
-                                  setReload((n) => n + 1)
-                                })
-                                .catch((err) => onNotify('error', errorMessage(err)))
-                            }
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </li>
-                      )
-                    })}
-                  </ul>
-                )}
-                {canWrite && (
-                  <button type="button" className="btn small" onClick={() => setLinking(true)}>
-                    Add a link
-                  </button>
-                )}
-              </dd>
-            </dl>
-          </section>
-        </div>
-      </div>
+        </TabsPanel>
+      </Tabs>
 
       {dialog && (
         <ActionDialog
           kind={dialog}
           target="issue"
           subject={groupTitle(group)}
-          scopeNote={`This applies to the ${plural(group.blast_radius.affected, 'finding')} in this issue. A user who joins this issue later starts as open.`}
+          scopeNote={`This applies to the ${plural(group.blast_radius.affected, 'finding')} in this test. A user who enters this state later starts as open.`}
           initialAssignee={group.assignees.length === 1 ? group.assignees[0] : ''}
           onClose={() => setDialog(null)}
           onSubmit={(values) => perform(dialog, values)}
@@ -841,23 +1103,18 @@ export function RootCausePage({
       {linking && (
         <LinkDialog
           onClose={() => setLinking(false)}
+          onError={(text) => onNotify('error', text)}
           onSave={async (url, linkLabel) => {
             await api.addRootCauseLink(group.id, { url, label: linkLabel })
-            onNotify('ok', 'You added the link')
+            onNotify('ok', 'Added link.')
             setLinking(false)
             setReload((n) => n + 1)
           }}
-          onError={(text) => onNotify('error', text)}
         />
       )}
-      {addToBaseline && (
+      {addToBaseline && group.members[0] && (
         <AddToBaselineDialog
           findingId={group.members[0].finding_id}
-          scopeNote={
-            group.members.length > 1
-              ? `${group.members.length} people keep this access. The options are for ${group.members[0].person.name}; the change applies to each person the chosen baseline matches.`
-              : undefined
-          }
           onClose={() => setAddToBaseline(false)}
           onMuteInstead={() => {
             setAddToBaseline(false)
@@ -879,7 +1136,6 @@ export function RootCausePage({
           targetId: group.id,
           subject: groupTitle(group),
           count: group.blast_radius.affected,
-          open: waiverOpen,
           onClose: () => setWaiverOpen(false),
           onDone: (text: string) => {
             setWaiverOpen(false)

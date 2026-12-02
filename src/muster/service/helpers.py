@@ -150,14 +150,35 @@ IDP_ROOT_HOPS = frozenset({"push", "rule", "idp_group", "idp_profile"})
 
 
 def root_group_id(tenant: str, result: GrantResult, root_kind: str) -> str:
-    """Stable id for one root cause: one row per test (consolidated across groups/baselines)."""
+    """Stable id for one test: baseline-agnostic, lifecycle-agnostic, and phase/region-agnostic."""
     if result.type_key:
-        key = f"{tenant}|type|{result.type_key}|{result.lifecycle}"
+        key = f"{tenant}|type|{result.type_key}"
         return "rc-" + hashlib.sha256(key.encode()).hexdigest()[:16]
     displayed_app = "idp" if root_kind in IDP_ROOT_HOPS else result.app
     no_baseline = "no-baseline" if result.baseline_id == "no-baseline" else ""
-    key = f"{tenant}|{displayed_app}|{root_kind}|{result.lifecycle}|{result.region or ''}|{no_baseline}"
+    key = f"{tenant}|{displayed_app}|{root_kind}|{no_baseline}"
     return "rc-" + hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def legacy_group_id_candidates(
+    tenant: str,
+    displayed_app: str,
+    root_kind: str,
+    region: str | None = None,
+    type_key: str | None = None,
+    no_baseline: str = "",
+) -> set[str]:
+    """Legacy pre-unified rc-* hashes so bookmarked/open tabs resolve."""
+    out: set[str] = set()
+    regions = {region or "", "", "systemic", "config", "out-of-band"}
+    for lc in ("active", "mover", "leaver", "config", "unexplained", "unmanaged", "connector"):
+        if type_key:
+            out.add("rc-" + hashlib.sha256(f"{tenant}|type|{type_key}|{lc}".encode()).hexdigest()[:16])
+        else:
+            for reg in regions:
+                out.add("rc-" + hashlib.sha256(f"{tenant}|{displayed_app}|{root_kind}|{lc}|{reg}|{no_baseline}".encode()).hexdigest()[:16])
+                out.add("rc-" + hashlib.sha256(f"{tenant}|{displayed_app}|{root_kind}|{reg}|{no_baseline}".encode()).hexdigest()[:16])
+    return out
 
 
 def severity_for(region: str | None, phase: str | None, hop: HopResult) -> str:

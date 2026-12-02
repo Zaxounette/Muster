@@ -27,7 +27,7 @@ const PAGES: [string, string][] = [
   ['/ui/access', 'table'],
   ['/ui/reports', '.page-title'],
   ['/ui/settings/integrations', '.connector-card'],
-  ['/ui/settings/checks/unexplained_member', '.rcp-title'],
+  ['/ui/tests/rc/access:all:workspace', '.rcp-title'],
   ['/ui/settings/api-tokens', '.tokens-page'],
 ]
 

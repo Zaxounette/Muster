@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Input, InputClear, InputGroup } from '@ui-sdk/react/input'
 import { api, errorMessage } from '../api'
-import { formatAge, searchKey } from '../format'
+import { searchKey } from '../format'
 import { useFindings } from '../hooks'
 import { theIdp } from '../idp'
 import { appLabel, label, plural } from '../labels'
+import { appName } from '../rootCause'
 import { buildPath, useUrlParam } from '../router'
 import { toolForApp } from '../tools'
 import type { ActionKind, Finding, Overview, PersonFilter, Product, UnifiedTestRow, UnifiedTestsResponse } from '../types'
@@ -15,7 +16,7 @@ import { FilterMenu } from './FilterMenu'
 import { FindingsTable } from './FindingsTable'
 import { RootCausePage } from './RootCausePage'
 import { RowMenu } from './RowMenu'
-import { StatusPill } from './StatusPill'
+import { TestStatusPill } from './StatusChip'
 import { ToolIcon } from './ToolIcon'
 
 interface FindingsPanelProps {
@@ -39,7 +40,7 @@ interface FindingsPanelProps {
   overview?: Overview | null
 }
 
-const DEFAULT_STATUSES = ['failing', 'passing', 'not_provable'] as const
+const DEFAULT_STATUSES = ['failing', 'pending', 'passing', 'not_provable'] as const
 
 const ACTION_DONE: Record<ActionKind, string> = {
   acknowledge: 'Acknowledged',
@@ -300,18 +301,18 @@ export function FindingsPanel({
   const [kindParam, setKindParam] = useUrlParam('kind', '')
   const [issuesParam, setIssuesParam] = useUrlParam('issues', '')
   const [q, setQ] = useUrlParam('q', '')
-  const [lifecycleParam] = useUrlParam('lifecycle', 'active')
+  const [lifecycleParam, setLifecycleParam] = useUrlParam('lifecycle', 'all')
 
   const effectiveKindParam = kindParam || (issuesParam === 'risks' ? 'risk' : '')
 
   const apiLifecycle: 'active' | 'mover' | 'leaver' | 'all' =
-    product === 'leavers' || lifecycleParam === 'leavers'
+    product === 'leavers' || lifecycleParam === 'leavers' || lifecycleParam === 'leaver'
       ? 'leaver'
-      : lifecycleParam === 'movers'
+      : lifecycleParam === 'movers' || lifecycleParam === 'mover'
         ? 'mover'
-        : lifecycleParam === 'all'
-          ? 'all'
-          : 'active'
+        : lifecycleParam === 'active'
+          ? 'active'
+          : 'all'
 
   const statusMenu = useMemo(() => parseCsvParam(statusParam, DEFAULT_STATUSES), [statusParam])
   const appMenu = useMemo(() => parseCsvParam(appParam, []), [appParam])
@@ -325,7 +326,9 @@ export function FindingsPanel({
   const [localReload, setLocalReload] = useState(0)
 
   const apiStatus = useMemo(() => {
-    const valid = statusMenu.filter((s) => ['failing', 'passing', 'deactivated', 'not_provable'].includes(s))
+    const valid = statusMenu.filter((s) =>
+      ['failing', 'pending', 'passing', 'deactivated', 'not_provable'].includes(s),
+    )
     return valid.length > 0 ? valid.join(',') : DEFAULT_STATUSES.join(',')
   }, [statusMenu])
 
@@ -461,6 +464,7 @@ export function FindingsPanel({
     appParam !== '' ||
     ownerParam !== '' ||
     effectiveKindParam !== '' ||
+    (lifecycleParam !== '' && lifecycleParam !== 'all') ||
     q.trim() !== ''
 
   const clearAllFilters = () => {
@@ -470,12 +474,14 @@ export function FindingsPanel({
     setOwnerParam('')
     setKindParam('')
     setIssuesParam('')
+    setLifecycleParam('all')
     setQ('')
   }
 
   const summary = data?.summary ?? {
     total: 0,
     failing: overview?.needs_action?.stuck ?? 0,
+    pending: overview?.needs_action?.transient ?? 0,
     stuck: overview?.needs_action?.stuck ?? 0,
     transient: overview?.needs_action?.transient ?? 0,
     passing: 0,
@@ -502,10 +508,12 @@ export function FindingsPanel({
               <div
                 className="summary-bar"
                 role="img"
-                aria-label={`${summary.stuck} past the SLA, ${summary.transient} inside the SLA, ${summary.passing} passing`}
+                aria-label={`${summary.failing} failing, ${summary.pending ?? summary.transient} pending, ${summary.passing} passing`}
               >
-                {summary.stuck > 0 && <span style={{ flex: summary.stuck, background: 'var(--drift)' }} />}
-                {summary.transient > 0 && <span style={{ flex: summary.transient, background: 'var(--warn)' }} />}
+                {summary.failing > 0 && <span style={{ flex: summary.failing, background: 'var(--drift)' }} />}
+                {(summary.pending ?? summary.transient) > 0 && (
+                  <span style={{ flex: summary.pending ?? summary.transient, background: 'var(--warn)' }} />
+                )}
                 {summary.passing > 0 && <span style={{ flex: summary.passing, background: 'var(--ok)' }} />}
               </div>
             )}
@@ -513,20 +521,20 @@ export function FindingsPanel({
           <button
             type="button"
             className="summary-cell"
-            onClick={() => filterBySummary(['failing'], 'stuck')}
+            onClick={() => filterBySummary(['failing'], '')}
           >
-            <span className="eyebrow">Past the SLA</span>
-            <div className="summary-big bad">{summary.stuck}</div>
-            <span className="list-sub">Waiting past {overview?.sla_minutes ?? 60} min</span>
+            <span className="eyebrow">Failing</span>
+            <div className="summary-big bad">{summary.failing}</div>
+            <span className="list-sub">Past SLA or immediate risk</span>
           </button>
           <button
             type="button"
             className="summary-cell"
-            onClick={() => filterBySummary(['failing'], '')}
+            onClick={() => filterBySummary(['pending'], '')}
           >
-            <span className="eyebrow">Failing</span>
-            <div className="summary-big warn">{summary.failing}</div>
-            <span className="list-sub">Active tests with open issues</span>
+            <span className="eyebrow">Pending</span>
+            <div className="summary-big warn">{summary.pending ?? summary.transient}</div>
+            <span className="list-sub">Within SLA window</span>
           </button>
           <button
             type="button"
@@ -596,6 +604,7 @@ export function FindingsPanel({
                 label="Status"
                 options={[
                   { value: 'failing', label: 'Failing' },
+                  { value: 'pending', label: 'Pending' },
                   { value: 'passing', label: 'Passing' },
                   { value: 'not_provable', label: 'Not provable' },
                   { value: 'deactivated', label: 'Deactivated' },
@@ -612,6 +621,16 @@ export function FindingsPanel({
                 ]}
                 selected={kindMenu}
                 onChange={(next) => setKindParam(next.join(','))}
+              />
+              <FilterMenu
+                label="Lifecycle"
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'mover', label: 'Movers' },
+                  { value: 'leaver', label: 'Leavers' },
+                ]}
+                selected={apiLifecycle === 'all' ? [] : [apiLifecycle]}
+                onChange={(next) => setLifecycleParam(next.length === 1 ? next[0] : 'all')}
               />
               <FilterMenu
                 label="App"
@@ -683,8 +702,7 @@ export function FindingsPanel({
                       <th>Integration</th>
                       <th>Kind</th>
                       <th>Status</th>
-                      <th>Scope</th>
-                      <th>Age</th>
+                      <th>Evaluated</th>
                       <th>
                         <span className="sr-only">Actions</span>
                       </th>
@@ -736,43 +754,25 @@ export function FindingsPanel({
                           <td>
                             <span className="tool-cell">
                               <ToolIcon tool={toolForApp(row.app)} size={16} label />
-                              <span>{row.app_label || appLabel(row.app)}</span>
+                              <span>{row.app === 'idp' ? appName('idp') : (row.app_label || appName(row.app))}</span>
                             </span>
                           </td>
                           <td>
                             <span className="tag">{row.category === 'access' ? 'Access' : 'Risk'}</span>
                           </td>
                           <td>
-                            <StatusPill
-                              tone={
-                                row.status === 'passing'
-                                  ? 'ok'
-                                  : row.status === 'failing'
-                                    ? row.phase === 'stuck'
-                                      ? 'bad'
-                                      : 'warn'
-                                    : 'neutral'
-                              }
-                              label={
-                                row.status === 'failing'
-                                  ? 'Failing'
-                                  : row.status === 'passing'
-                                    ? 'Passing'
-                                    : row.status === 'deactivated'
-                                      ? 'Deactivated'
-                                      : 'Not provable'
-                              }
+                            <TestStatusPill
+                              status={row.status}
+                              phase={row.phase}
+                              overdueMinutes={row.overdue_minutes}
                             />
                           </td>
                           <td className="muted">
-                            {row.status === 'failing'
+                            {row.status === 'failing' || row.status === 'pending'
                               ? `${row.affected_count} of ${row.evaluated_count || row.affected_count}`
                               : row.evaluated_count > 0
-                                ? plural(row.evaluated_count, 'item')
+                                ? plural(row.evaluated_count, 'user')
                                 : '—'}
-                          </td>
-                          <td className="muted">
-                            {formatAge(row.oldest_age_minutes)}
                           </td>
                           <td className="align-right">
                             <RowMenu label={`Actions for ${row.title}`} items={actions} />
