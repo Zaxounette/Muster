@@ -277,16 +277,25 @@ export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue }: P
 
               <section className="pane-section">
                 <h3>Accounts</h3>
-                <ul className="pane-accounts">
-                  {shown.map((tool) => (
-                    <li key={toolKey(tool)}>
-                      <ToolCell tool={tool} />
-                      <span className={`chip ${tool.status === 'active' ? 'ok' : 'neutral'}`}>{label('account', tool.status)}</span>
-                      <span className="list-sub mono">{tool.external_id}</span>
-                      <span className="list-sub">read {formatRelative(tool.last_seen)}</span>
-                    </li>
-                  ))}
-                </ul>
+                {(() => {
+                  const distinctIdps = new Set(tools.map((t) => t.source_idp).filter((v): v is string => Boolean(v)))
+                  const showSourceIdp = distinctIdps.size > 1
+                  return (
+                    <ul className="pane-accounts">
+                      {shown.map((tool) => (
+                        <li key={toolKey(tool)}>
+                          <ToolCell tool={tool} />
+                          <span className={`chip ${tool.status === 'active' ? 'ok' : 'neutral'}`}>{label('account', tool.status)}</span>
+                          {showSourceIdp && tool.source_idp && (
+                            <span className="tag" title="Source identity provider">{tool.source_idp}</span>
+                          )}
+                          <span className="list-sub mono">{tool.external_id}</span>
+                          <span className="list-sub">read {formatRelative(tool.last_seen)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                })()}
               </section>
 
               <section className="pane-section">

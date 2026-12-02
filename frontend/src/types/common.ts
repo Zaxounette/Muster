@@ -114,6 +114,6 @@ export type ActionKind = 'acknowledge' | 'mute' | 'assign' | 'reopen'
 
 export interface Capabilities {
   edition: string
-  features: Record<string, boolean>
+  features: Record<string, boolean> & { multi_idp?: boolean }
 }
 

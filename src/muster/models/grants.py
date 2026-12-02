@@ -226,6 +226,7 @@ class DirectoryAccount(Base):
     id: Mapped[str] = mapped_column(String(320), primary_key=True)
     tenant: Mapped[str] = mapped_column(String(64), index=True)
     source: Mapped[str] = mapped_column(String(40))
+    source_idp: Mapped[str | None] = mapped_column(String(40), index=True, default=None)
     app: Mapped[str] = mapped_column(String(40))
     external_id: Mapped[str] = mapped_column(String(200))
     email: Mapped[str] = mapped_column(String(320), index=True, default="")

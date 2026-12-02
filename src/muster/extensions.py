@@ -11,9 +11,14 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from importlib.metadata import entry_points
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
+
+if TYPE_CHECKING:
+    from .config import Settings
+
+DirectoryAggregator = Callable[[dict[str, Any], "Settings"], Any]
 
 log = logging.getLogger("muster.extensions")
 
@@ -22,12 +27,24 @@ ENTRY_POINT_GROUP = "muster.extensions"
 _registered_features: dict[str, bool] = {}
 _registered_edition: str | None = None
 _hooks: list[Callable[[FastAPI], Any]] = []
+_directory_aggregator: DirectoryAggregator | None = None
 
 
 def register_hook(hook: Callable[[FastAPI], Any]) -> None:
     """Programmatically register an extension hook before app creation."""
     if hook not in _hooks:
         _hooks.append(hook)
+
+
+def register_directory_aggregator(aggregator: DirectoryAggregator) -> None:
+    """Register an extension aggregator that merges multiple Directory instances."""
+    global _directory_aggregator
+    _directory_aggregator = aggregator
+
+
+def directory_aggregator() -> DirectoryAggregator | None:
+    """Return the registered multi-IdP directory aggregator, if any."""
+    return _directory_aggregator
 
 
 def register_capabilities(features: dict[str, bool], *, edition: str | None = None) -> None:
@@ -50,10 +67,11 @@ def extension_edition() -> str | None:
 
 def reset_extensions() -> None:
     """Clear registered extension state (intended for tests)."""
-    global _registered_edition
+    global _registered_edition, _directory_aggregator
     _registered_features.clear()
     _registered_edition = None
     _hooks.clear()
+    _directory_aggregator = None
 
 
 def _apply_extension(app: FastAPI, ext: Any, name: str) -> None:

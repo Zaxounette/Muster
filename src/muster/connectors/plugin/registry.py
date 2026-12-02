@@ -112,10 +112,20 @@ def instantiate(
     specs: list[PluginSpec], settings: Settings, require_directory: bool = True
 ) -> dict[str, object]:
     """Resolve capabilities, building providers before consumers."""
+    from ...extensions import directory_aggregator
+
     for spec in specs:
         _check_settings(spec, settings)
 
+    dir_specs = [s for s in specs if DIRECTORY in s.provides]
+    aggregator = directory_aggregator() if len(dir_specs) >= 2 else None
+    if len(dir_specs) >= 2 and aggregator is None:
+        raise ConnectorError(
+            f"multiple directory integrations require Muster Team (already enabled: {dir_specs[0].id})"
+        )
+
     provided: dict[str, object] = {}
+    directories: dict[str, object] = {}
     done: dict[str, object] = {}
     # Directory providers first (stable), so a plugin can use the directory as
     # an optional capability (C2: the GCP plugin counts a person's IdP groups).
@@ -132,6 +142,11 @@ def instantiate(
             instance = spec.factory(settings, provided)
             done[spec.id] = instance
             for capability in spec.provides:
+                if capability == DIRECTORY and aggregator is not None:
+                    directories[spec.id] = instance
+                    if len(directories) == len(dir_specs):
+                        provided[DIRECTORY] = aggregator(directories, settings)
+                    continue
                 if capability in provided:
                     raise ConnectorError(
                         f"capability '{capability}' provided twice "
@@ -183,6 +198,8 @@ def build_world(settings: Settings) -> World:
             + ", ".join(sorted(plugins))
         )
 
+    from ...extensions import directory_aggregator
+
     specs = [plugins[plugin_id] for plugin_id in ids]
     instances = instantiate(specs, settings)
     provided = {
@@ -191,7 +208,16 @@ def build_world(settings: Settings) -> World:
         for capability in spec.provides
     }
 
-    directory = provided[DIRECTORY]
+    dir_specs = [s for s in specs if DIRECTORY in s.provides]
+    if len(dir_specs) >= 2:
+        aggregator = directory_aggregator()
+        if aggregator is None:
+            raise ConnectorError(
+                f"multiple directory integrations require Muster Team (already enabled: {dir_specs[0].id})"
+            )
+        directory: object = aggregator({s.id: instances[s.id] for s in dir_specs}, settings)
+    else:
+        directory = provided[DIRECTORY]
     app_probes = {
         capability.removeprefix("app:"): instance
         for capability, instance in provided.items()

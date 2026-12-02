@@ -51,6 +51,8 @@ class Person:
     status_changed: datetime | None = field(default=None, compare=False)
     # S7: an admin role in the IdP, in the plugin's own words (None: no admin role).
     privilege: str | None = field(default=None, compare=False)
+    # #46: IdP plugin id that produced this person (e.g. "okta", "entra") for multi-IdP setups.
+    source_idp: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

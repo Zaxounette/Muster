@@ -74,6 +74,7 @@ interface ConnectorDrawerProps {
   canWrite?: boolean
   keyConfigured?: boolean
   fileRefsEnabled?: boolean
+  blockedByIdp?: { id: string; label: string } | null
   onSaved?: (connector: Connector, text: string) => void
   onError?: (text: string) => void
 }
@@ -87,6 +88,7 @@ export function ConnectorDrawer({
   canWrite = false,
   keyConfigured = false,
   fileRefsEnabled = false,
+  blockedByIdp = null,
   onSaved,
   onError,
 }: ConnectorDrawerProps) {
@@ -288,6 +290,7 @@ export function ConnectorDrawer({
                   connector={connector}
                   keyConfigured={keyConfigured}
                   fileRefsEnabled={fileRefsEnabled}
+                  blockedByIdp={blockedByIdp}
                   onSaved={onSaved}
                   onError={onError}
                 />

@@ -285,6 +285,7 @@ def _connector_dict(
         "mapping": {"setting": spec.mapping.setting, "title": spec.mapping.title} if spec.mapping else None,
         "enabled": enabled,
         "source": source,
+        "provides_directory": DIRECTORY in spec.provides,
         "provides": sorted(spec.provides),
         "requires": sorted(spec.requires),
         "apps": sorted(spec.apps),

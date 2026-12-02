@@ -93,6 +93,7 @@ export interface Connector {
   /** M14: set when the connector maps a vendor object to each tool. */
   mapping?: { setting: string; title: string } | null
   enabled: boolean
+  provides_directory?: boolean
   source: 'builtin' | 'entry_point'
   provides: string[]
   requires: string[]
