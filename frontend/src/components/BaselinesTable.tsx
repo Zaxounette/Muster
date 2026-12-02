@@ -1,5 +1,5 @@
 import { idpTitle, theIdp } from '../idp'
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { api, errorMessage } from '../api'
 import { appLabel, plural } from '../labels'
@@ -8,6 +8,7 @@ import type { AttributeList, BaselineCondition, BaselineGrant, BaselineMatch, Ba
 import { formatRelative } from '../format'
 import { AttributePicker } from './AttributePicker'
 import { FormSelect } from './FormSelect'
+import { StatusPill } from './StatusPill'
 import { ToolIcon } from './ToolIcon'
 
 // The structured baselines editor (design critique, Later 12, board 8). It
@@ -159,87 +160,104 @@ export function BaselinesTable({ version, writable, onDraft, onCancel, onOpenYam
             </tr>
           </thead>
           <tbody>
-            {data.baselines.map((row) => (
-              <tr key={row.id} className={editing === row.id ? 'editing' : undefined}>
-                <td className="bl-name">
-                  {writable && row.conditions !== null && editing === null ? (
-                    <button type="button" className="link-btn" onClick={() => setEditing(row.id)}>
-                      {row.id}
-                    </button>
-                  ) : (
-                    row.id
-                  )}
-                </td>
-                <td>
-                  <div className="bl-chips">
-                    {row.conditions ? (
-                      row.conditions.map((c, i) => (
-                        <span key={`${c.attribute}-${i}`} className="bl-chip-wrap">
-                          {i > 0 && <span className="bl-and">AND</span>}
-                          <span className="bl-chip">{conditionText(c)}</span>
-                        </span>
-                      ))
-                    ) : (
-                      <code className="bl-when">{row.when}</code>
-                    )}
-                  </div>
-                </td>
-                <td>
-                  <div className="bl-chips bl-gets">
-                    {row.grant.map((g, i) => (
-                      <span key={`${g.app}-${g.group}-${i}`} className="bl-chip bl-access">
-                        <ToolIcon tool={toolForApp(g.app)} size={14} />
-                        <span className="sr-only">{appLabel(g.app)}:</span>
-                        {grantText(g)}
-                      </span>
-                    ))}
-                  </div>
-                </td>
-                <td className="bl-num">{row.people}</td>
-                <td>
-                  <span className={`pill ${row.open_findings > 0 ? 'bad' : 'ok'}`}>
-                    <span className="pill-dot" aria-hidden="true" />
-                    {row.open_findings}
-                  </span>
-                </td>
-                <td className="bl-actions">
-                  {editing === row.id ? (
-                    <span className="muted">Editing</span>
-                  ) : row.conditions === null ? (
-                    <button type="button" className="btn small" onClick={onOpenYaml} title="This rule needs YAML">
-                      Edit in YAML
-                    </button>
-                  ) : (
-                    writable && (
-                      <button
-                        type="button"
-                        className="btn small"
-                        aria-label={`Edit ${row.id}`}
-                        disabled={editing !== null}
-                        onClick={() => setEditing(row.id)}
-                      >
-                        Edit
-                      </button>
-                    )
-                  )}
+            {editing === 'new' && (
+              <tr className="editor-row">
+                <td colSpan={6}>
+                  <BaselineEditor
+                    key="new"
+                    row={null}
+                    apps={allApps}
+                    names={data.baselines.map((b) => b.id)}
+                    onDraft={onDraft}
+                    onClose={close}
+                    onNotify={onNotify}
+                  />
                 </td>
               </tr>
+            )}
+            {data.baselines.map((row) => (
+              <Fragment key={row.id}>
+                <tr className={editing === row.id ? 'editing' : undefined}>
+                  <td className="bl-name">
+                    {writable && row.conditions !== null && editing === null ? (
+                      <button type="button" className="link-btn" onClick={() => setEditing(row.id)}>
+                        {row.id}
+                      </button>
+                    ) : (
+                      row.id
+                    )}
+                  </td>
+                  <td>
+                    <div className="bl-chips">
+                      {row.conditions ? (
+                        row.conditions.map((c, i) => (
+                          <span key={`${c.attribute}-${i}`} className="bl-chip-wrap">
+                            {i > 0 && <span className="bl-and">AND</span>}
+                            <span className="bl-chip">{conditionText(c)}</span>
+                          </span>
+                        ))
+                      ) : (
+                        <code className="bl-when">{row.when}</code>
+                      )}
+                    </div>
+                  </td>
+                  <td>
+                    <div className="bl-chips bl-gets">
+                      {row.grant.map((g, i) => (
+                        <span key={`${g.app}-${g.group}-${i}`} className="bl-chip bl-access">
+                          <ToolIcon tool={toolForApp(g.app)} size={14} />
+                          <span className="sr-only">{appLabel(g.app)}:</span>
+                          {grantText(g)}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="bl-num">{row.people}</td>
+                  <td>
+                    <StatusPill tone={row.open_findings > 0 ? 'bad' : 'ok'} label={String(row.open_findings)} />
+                  </td>
+                  <td className="bl-actions">
+                    {editing === row.id ? (
+                      <span className="muted">Editing</span>
+                    ) : row.conditions === null ? (
+                      <button type="button" className="btn small" onClick={onOpenYaml} title="This rule needs YAML">
+                        Edit in YAML
+                      </button>
+                    ) : (
+                      writable && (
+                        <button
+                          type="button"
+                          className="btn small"
+                          aria-label={`Edit ${row.id}`}
+                          disabled={editing !== null}
+                          onClick={() => setEditing(row.id)}
+                        >
+                          Edit
+                        </button>
+                      )
+                    )}
+                  </td>
+                </tr>
+                {editing === row.id && (
+                  <tr className="editor-row">
+                    <td colSpan={6}>
+                      <BaselineEditor
+                        key={row.id}
+                        row={editingRow}
+                        apps={allApps}
+                        names={data.baselines.map((b) => b.id)}
+                        onDraft={onDraft}
+                        onClose={close}
+                        onNotify={onNotify}
+                      />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </tbody>
         </table>
       </div>
-
-      {editing !== null && (
-        <BaselineEditor
-          key={editing}
-          row={editingRow}
-          apps={allApps}
-          names={data.baselines.map((b) => b.id)}
-          onDraft={onDraft}
-          onClose={close}
-          onNotify={onNotify}
-        />
-      )}
 
       <p className="hint bl-foot">
         This view and Edit as YAML change the same spec. Each publish makes a new version. A rule that this view cannot
@@ -380,8 +398,13 @@ function BaselineEditor({ row, apps, names, onDraft, onClose, onNotify }: Editor
     }
   }
 
+  const editorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [])
+
   return (
-    <div className="bl-editor">
+    <div className="bl-editor" ref={editorRef}>
       <div className="bl-form">
         <label className="form-row bl-name-row">
           <span>Name</span>

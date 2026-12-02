@@ -15,6 +15,7 @@ import { FilterMenu } from './FilterMenu'
 import { FindingsTable } from './FindingsTable'
 import { RootCausePage } from './RootCausePage'
 import { RowMenu } from './RowMenu'
+import { StatusPill } from './StatusPill'
 import { ToolIcon } from './ToolIcon'
 
 interface FindingsPanelProps {
@@ -512,7 +513,6 @@ export function FindingsPanel({
           <button
             type="button"
             className="summary-cell"
-            style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}
             onClick={() => filterBySummary(['failing'], 'stuck')}
           >
             <span className="eyebrow">Past the SLA</span>
@@ -522,7 +522,6 @@ export function FindingsPanel({
           <button
             type="button"
             className="summary-cell"
-            style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}
             onClick={() => filterBySummary(['failing'], '')}
           >
             <span className="eyebrow">Failing</span>
@@ -532,7 +531,6 @@ export function FindingsPanel({
           <button
             type="button"
             className="summary-cell"
-            style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}
             onClick={() => filterBySummary(['passing'], '')}
           >
             <span className="eyebrow">Passing</span>
@@ -542,7 +540,6 @@ export function FindingsPanel({
           <button
             type="button"
             className="summary-cell"
-            style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}
             onClick={() => filterBySummary(['deactivated'], '')}
           >
             <span className="eyebrow">Deactivated</span>
@@ -633,23 +630,21 @@ export function FindingsPanel({
                 onChange={(next) => setOwnerParam(next.join(','))}
               />
 
-              <label className="field search-field">
-                <span>Search</span>
-                <InputGroup className="input-group">
-                  <Input
-                    type="search"
-                    value={q}
-                    onValueChange={setQ}
-                    placeholder="Search test, app or summary…"
-                    aria-label="Search tests"
-                  />
-                  {q && (
-                    <InputClear className="input-clear" aria-label="Clear search" onClick={() => setQ('')}>
-                      ×
-                    </InputClear>
-                  )}
-                </InputGroup>
-              </label>
+              <InputGroup className="field grow search-field">
+                <span aria-hidden="true">⌕</span>
+                <Input
+                  type="search"
+                  value={q}
+                  onValueChange={setQ}
+                  placeholder="Search test, app or summary…"
+                  aria-label="Search tests"
+                />
+                {q && (
+                  <InputClear className="search-clear" aria-label="Clear search" onClick={() => setQ('')}>
+                    ×
+                  </InputClear>
+                )}
+              </InputGroup>
 
               {hasCustomFilters && (
                 <button type="button" className="link-btn" onClick={clearAllFilters}>
@@ -718,8 +713,7 @@ export function FindingsPanel({
                       return (
                         <tr
                           key={row.id}
-                          className={row.status === 'deactivated' ? 'muted-row' : undefined}
-                          style={{ cursor: 'pointer' }}
+                          className={row.status === 'deactivated' ? 'clickable-row muted-row' : 'clickable-row'}
                           onClick={(e) => {
                             if ((e.target as HTMLElement).closest('button, a, [role="menu"]')) return
                             openDetail(row)
@@ -749,8 +743,8 @@ export function FindingsPanel({
                             <span className="tag">{row.category === 'access' ? 'Access' : 'Risk'}</span>
                           </td>
                           <td>
-                            <span
-                              className={`pill ${
+                            <StatusPill
+                              tone={
                                 row.status === 'passing'
                                   ? 'ok'
                                   : row.status === 'failing'
@@ -758,22 +752,23 @@ export function FindingsPanel({
                                       ? 'bad'
                                       : 'warn'
                                     : 'neutral'
-                              }`}
-                            >
-                              {row.status === 'failing'
-                                ? 'Failing'
-                                : row.status === 'passing'
-                                  ? 'Passing'
-                                  : row.status === 'deactivated'
-                                    ? 'Deactivated'
-                                    : 'Not provable'}
-                            </span>
+                              }
+                              label={
+                                row.status === 'failing'
+                                  ? 'Failing'
+                                  : row.status === 'passing'
+                                    ? 'Passing'
+                                    : row.status === 'deactivated'
+                                      ? 'Deactivated'
+                                      : 'Not provable'
+                              }
+                            />
                           </td>
                           <td className="muted">
                             {row.status === 'failing'
                               ? `${row.affected_count} of ${row.evaluated_count || row.affected_count}`
                               : row.evaluated_count > 0
-                                ? plural(row.evaluated_count, 'check')
+                                ? plural(row.evaluated_count, 'item')
                                 : '—'}
                           </td>
                           <td className="muted">

@@ -15,6 +15,7 @@ import {
 } from '@ui-sdk/react/segmented-control'
 import { api, errorMessage } from '../api'
 import { ErrorBox } from './ErrorBox'
+import { StatusPill, type StatusTone } from './StatusPill'
 import { formatDate, formatDateTime, formatRelative } from '../format'
 import { accountTool, accountToolName, toolForApp } from '../tools'
 import type { PersonAccess, PersonDetail, PersonEntry, PersonTool, ResidualItem } from '../types'
@@ -112,7 +113,7 @@ function Residual({ items, onOpenGrant }: { items: ResidualItem[]; onOpenGrant?:
                     </span>
                     {item.note && item.status !== 'ok' && <span className="list-sub">{item.note}</span>}
                   </span>
-                  <span className={`chip ${tone.tone}`}>{tone.label}</span>
+                  <StatusPill tone={tone.tone as StatusTone} label={tone.label} />
                 </button>
               </li>
             )
@@ -265,7 +266,7 @@ export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue, onO
                       <tbody>
                         {data.access.map((row) => {
                           const state = accessState(row)
-                          const chip = <span className={`chip ${state.tone}`}>{state.text}</span>
+                          const chip = <StatusPill tone={state.tone as StatusTone} label={state.text} />
                           return (
                             <tr key={row.grant_id}>
                               <td>
@@ -359,7 +360,7 @@ export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue, onO
                       {shown.map((tool) => (
                         <li key={toolKey(tool)}>
                           <ToolCell tool={tool} />
-                          <span className={`chip ${tool.status === 'active' ? 'ok' : 'neutral'}`}>{label('account', tool.status)}</span>
+                          <StatusPill tone={tool.status === 'active' ? 'ok' : 'neutral'} label={label('account', tool.status)} />
                           {showSourceIdp && tool.source_idp && (
                             <span className="tag" title="Source identity provider">{tool.source_idp}</span>
                           )}

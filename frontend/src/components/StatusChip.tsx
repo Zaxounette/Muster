@@ -47,14 +47,12 @@ interface StatusChipProps {
 
 export function StatusChip({ kind, value, label }: StatusChipProps) {
   if (!value) return null
-  const className = CLASSES[kind][value] ?? 'neutral'
+  const className = (CLASSES[kind][value] ?? 'neutral') as StatusTone
   if (kind === 'verification') {
     const tone: StatusTone = value === 'verified_at_app' ? 'info' : 'neutral'
     return <StatusPill tone={tone} label={label ?? labelOf(kind, value)} dot={value === 'verified_at_app'} />
   }
-  return (
-    <span className={`chip ${className}`}>{label ?? labelOf(kind === 'hop' ? 'check' : kind, value)}</span>
-  )
+  return <StatusPill tone={className} label={label ?? labelOf(kind === 'hop' ? 'check' : kind, value)} />
 }
 
 interface TestStatusPillProps {

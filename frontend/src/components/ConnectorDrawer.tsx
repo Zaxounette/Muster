@@ -13,6 +13,7 @@ import { api } from '../api'
 import { formatDateTime, formatRelative } from '../format'
 import type { Connector, ConnectorBootstrap, ConnectorCapability, ConnectorCheck } from '../types'
 import { ConnectorLogo, ConnectorStatusPill } from './ConnectorBits'
+import { StatusPill } from './StatusPill'
 import { appLabel, label } from '../labels'
 
 const STATE_CLASS: Record<string, string> = {
@@ -300,7 +301,7 @@ export function ConnectorDrawer({
               <div className="meta-row">
                 <ConnectorStatusPill status={connector.status} />
                 {connector.apps.map((app) => (
-                  <span key={app} className="chip neutral">{app}</span>
+                  <StatusPill key={app} tone="neutral" label={app} dot={false} />
                 ))}
                 {connector.enabled && canTest && (
                   <button

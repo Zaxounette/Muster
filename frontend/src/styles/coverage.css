@@ -120,6 +120,7 @@
 .cov-example {
   font: inherit;
   font-size: var(--text-sm);
+  min-height: 24px;
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink-2);
@@ -173,33 +174,6 @@
 .version-title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: var(--text-base); }
 .version-meta, .version-reason { margin: 3px 0 0; font-size: var(--text-sm); color: var(--muted); }
 .version-reason { color: var(--ink-2); overflow-wrap: anywhere; }
-/* Leavers Watch: exits */
-.leaver-list { list-style: none; margin: 0; padding: 0 16px 8px; }
-.leaver-row { padding: 14px 0; border-bottom: 1px solid var(--line-soft); }
-.leaver-row:last-child { border-bottom: 0; }
-.leaver-head { display: flex; align-items: center; gap: 10px; }
-.leaver-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.leaver-who strong { font-size: var(--text-base); }
-.leaver-meta { margin: 4px 0 8px; font-size: var(--text-sm); color: var(--muted); }
-.leaver-grants { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.leaver-grant {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: left;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-btn);
-  padding: 7px 10px;
-  cursor: pointer;
-  color: var(--ink);
-}
-.leaver-grant:hover { border-color: var(--brand); }
-.leaver-grant-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.leaver-grant-baseline { font-family: var(--mono); font-size: var(--text-xs); color: var(--muted); }
 
 /* Tenant settings menu */
 .settings-back {

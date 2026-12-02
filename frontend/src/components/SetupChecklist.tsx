@@ -4,6 +4,7 @@ import { api, errorMessage } from '../api'
 import { appLabel } from '../labels'
 import { toolForApp } from '../tools'
 import type { SetupPlugin, SetupState, SetupStep } from '../types'
+import { StatusPill } from './StatusPill'
 import { ToolIcon } from './ToolIcon'
 
 // The first-run setup checklist (design critique, Later 13, board 9). The
@@ -110,7 +111,7 @@ export function SetupChecklist({ data, canAdmin, onOpen, onChanged, onNotify }: 
               <div className="setup-app-title">
                 <ToolIcon tool={toolForApp(p.apps[0] ?? p.id)} size={18} />
                 <strong>{p.label}</strong>
-                {p.enabled && <span className="pill ok">Connected</span>}
+                {p.enabled && <StatusPill tone="ok" label="Connected" />}
               </div>
               <p>{p.description}</p>
             </div>
@@ -118,8 +119,8 @@ export function SetupChecklist({ data, canAdmin, onOpen, onChanged, onNotify }: 
         </div>
       ),
       act: apps.done ? viewLink('connectors') : apps.blocked ? (
-        <button type="button" className="btn" disabled aria-describedby="setup-after-2">
-          After step 2
+        <button type="button" className="btn" disabled aria-describedby="setup-after-1">
+          After step 1
         </button>
       ) : action('Open Integrations', 'connectors'),
     },
@@ -154,7 +155,7 @@ export function SetupChecklist({ data, canAdmin, onOpen, onChanged, onNotify }: 
         <span className="setup-bar" role="img" aria-label={`${reqDone} of ${reqSteps.length} required steps done`}>
           <span style={{ width: `${Math.max(pct, 2)}%` }} />
         </span>
-        <span className="muted">Steps 2 to 4 are required</span>
+        <span className="muted">Steps 1 to 3 are required</span>
       </section>
 
       <ol className="card setup-steps">
@@ -170,13 +171,13 @@ export function SetupChecklist({ data, canAdmin, onOpen, onChanged, onNotify }: 
               <h2>
                 <span className="sr-only">Step {i + 1}: </span>
                 {TITLE[s.key]}
-                {!s.necessary && <span className="pill neutral">Optional</span>}
-                {s.done && <span className="pill ok">Done</span>}
+                {!s.necessary && <StatusPill tone="neutral" label="Optional" dot={false} />}
+                {s.done && <StatusPill tone="ok" label="Done" />}
               </h2>
               <p>{body[s.key].text}</p>
               {body[s.key].extra}
               {s.key === 'apps' && apps.blocked && (
-                <p className="sr-only" id="setup-after-2">
+                <p className="sr-only" id="setup-after-1">
                   Connect the identity provider first.
                 </p>
               )}

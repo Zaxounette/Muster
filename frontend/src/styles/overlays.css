@@ -384,8 +384,11 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: 460px;
+  max-height: calc(100vh - 32px);
   z-index: 70;
   background: var(--panel);
   border-radius: var(--radius-card);
@@ -399,8 +402,11 @@
   transform: translate(-50%, calc(-50% + 8px)) scale(0.98);
 }
 
-.dialog form {
-  display: contents;
+.dialog > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100vh - 32px);
 }
 
 .dialog-head {
@@ -758,19 +764,6 @@ code {
 .flow-desc .hop-evidence {
   font-size: var(--text-sm);
   color: var(--muted);
-}
-
-.dialog {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - 32px);
-}
-
-.dialog > form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: calc(100vh - 32px);
 }
 
 .dialog .dialog-body {

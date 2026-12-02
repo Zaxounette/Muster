@@ -1,6 +1,7 @@
 import { formatDateTime } from '../format'
 import type { GrantPeriod } from '../types'
 import { StatusChip } from './StatusChip'
+import { StatusPill } from './StatusPill'
 import { label } from '../labels'
 import { safeHttpUrl } from '../url'
 
@@ -118,7 +119,7 @@ export function GrantHistory({ history, total, since }: GrantHistoryProps) {
             <li key={period.id} className="history-row">
               <div className="history-head">
                 {period.outcome === 'outage' ? (
-                  <span className="chip neutral">Vendor outage</span>
+                  <StatusPill tone="neutral" label="Vendor outage" />
                 ) : (
                   <StatusChip kind="result" value={period.result} />
                 )}

@@ -8,6 +8,8 @@
           ? 'dark'
           : 'light';
     document.documentElement.dataset.theme = resolved;
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0f172a' : '#4f46e5');
   } catch (_) {
     document.documentElement.dataset.theme = 'light';
   }

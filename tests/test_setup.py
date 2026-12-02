@@ -8,8 +8,8 @@ from muster.config import settings
 def test_setup_with_the_synthetic_tenant(client):
     s = client.get("/api/v1/setup").json()
     steps = {step["key"]: step for step in s["steps"]}
-    assert [st["key"] for st in s["steps"]] == ["hris", "directory", "apps", "baselines"]
-    assert [st["necessary"] for st in s["steps"]] == [False, True, True, True]
+    assert [st["key"] for st in s["steps"]] == ["directory", "apps", "baselines", "hris"]
+    assert [st["necessary"] for st in s["steps"]] == [True, True, True, False]
     # The synthetic tenant provides the directory and every app.
     assert steps["directory"]["done"] and steps["apps"]["done"]
     assert steps["apps"]["apps_missing"] == []

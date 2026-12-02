@@ -18,6 +18,7 @@ import { formatDateTime, formatRelative, initials } from '../format'
 import type { AccountSession, AuditEvent, Me } from '../types'
 import { label } from '../labels'
 import { useTheme, type ThemePreference } from '../theme'
+import { StatusPill } from './StatusPill'
 import { FormDialog } from './FormDialog'
 
 type Section = 'profile' | 'sessions' | 'audit'
@@ -258,7 +259,7 @@ export function AccountDrawer({
                     <div>
                       <div className="cell-title">
                         {session.current ? 'This browser' : 'Another session'}
-                        {session.current && <span className="chip neutral">current</span>}
+                        {session.current && <StatusPill tone="neutral" label="current" dot={false} />}
                       </div>
                       <div className="list-sub">
                         {session.user_agent || 'Unknown device'} · {session.ip || 'No IP address'}

@@ -8,6 +8,7 @@ import { BaselinesTable } from './BaselinesTable'
 import { useUrlParam } from '../router'
 import { toolForApp } from '../tools'
 import type { DiscoverBaselinesResponse, DiscoveredBaseline, LiveSpec, SpecAccessRow, SpecDiff, SpecVersionInfo } from '../types'
+import { StatusPill } from './StatusPill'
 import { ToolIcon } from './ToolIcon'
 import { appLabel as appName, label } from '../labels'
 
@@ -466,7 +467,7 @@ export function BaselinesPanel({ canWrite, hasFeature = () => false, onNotify, o
                 <div className="version-main">
                   <div className="version-title">
                     <strong>Version {v.version}</strong>
-                    {v.version === current?.version && <span className="chip ok">Live</span>}
+                    {v.version === current?.version && <StatusPill tone="ok" label="Live" />}
                     <span className="tag">{SOURCE_LABEL[v.source]}</span>
                     {v.restored_from !== null && <span className="tag">From version {v.restored_from}</span>}
                   </div>
@@ -507,12 +508,12 @@ function DiffView({ diff, onCopy }: { diff: SpecDiff; onCopy: () => void }) {
         <div className="stat-card">
           <span className="stat-label">People who lose access</span>
           <span className={`stat-value ${s.people_losing ? 'bad-text' : ''}`}>{s.people_losing}</span>
-          <span className="stat-meta muted">{s.losses} {s.losses === 1 ? 'grant' : 'grants'}</span>
+          <span className="stat-meta muted">{s.losses} {s.losses === 1 ? 'access item' : 'access items'}</span>
         </div>
         <div className="stat-card">
           <span className="stat-label">People who get access</span>
           <span className="stat-value ok">{s.people_gaining}</span>
-          <span className="stat-meta muted">{s.gains} {s.gains === 1 ? 'grant' : 'grants'}</span>
+          <span className="stat-meta muted">{s.gains} {s.gains === 1 ? 'access item' : 'access items'}</span>
         </div>
         <div className="stat-card">
           <span className="stat-label">Moves between baselines</span>

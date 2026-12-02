@@ -23,7 +23,12 @@ export function resolveTheme(pref: ThemePreference): 'light' | 'dark' {
 }
 
 export function applyTheme(pref: ThemePreference): void {
-  document.documentElement.dataset.theme = resolveTheme(pref)
+  const resolved = resolveTheme(pref)
+  document.documentElement.dataset.theme = resolved
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) {
+    meta.setAttribute('content', resolved === 'dark' ? '#0f172a' : '#4f46e5')
+  }
 }
 
 export function setThemePreference(pref: ThemePreference): void {

@@ -9,7 +9,7 @@ test('a fresh install shows the setup steps, and leads to Connectors', async ({ 
   await expect(page.getByRole('heading', { name: /Connect at least one identity provider/ })).toBeVisible()
   // The choices come from the plugins, not the core.
   await expect(page.getByRole('button', { name: 'Connect Okta' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'After step 2' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'After step 1' })).toBeDisabled()
   await expectEnglishTimes(page)
 
   // Run reconcile is off, and says why. The API refuses with the same hint.

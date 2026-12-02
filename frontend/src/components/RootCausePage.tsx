@@ -637,7 +637,7 @@ export function RootCausePage({
                   )}
                   {group.logic.kind === 'risk' && group.logic.check && (
                     <dl className="rcp-dl">
-                      <dt>Check</dt>
+                      <dt>Test</dt>
                       <dd>{group.logic.check.title} ({group.logic.check.type_id})</dd>
                       {group.logic.check.source && (
                         <>

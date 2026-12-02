@@ -144,7 +144,7 @@ export function ConnectorsPanel({ version, onNotify }: ConnectorsPanelProps) {
             <p>
               Installed integrations that are not yet connected. Select Connect to configure one.
             </p>
-            <details className="muted" style={{ marginTop: 4 }}>
+            <details className="muted conn-env-details">
               <summary>Use environment variables instead</summary>
               <p>You can also set <code>MUSTER_PLUGINS</code> and its credentials in the deployment.</p>
             </details>

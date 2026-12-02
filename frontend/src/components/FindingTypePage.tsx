@@ -3,6 +3,7 @@ import { theIdp } from '../idp'
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../api'
 import { ErrorBox } from './ErrorBox'
+import { StatusPill } from './StatusPill'
 import { formatRelative } from '../format'
 import { appLabel } from '../labels'
 import { buildPath, inApp } from '../router'
@@ -108,8 +109,8 @@ export function FindingTypePage({ typeId, canWrite, onBack, onOpenRootCause, onN
           <span>{data.title}</span>
         </h2>
         <div className="rcp-meta">
-          <span className="tag">{access ? 'Access check' : 'Risk check'}</span>
-          {!enabled && <span className="chip neutral">Deactivated · the test does not run</span>}
+          <span className="tag">{access ? 'Access test' : 'Risk test'}</span>
+          {!enabled && <StatusPill tone="neutral" label="Deactivated · the test does not run" />}
           {!access && (
             <label className="check-toggle-inline">
               <Switch

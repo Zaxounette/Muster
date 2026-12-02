@@ -6,6 +6,7 @@ import { label } from '../labels'
 import type { ApiToken } from '../types'
 import { FormDialog } from './FormDialog'
 import { FormSelect } from './FormSelect'
+import { StatusPill } from './StatusPill'
 
 interface ApiTokensPanelProps {
   tenant: string
@@ -216,14 +217,14 @@ export function ApiTokensPanel({ tenant, onNotify }: ApiTokensPanelProps) {
                         <td>
                           <div className="cell-title">
                             {t.name}
-                            {t.revoked && <span className="chip neutral">Revoked</span>}
+                            {t.revoked && <StatusPill tone="neutral" label="Revoked" />}
                           </div>
                           <div className="list-sub">
                             <code>{t.prefix}••••</code>
                           </div>
                         </td>
                         <td>
-                          <span className="chip neutral">{label('role', t.role)}</span>
+                          <StatusPill tone="neutral" label={label('role', t.role)} dot={false} />
                         </td>
                         <td>
                           <div>{t.created_by.name || t.created_by.email || 'System'}</div>
