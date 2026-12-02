@@ -7,6 +7,9 @@ import './styles.css'
 
 initTheme()
 
+// Auto-load optional commercial bundle when present (no-op in Core).
+import.meta.glob('./commercial/index.{ts,tsx}', { eager: true })
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>

@@ -98,6 +98,10 @@ export type Glyph =
   | 'connectors'
   | 'baselines'
   | 'evidence'
+  | 'slas'
+  | 'exceptions'
+  | 'owners'
+  | 'alerts'
 
 /** Small line icons for the sidebar; decorative, the label carries meaning. */
 export function NavGlyph({ name }: { name: Glyph }) {
@@ -113,6 +117,10 @@ export function NavGlyph({ name }: { name: Glyph }) {
     exits: 'M8 3H4v14h4M12 6l4 4-4 4M16 10H8',
     movers: 'M3 7h11l-3-3M17 13H6l3 3',
     settings: 'M10 7a3 3 0 100 6 3 3 0 000-6zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18M4.3 4.3l1.8 1.8M13.9 13.9l1.8 1.8M4.3 15.7l1.8-1.8M13.9 6.1l1.8-1.8',
+    slas: 'M10 3a7 7 0 100 14 7 7 0 000-14zM10 6.5V10l2.5 1.5',
+    exceptions: 'M10 2.5l6.5 2.5v4.5c0 4-2.8 7-6.5 8-3.7-1-6.5-4-6.5-8V5L10 2.5z',
+    owners: 'M10 10a3 3 0 100-6 3 3 0 000 6zM4.5 17c.8-2.8 3-4.2 5.5-4.2s4.7 1.4 5.5 4.2M14.5 4.5a2 2 0 010 4',
+    alerts: 'M10 3a4.5 4.5 0 00-4.5 4.5v3.5L4 13.5h12l-1.5-2.5V7.5A4.5 4.5 0 0010 3zM8.5 15.5a1.5 1.5 0 003 0',
     connectors: 'M7 3v4M13 3v4M5 7h10v3a5 5 0 01-10 0V7zM10 15v3',
     evidence: 'M5 2h7l4 4v12H5zM12 2v4h4M8 11l2 2 3-4',
     baselines: 'M4 4h12v12H4zM4 8h12M8 8v8M11 11h3M11 14h2',

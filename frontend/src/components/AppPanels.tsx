@@ -88,6 +88,7 @@ export function AppPanels({
           notify,
           refresh,
           openGrant,
+          openTests: () => setTab('findings'),
         })}
       </>
     )
@@ -182,6 +183,7 @@ export function AppPanels({
           canEditSpec={can('spec:write')}
           canManageTests={can('settings:write')}
           canRetest={can('reconcile:run')}
+          hasFeature={hasFeature}
           onOpenGrant={openGrant}
           onNotify={notify}
           onMutated={refresh}
@@ -205,6 +207,7 @@ export function AppPanels({
           canEditSpec={can('spec:write')}
           canManageTests={can('settings:write')}
           canRetest={can('reconcile:run')}
+          hasFeature={hasFeature}
           onOpenGrant={openGrant}
           onNotify={notify}
           onMutated={refresh}
@@ -231,6 +234,8 @@ export function AppPanels({
           onOpenGrant={openGrant}
           onOpenConnections={() => setTab('connectors')}
           canManageConnectors={can('connectors:read')}
+          hasFeature={hasFeature}
+          onNotify={notify}
         />
       )
 
@@ -239,7 +244,7 @@ export function AppPanels({
 
     case 'baselines':
       return can('spec:read') ? (
-        <BaselinesPanel canWrite={can('spec:write')} onNotify={notify} onPublished={refresh} />
+        <BaselinesPanel canWrite={can('spec:write')} hasFeature={hasFeature} onNotify={notify} onPublished={refresh} />
       ) : null
 
     case 'finding-types':

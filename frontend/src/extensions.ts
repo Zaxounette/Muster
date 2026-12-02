@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Glyph } from './appMeta'
 
 export interface CommercialRenderContext {
   tenant: string
@@ -8,6 +9,7 @@ export interface CommercialRenderContext {
   notify: (kind: 'ok' | 'error', text: string) => void
   refresh: () => void
   openGrant: (id: string) => void
+  openTests: () => void
 }
 
 export interface CommercialSettingsTab {
@@ -18,6 +20,7 @@ export interface CommercialSettingsTab {
   subtitle?: string
   permission?: string
   feature?: string
+  glyph?: Glyph
   render: (ctx: CommercialRenderContext) => ReactNode
 }
 
@@ -29,36 +32,42 @@ export type CommercialSlotName =
 
 export type CommercialSlotRenderer = (props: Record<string, unknown>) => ReactNode
 
-const settingsTabs: CommercialSettingsTab[] = []
-const slots = new Map<CommercialSlotName, CommercialSlotRenderer>()
+let settingsTabs: CommercialSettingsTab[] | undefined
+let slots: Map<CommercialSlotName, CommercialSlotRenderer> | undefined
+
+function tabsList(): CommercialSettingsTab[] {
+  return (settingsTabs ??= [])
+}
+
+function slotsMap(): Map<CommercialSlotName, CommercialSlotRenderer> {
+  return (slots ??= new Map<CommercialSlotName, CommercialSlotRenderer>())
+}
 
 export function registerSettingsTab(tab: CommercialSettingsTab): void {
-  const idx = settingsTabs.findIndex((t) => t.id === tab.id)
-  if (idx >= 0) settingsTabs[idx] = tab
-  else settingsTabs.push(tab)
+  const list = tabsList()
+  const idx = list.findIndex((t) => t.id === tab.id)
+  if (idx >= 0) list[idx] = tab
+  else list.push(tab)
 }
 
 export function registerSlot(slot: CommercialSlotName, renderer: CommercialSlotRenderer): void {
-  slots.set(slot, renderer)
+  slotsMap().set(slot, renderer)
 }
 
 export function getSettingsTabs(): readonly CommercialSettingsTab[] {
-  return settingsTabs
+  return tabsList()
 }
 
 export function getSlot(name: CommercialSlotName): CommercialSlotRenderer | null {
-  return slots.get(name) ?? null
+  return slotsMap().get(name) ?? null
 }
 
 export function findSettingsTabByPath(path: string): CommercialSettingsTab | null {
   const normalized = path.replace(/^\/+|\/+$/g, '')
   return (
-    settingsTabs.find((tab) => {
+    tabsList().find((tab) => {
       const tabPath = tab.path.replace(/^\/+|\/+$/g, '')
       return tabPath === normalized || `settings/${tabPath}` === normalized
     }) ?? null
   )
 }
-
-// Auto-load optional commercial bundle when present (no-op in Core).
-import.meta.glob('./commercial/index.{ts,tsx}', { eager: true })

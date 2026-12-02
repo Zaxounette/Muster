@@ -1,5 +1,5 @@
 import { APP_NAME, HOME, ISSUES, NavGlyph, PEOPLE } from '../appMeta'
-import type { Tab } from '../appMeta'
+import type { Glyph, Tab } from '../appMeta'
 import { getSettingsTabs } from '../extensions'
 import type { CommercialSettingsTab } from '../extensions'
 import { initials } from '../format'
@@ -124,7 +124,14 @@ export function AppSidebar({
                 aria-current={activeCommercialTab === tab.id ? 'page' : undefined}
                 onClick={inApp(() => onNavigateCommercial(tab))}
               >
-                <NavGlyph name="settings" />
+                <NavGlyph
+                  name={
+                    tab.glyph ??
+                    (['slas', 'exceptions', 'owners', 'alerts', 'users'].includes(tab.id)
+                      ? (tab.id as Glyph)
+                      : 'settings')
+                  }
+                />
                 <span className="nav-label">{tab.label}</span>
               </a>
             ))}

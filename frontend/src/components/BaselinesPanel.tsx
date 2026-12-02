@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { api, errorMessage } from '../api'
+import { getSlot } from '../extensions'
 import { ErrorBox } from './ErrorBox'
 import { formatDateTime } from '../format'
 import { BaselinesTable } from './BaselinesTable'
@@ -22,6 +23,7 @@ const SOURCE_LABEL: Record<SpecVersionInfo['source'], string> = {
 
 interface BaselinesPanelProps {
   canWrite: boolean
+  hasFeature?: (feature: string) => boolean
   onNotify: (kind: 'ok' | 'error', text: string) => void
   /** A new version is live: refresh the data that depends on the spec. */
   onPublished: () => void
@@ -31,7 +33,7 @@ interface BaselinesPanelProps {
  * Edit the baselines, see who gains and loses access, then publish a new
  * version.
  */
-export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPanelProps) {
+export function BaselinesPanel({ canWrite, hasFeature = () => false, onNotify, onPublished }: BaselinesPanelProps) {
   const [live, setLive] = useState<LiveSpec | null>(null)
   const [versions, setVersions] = useState<SpecVersionInfo[]>([])
   const [draft, setDraft] = useState('')
@@ -195,7 +197,9 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
   }
 
   const edited = draft !== live.yaml
-  const writable = canWrite
+  const isLocked = Boolean((live as LiveSpec & { locked?: boolean }).locked)
+  const specLockSlot = hasFeature('team_mode') ? getSlot('baselines_spec_lock') : null
+  const writable = canWrite && !isLocked
   const current = live.version
   const gate = diff?.publish
   const reasonOk = !gate?.needs_reason || reason.trim().length >= 5
@@ -208,6 +212,15 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
         Edit baselines below, preview the impact, and publish a new version. Changes take effect on the next test run.
         {!canWrite && ' Your role can preview changes, but cannot publish.'}
       </p>
+
+      {specLockSlot &&
+        specLockSlot({
+          live,
+          canWrite,
+          canAdmin: canWrite,
+          onChanged: () => setReload((n) => n + 1),
+          onNotify,
+        })}
 
       {live.file_differs && (
         <div className="notice-box">

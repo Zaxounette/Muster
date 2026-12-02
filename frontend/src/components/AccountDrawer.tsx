@@ -13,6 +13,7 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { api, errorMessage } from '../api'
+import { getSlot } from '../extensions'
 import { formatDateTime, formatRelative, initials } from '../format'
 import type { AccountSession, AuditEvent, Me } from '../types'
 import { label } from '../labels'
@@ -24,6 +25,7 @@ type Section = 'profile' | 'sessions' | 'audit'
 interface AccountDrawerProps {
   me: Me
   open: boolean
+  hasFeature?: (feature: string) => boolean
   onClose: () => void
   onNotify: (kind: 'ok' | 'error', text: string) => void
   onSignedOut: () => void
@@ -37,6 +39,7 @@ function can(me: Me, permission: string): boolean {
 export function AccountDrawer({
   me,
   open,
+  hasFeature = () => false,
   onClose,
   onNotify,
   onSignedOut,
@@ -212,6 +215,12 @@ export function AccountDrawer({
                   Sign out
                 </button>
               </div>
+              {hasFeature('team_mode') &&
+                getSlot('account_owner_panel')?.({
+                  open,
+                  onNotify,
+                  onChanged: onMutated,
+                })}
             </section>
           )}
 

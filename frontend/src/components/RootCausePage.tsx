@@ -8,6 +8,7 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { ApiError, api, errorMessage } from '../api'
+import { getSlot } from '../extensions'
 import { formatAge, formatDateTime } from '../format'
 import { label, plural } from '../labels'
 import { buildPath, inApp } from '../router'
@@ -33,6 +34,7 @@ interface RootCausePageProps {
   canWrite: boolean
   canEditSpec: boolean
   canRetest?: boolean
+  hasFeature?: (feature: string) => boolean
   me: string
   onBack: () => void
   onOpenGrant: (grantId: string) => void
@@ -56,6 +58,7 @@ export function RootCausePage({
   canWrite,
   canEditSpec,
   canRetest = false,
+  hasFeature = () => false,
   me: _me,
   onBack,
   onOpenGrant,
@@ -76,6 +79,7 @@ export function RootCausePage({
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [addToBaseline, setAddToBaseline] = useState(false)
   const [linking, setLinking] = useState(false)
+  const [waiverOpen, setWaiverOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -151,8 +155,10 @@ export function RootCausePage({
   }
 
   const actions = groupActions(group)
+  const waiverSlot = canWrite && hasFeature('exceptions') ? getSlot('issue_waiver_dialog') : null
   const more: { key: string; text: string; run: () => void }[] = []
   if (canWrite) {
+    if (waiverSlot) more.push({ key: 'waive', text: 'Accept the risk', run: () => setWaiverOpen(true) })
     if (actions.includes('mute')) more.push({ key: 'mute', text: 'Mute', run: () => setDialog('mute') })
     if (canEditSpec && group.kind === 'stale_access' && group.members.length > 0)
       more.push({ key: 'baseline', text: 'Add to baseline', run: () => setAddToBaseline(true) })
@@ -826,6 +832,23 @@ export function RootCausePage({
           onError={(text) => onNotify('error', text)}
         />
       )}
+      {waiverOpen &&
+        waiverSlot &&
+        waiverSlot({
+          scope: 'root_cause',
+          targetId: group.id,
+          subject: groupTitle(group),
+          count: group.blast_radius.affected,
+          open: waiverOpen,
+          onClose: () => setWaiverOpen(false),
+          onDone: (text: string) => {
+            setWaiverOpen(false)
+            onNotify('ok', text)
+            setReload((n) => n + 1)
+            onMutated()
+          },
+          onError: (text: string) => onNotify('error', text),
+        })}
     </div>
   )
 }

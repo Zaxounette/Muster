@@ -666,6 +666,7 @@ export default function App() {
       <AccountDrawer
         me={me}
         open={accountOpen}
+        hasFeature={hasFeature}
         onClose={() => setAccountOpen(false)}
         onNotify={notify}
         onSignedOut={() => void signOut()}

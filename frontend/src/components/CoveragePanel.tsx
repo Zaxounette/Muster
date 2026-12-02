@@ -6,6 +6,7 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { api, errorMessage } from '../api'
+import { getSlot } from '../extensions'
 import { toolForApp } from '../tools'
 import type {
   CoverageActor,
@@ -52,6 +53,8 @@ interface CoveragePanelProps {
   onOpenGrant: (id: string) => void
   onOpenConnections?: () => void
   canManageConnectors?: boolean
+  hasFeature?: (feature: string) => boolean
+  onNotify?: (kind: 'ok' | 'error', text: string) => void
 }
 
 type Hover = { app: string; level: CoverageLevel; left: number } | null
@@ -60,7 +63,15 @@ type Hover = { app: string; level: CoverageLevel; left: number } | null
  * How strongly each access is proven, and what to do to prove it better.
  * Coverage is not conformance: a weak level is not an issue.
  */
-export function CoveragePanel({ version, onOpenGrant, onOpenConnections, canManageConnectors = false }: CoveragePanelProps) {
+export function CoveragePanel({
+  version,
+  onOpenGrant,
+  onOpenConnections,
+  canManageConnectors = false,
+  hasFeature = () => false,
+  onNotify,
+}: CoveragePanelProps) {
+  const [reportTab, setReportTab] = useState<'coverage' | 'audit-pack'>('coverage')
   const [app, setApp] = useState('all')
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const [hover, setHover] = useState<Hover>(null)
@@ -92,6 +103,30 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections, canMana
     setApps(data.by_app.map((a) => a.app))
   }
 
+  const auditPackSlot = hasFeature('audit_packs') ? getSlot('reports_audit_pack') : null
+
+  if (auditPackSlot && reportTab === 'audit-pack') {
+    return (
+      <div className="coverage">
+        <div className="view-switch">
+          <SegmentedControl
+            aria-label="Report view"
+            className="seg"
+            value={reportTab}
+            onValueChange={(next) => {
+              if (next) setReportTab(next as 'coverage' | 'audit-pack')
+            }}
+          >
+            <SegmentedControlIndicator className="seg-indicator" />
+            <SegmentedControlItem value="coverage" className="seg-item">Proof strength</SegmentedControlItem>
+            <SegmentedControlItem value="audit-pack" className="seg-item">Audit pack</SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+        {auditPackSlot({ version, onNotify: onNotify ?? (() => undefined) })}
+      </div>
+    )
+  }
+
   if (error) return <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />
   if (!data) return <div className="panel-state">Loading coverage…</div>
 
@@ -108,6 +143,22 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections, canMana
 
   return (
     <div className="coverage">
+      {auditPackSlot && (
+        <div className="view-switch">
+          <SegmentedControl
+            aria-label="Report view"
+            className="seg"
+            value={reportTab}
+            onValueChange={(next) => {
+              if (next) setReportTab(next as 'coverage' | 'audit-pack')
+            }}
+          >
+            <SegmentedControlIndicator className="seg-indicator" />
+            <SegmentedControlItem value="coverage" className="seg-item">Proof strength</SegmentedControlItem>
+            <SegmentedControlItem value="audit-pack" className="seg-item">Audit pack</SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+      )}
       <div className="toolbar">
         <SelectFilter
           label="App"
