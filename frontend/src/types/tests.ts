@@ -2,6 +2,40 @@ import type { FindingStatus, HopStatus, IssueTab, Product, Severity, VendorIncid
 import type { GrantSummary } from './access'
 import type { ChangeRecord } from './settings'
 
+export interface UnifiedTestRow {
+  id: string
+  type_id: string
+  title: string
+  category: 'access' | 'risk'
+  lifecycle: 'active' | 'mover' | 'leaver' | 'config'
+  app: string
+  app_label: string
+  status: 'failing' | 'passing' | 'deactivated' | 'not_provable'
+  phase: 'stuck' | 'transient' | 'no_sla'
+  affected_count: number
+  evaluated_count: number
+  oldest_age_minutes: number | null
+  sla_minutes: number | null
+  can_toggle: boolean
+  enabled: boolean
+  detail_route: string
+  owners: string[]
+  summary: string
+}
+
+export interface UnifiedTestsResponse {
+  items: UnifiedTestRow[]
+  summary: {
+    total: number
+    failing: number
+    stuck: number
+    transient: number
+    passing: number
+    deactivated: number
+    not_provable: number
+  }
+}
+
 export interface Finding {
   phase?: TriagePhase
   id: string

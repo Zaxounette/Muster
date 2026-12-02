@@ -20,7 +20,7 @@ test('a push failure reported by the IdP is the root cause, with its reason', as
   await page.goto('/ui/')
   await product(page, 'Baseline Watch')
   await nav(page, 'Findings')
-  const cause = page.locator('.rc-item').getByRole('link', { name: 'Push failed' }).first()
+  const cause = page.locator('tbody tr').getByRole('link', { name: 'Push failed' }).first()
   await expect(cause).toBeVisible()
   await cause.click()
   // Okta's own reason is part of what happened, not hidden evidence.
@@ -36,7 +36,7 @@ test('a mover: old access, and the add-to-baseline disclosure', async ({ page })
   await expect(page.getByText('Nora Becker').first()).toBeVisible()
 
   await nav(page, 'Mover issues')
-  const cause = page.locator('.rc-item', { hasText: 'Old access' }).getByRole('link', { name: 'Access not removed' }).first()
+  const cause = page.locator('tbody tr', { hasText: 'Old access' }).getByRole('link', { name: 'Access not removed' }).first()
   await cause.click()
   // Add to baseline is in the More menu of the root cause page.
   await page.getByRole('button', { name: 'More' }).click()

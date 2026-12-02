@@ -16,13 +16,17 @@ from collections import Counter
 from typing import Any
 
 from fastapi import Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import get_db
 from ..models import (
     PHASE_RANK,
     PRODUCT_PATTERN,
+    DirectoryAccount,
     Finding,
+    Grant,
 )
 from ..security import Principal, require_permission
 from ..status import incident_context
@@ -216,6 +220,275 @@ def _related(db: Session, group: dict[str, Any], incidents: dict[str, Any]) -> l
                 "phase": other["phase"], "people": [m["person"]["name"] for m in other["members"]],
             })
     return out
+
+
+_STATUS_ORDER = {"failing": 0, "not_provable": 1, "passing": 2, "deactivated": 3}
+_ACCESS_TITLES = {
+    "active": "Baseline access",
+    "mover": "Mover access removal",
+    "leaver": "Leaver access removal",
+}
+_ACCESS_TYPE_IDS = {
+    "active": "baseline_access",
+    "mover": "mover_exit",
+    "leaver": "leaver_exit",
+}
+_NOT_PROVABLE_TYPES = frozenset({"config_not_read", "admin_role_not_read", "connector_stale"})
+
+
+@router.get("/tests")
+def list_unified_tests(
+    db: Session = Depends(get_db),
+    lifecycle: str = Query("all", pattern="^(active|mover|leaver|all)$"),
+    status: str | None = None,
+    app: str | None = None,
+    kind: str = Query("all", pattern="^(access|risk|all)$"),
+    q: str | None = None,
+    principal: Principal = Depends(require_permission("findings:read")),
+) -> dict[str, Any]:
+    """Unified per-app tests table combining lifecycle access tests and risk/config checks (#62)."""
+    del principal
+    from ..connector_store import effective_settings
+    from ..connectors.plugin import app_label as plugin_app_label
+    from ..connectors.plugin import discover_plugins, selected_ids
+    from ..finding_types import CORE_USES, catalog, disabled_checks
+
+    incidents = incident_context(db)
+    grouped = _grouped(db, "all")
+    ctx = _build_group_context(db, grouped)
+    group_dicts = [_group_dict(db, gid, members, incidents, ctx=ctx) for gid, members in grouped.items()]
+
+    eff = effective_settings(db)
+    plugins = discover_plugins()
+    active_plugin_ids = set(selected_ids(eff))
+    active_apps: set[str] = set()
+    for pid in active_plugin_ids:
+        spec_p = plugins.get(pid)
+        if spec_p is not None:
+            active_apps.update(spec_p.apps)
+            if "directory" in spec_p.provides:
+                active_apps.add("idp")
+
+    eval_by_app: dict[str, int] = dict(
+        db.execute(
+            select(Grant.app, func.count()).where(Grant.tenant == settings.tenant).group_by(Grant.app)
+        ).all()
+    )
+    acct_by_app: dict[str, int] = dict(
+        db.execute(
+            select(DirectoryAccount.app, func.count())
+            .where(DirectoryAccount.tenant == settings.tenant)
+            .group_by(DirectoryAccount.app)
+        ).all()
+    )
+    for app_id, cnt in acct_by_app.items():
+        eval_by_app.setdefault(app_id, cnt)
+
+    items: list[dict[str, Any]] = []
+
+    open_access_keys: set[tuple[str, str]] = set()
+    for g in group_dicts:
+        if g["issue"] != "break":
+            continue
+        open_access_keys.add((g["app"], g["lifecycle"]))
+        is_unprovable = g["kind"] == "unverifiable" or (g.get("root") or {}).get("status") == "unk"
+        row_status = "not_provable" if is_unprovable else "failing"
+        t_id = str(g.get("type_id") or g["kind"])
+        items.append({
+            "id": g["id"],
+            "type_id": t_id,
+            "title": g["title"],
+            "category": "access",
+            "lifecycle": g["lifecycle"],
+            "app": g["app"],
+            "app_label": plugin_app_label(g["app"]),
+            "status": row_status,
+            "phase": g["phase"],
+            "affected_count": g["blast_radius"]["affected"],
+            "evaluated_count": max(g["blast_radius"]["expected"], g["blast_radius"]["affected"]),
+            "oldest_age_minutes": g["oldest_age_minutes"],
+            "sla_minutes": g["sla_minutes"],
+            "can_toggle": False,
+            "enabled": True,
+            "detail_route": f"/rc/{g['id']}",
+            "owners": sorted(g.get("assignees") or []),
+            "summary": _summary(g),
+            "group": g.get("group") or "",
+            "_members_text": " ".join(
+                f"{(m.get('person') or {}).get('name', '')} {(m.get('person') or {}).get('email', '')} {(m.get('person') or {}).get('id', '')}"
+                for m in (g.get("members") or [])
+            ),
+        })
+
+    grant_counts = db.execute(
+        select(Grant.app, Grant.lifecycle, func.count())
+        .where(Grant.tenant == settings.tenant, Grant.result == "conformant")
+        .group_by(Grant.app, Grant.lifecycle)
+    ).all()
+    for g_app, g_lc, cnt in grant_counts:
+        if (g_app, g_lc) in open_access_keys or cnt <= 0:
+            continue
+        t_id = _ACCESS_TYPE_IDS.get(g_lc, "baseline_access")
+        items.append({
+            "id": f"access:{g_lc}:{g_app}",
+            "type_id": t_id,
+            "title": _ACCESS_TITLES.get(g_lc, "Baseline access"),
+            "category": "access",
+            "lifecycle": g_lc,
+            "app": g_app,
+            "app_label": plugin_app_label(g_app),
+            "status": "passing",
+            "phase": "no_sla",
+            "affected_count": 0,
+            "evaluated_count": int(cnt),
+            "oldest_age_minutes": None,
+            "sla_minutes": None,
+            "can_toggle": False,
+            "enabled": True,
+            "detail_route": f"/tests/{t_id}",
+            "owners": [],
+            "summary": f"{cnt} passing in {plugin_app_label(g_app)}",
+            "group": "",
+        })
+
+    off = disabled_checks(db)
+    all_types = catalog()
+    risk_by_type_app: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for g in group_dicts:
+        if g["issue"] != "risk":
+            continue
+        t_id = str(g.get("type_id") or g["kind"])
+        risk_by_type_app.setdefault((t_id, g["app"]), []).append(g)
+
+    for (t_id, r_app), r_groups in sorted(risk_by_type_app.items()):
+        ftype = all_types.get(t_id)
+        enabled = t_id not in off
+        for g in r_groups:
+            if not enabled:
+                row_status = "deactivated"
+            elif t_id in _NOT_PROVABLE_TYPES or (g.get("root") or {}).get("status") == "unk":
+                row_status = "not_provable"
+            else:
+                row_status = "failing"
+            affected = g["blast_radius"]["affected"]
+            evaluated = max(eval_by_app.get(r_app, 0), affected)
+            items.append({
+                "id": g["id"],
+                "type_id": t_id,
+                "title": ftype.title if ftype else g["title"],
+                "category": "risk",
+                "lifecycle": "config",
+                "app": r_app,
+                "app_label": plugin_app_label(r_app),
+                "status": row_status,
+                "phase": g["phase"],
+                "affected_count": affected,
+                "evaluated_count": evaluated,
+                "oldest_age_minutes": g["oldest_age_minutes"],
+                "sla_minutes": g["sla_minutes"],
+                "can_toggle": bool(ftype and ftype.kind == "type"),
+                "enabled": enabled,
+                "detail_route": f"/rc/{g['id']}",
+                "owners": sorted(g.get("assignees") or []),
+                "summary": _summary(g),
+                "group": g.get("group") or "",
+            })
+
+    for t_id, ftype in sorted(all_types.items()):
+        if ftype.kind != "type":
+            continue
+        target_apps: list[str] = []
+        if ftype.source == "core":
+            if t_id in CORE_USES and (active_apps or eval_by_app):
+                target_apps = ["idp" if "idp" in active_apps else "core"]
+        elif ftype.source in active_plugin_ids or ftype.source in active_apps:
+            spec_p = plugins.get(ftype.source)
+            if spec_p and spec_p.apps:
+                target_apps = sorted(spec_p.apps)
+            else:
+                target_apps = [ftype.source]
+
+        enabled = t_id not in off
+        for t_app in target_apps:
+            if (t_id, t_app) in risk_by_type_app:
+                continue
+            row_status = "passing" if enabled else "deactivated"
+            evaluated = eval_by_app.get(t_app, 0)
+            items.append({
+                "id": f"type:{t_id}:{t_app}",
+                "type_id": t_id,
+                "title": ftype.title,
+                "category": "risk",
+                "lifecycle": "config",
+                "app": t_app,
+                "app_label": "Core" if t_app == "core" else plugin_app_label(t_app),
+                "status": row_status,
+                "phase": "no_sla",
+                "affected_count": 0,
+                "evaluated_count": evaluated,
+                "oldest_age_minutes": None,
+                "sla_minutes": None,
+                "can_toggle": True,
+                "enabled": enabled,
+                "detail_route": f"/tests/{t_id}",
+                "owners": [],
+                "summary": "Deactivated" if not enabled else (f"{evaluated} passing" if evaluated else "Passing"),
+                "group": "",
+            })
+
+    if lifecycle != "all":
+        items = [it for it in items if it["lifecycle"] == lifecycle or it["category"] == "risk"]
+    if kind != "all":
+        items = [it for it in items if it["category"] == kind]
+    if app:
+        wanted_apps = {a.strip().lower() for a in app.split(",") if a.strip()}
+        if wanted_apps and "all" not in wanted_apps:
+            items = [it for it in items if it["app"].lower() in wanted_apps]
+    if q and q.strip():
+        needle = q.strip().lower()
+        items = [
+            it for it in items
+            if needle in it["title"].lower()
+            or needle in it["app"].lower()
+            or needle in it["app_label"].lower()
+            or needle in it["type_id"].lower()
+            or needle in it["summary"].lower()
+            or needle in it.get("group", "").lower()
+            or needle in it.get("_members_text", "").lower()
+        ]
+
+    summary = {
+        "total": len(items),
+        "failing": sum(1 for it in items if it["status"] == "failing"),
+        "stuck": sum(1 for it in items if it["status"] == "failing" and it["phase"] == "stuck"),
+        "transient": sum(1 for it in items if it["status"] == "failing" and it["phase"] == "transient"),
+        "passing": sum(1 for it in items if it["status"] == "passing"),
+        "deactivated": sum(1 for it in items if it["status"] == "deactivated"),
+        "not_provable": sum(1 for it in items if it["status"] == "not_provable"),
+    }
+
+    if status is None:
+        wanted_statuses = {"failing", "passing", "not_provable"}
+    else:
+        wanted_statuses = {s.strip().lower() for s in status.split(",") if s.strip()}
+    if wanted_statuses and "all" not in wanted_statuses:
+        items = [it for it in items if it["status"] in wanted_statuses]
+
+    items.sort(
+        key=lambda it: (
+            _STATUS_ORDER.get(it["status"], 9),
+            PHASE_RANK.get(it["phase"], 9) if it["status"] == "failing" else 9,
+            -(it["oldest_age_minutes"] or 0),
+            -it["affected_count"],
+            it["title"].lower(),
+            it["app"].lower(),
+        )
+    )
+    for it in items:
+        it.pop("group", None)
+        it.pop("_members_text", None)
+
+    return {"items": items, "summary": summary}
 
 
 @router.get("/finding-groups/{gid}")

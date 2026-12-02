@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
 
 const PAGES: [string, string][] = [
   ['/ui/home', '.page-title'],
-  ['/ui/tests', '.rc-item'],
+  ['/ui/tests', 'tbody tr'],
   ['/ui/tests?lifecycle=leavers', '.page-title'],
   ['/ui/people', '.page-title'],
   ['/ui/people?show=left', '.person-tr'],

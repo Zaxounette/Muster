@@ -8,7 +8,6 @@ import { ConnectorsPanel } from './ConnectorsPanel'
 import { CoveragePanel } from './CoveragePanel'
 import { FindingsPanel } from './FindingsPanel'
 import { FindingTypePage } from './FindingTypePage'
-import { FindingTypesPanel } from './FindingTypesPanel'
 import { GrantsPanel } from './GrantsPanel'
 import { OverviewPanel } from './OverviewPanel'
 import { PeoplePanel } from './PeoplePanel'
@@ -176,6 +175,7 @@ export function AppPanels({
       return (
         <FindingsPanel
           signedIn={signedIn}
+          overview={overviewData}
           onOpenFindingType={openFindingType}
           version={version}
           canWrite={can('findings:write')}
@@ -196,10 +196,13 @@ export function AppPanels({
       return (
         <FindingsPanel
           signedIn={signedIn}
+          overview={overviewData}
           onOpenFindingType={openFindingType}
           product="leavers"
           version={version}
           canWrite={can('findings:write')}
+          canEditSpec={can('spec:write')}
+          canManageTests={can('settings:write')}
           onOpenGrant={openGrant}
           onNotify={notify}
           onMutated={refresh}
@@ -247,14 +250,7 @@ export function AppPanels({
           onNotify={notify}
           onChanged={refresh}
         />
-      ) : (
-        <FindingTypesPanel
-          canWrite={can('settings:write')}
-          onOpen={setTypeFocus}
-          onNotify={notify}
-          onChanged={refresh}
-        />
-      )
+      ) : null
 
     case 'api-tokens':
       return can('api_tokens:write') ? <ApiTokensPanel tenant={tenant} onNotify={notify} /> : null

@@ -7,35 +7,39 @@ test.describe.configure({ mode: 'serial' })
 test('a test can be deactivated and activated in place on the Tests page', async ({ page }) => {
   await reconcile(page)
   await page.goto('/ui/tests')
-  const row = page.locator('.check-row', { hasText: 'Members that no baseline expects' })
-  const on = row.getByRole('switch', { name: 'Members that no baseline expects active' })
-  await expect(on).toBeChecked()
-  await on.click()
+  const row = page.locator('tbody tr', { hasText: 'Members that no baseline expects' })
+  await expect(row).toBeVisible()
+  await row.getByRole('button', { name: 'Actions for Members that no baseline expects' }).click()
+  await page.getByRole('menuitem', { name: 'Deactivate' }).click()
   await expect(page.getByText(/Open issues close on the next sync/).first()).toBeVisible()
-  await expect(row.getByText('Deactivated', { exact: true })).toBeVisible()
 
-  // Filter by Test status: Deactivated.
-  await page.getByRole('button', { name: /^Test status/ }).click()
+  // Filter by Status: Deactivated (deactivated tests are hidden by default).
+  await page.getByRole('button', { name: /^Status\b/ }).click()
   await page.getByRole('option', { name: /Deactivated/ }).click()
   await page.keyboard.press('Escape')
   await expect(row).toBeVisible()
+  await expect(row.getByText('Deactivated', { exact: true })).toBeVisible()
 
-  // Clear filters, then reactivate it.
-  await page.locator('.checks').getByRole('button', { name: 'Clear filters' }).click()
-  await on.click()
-  await expect(on).toBeChecked()
+  // Reactivate it while Deactivated is shown, then clear filters.
+  await row.getByRole('button', { name: 'Actions for Members that no baseline expects' }).click()
+  await page.getByRole('menuitem', { name: 'Activate' }).click()
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(row).toBeVisible()
+  await expect(row.getByText('Deactivated', { exact: true })).toHaveCount(0)
 
-  // Filter by Integration: Google Workspace.
-  await page.getByRole('button', { name: /^Integration/ }).click()
+  // Filter by App: Google Workspace.
+  await page.getByRole('button', { name: /^App\b/ }).click()
   await page.getByRole('option', { name: /Google Workspace/ }).click()
   await page.keyboard.press('Escape')
-  await expect(page.locator('.checks .check-row').first()).toBeVisible()
+  await expect(page.locator('tbody tr').first()).toBeVisible()
 })
 
 test('a test opens its own page with everything about the type', async ({ page }) => {
   await reconcile(page)
   await page.goto('/ui/tests')
   await page.getByRole('link', { name: 'Baseline groups with external members' }).click()
+  await expect(page).toHaveURL(/\/ui\/tests\/rc\//)
+  await page.getByRole('link', { name: 'About this test' }).click()
   await expect(page).toHaveURL(/\/ui\/settings\/checks\/group_external_members$/)
   await expect(page.getByRole('heading', { name: 'What it means' })).toBeVisible()
   await expect(page.getByText('Recommended fix')).toBeVisible()
@@ -45,7 +49,7 @@ test('a test opens its own page with everything about the type', async ({ page }
   // The breadcrumb goes back to Tests; an access kind has a page too.
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Tests' }).click()
   await expect(page).toHaveURL(/\/ui\/tests$/)
-  await page.getByRole('link', { name: 'Access after the exit' }).click()
+  await page.goto('/ui/settings/checks/retained_access')
   await expect(page.locator('.rcp-dl')).toContainText('Muster (core catalog)')
 })
 

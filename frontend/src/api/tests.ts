@@ -13,10 +13,22 @@ import type {
   CheckGroup,
   RemediationLinkView,
   FindingTypeDetail,
+  UnifiedTestsResponse,
 } from '../types'
 import { query, request } from './client'
 
 export const testsApi = {
+  tests: (
+    params: {
+      lifecycle?: 'active' | 'mover' | 'leaver' | 'all'
+      status?: string
+      app?: string
+      kind?: 'access' | 'risk' | 'all'
+      q?: string
+    } = {},
+    signal?: AbortSignal,
+  ) => request<UnifiedTestsResponse>(`/tests${query(params)}`, { signal }),
+
   overview: (product: Product = 'baseline', signal?: AbortSignal) =>
     request<Overview>(`/overview${query({ product })}`, { signal }),
 
