@@ -323,7 +323,7 @@ export function BaselinesPanel({ canWrite, hasFeature = () => false, onNotify, o
                           {g.outlier_users.length > 0 && (
                             <details>
                               <summary className="hint">
-                                {g.outlier_users.length} outside rule in {appName(g.app)}/{g.group} — likely stale movers
+                                {g.outlier_users.length} outside rule in {appName(g.app)}/{g.group} — likely stale access after a role change
                               </summary>
                               <ul className="hint">
                                 {g.outlier_users.map((u) => (

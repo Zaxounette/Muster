@@ -717,6 +717,7 @@ def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
     if not t_id or not t_app:
         return None
     from ..connectors.plugin import app_label as plugin_app_label
+    from ..connectors.plugin import idp_label
     from ..finding_types import disabled_checks
     from ..finding_types import get as finding_type
     from .detail import evidence_runs_for, logic_for, sla_history_for
@@ -725,7 +726,7 @@ def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
     if ftype is None:
         return None
     enabled = t_id not in disabled_checks(db)
-    app_lbl = "Core" if t_app == "core" else plugin_app_label(t_app)
+    app_lbl = "Core" if t_app == "core" else idp_label() if t_app == "idp" else plugin_app_label(t_app)
     status = "passing" if enabled else "deactivated"
     group: dict[str, Any] = {
         "id": gid,

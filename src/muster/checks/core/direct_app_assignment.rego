@@ -1,6 +1,6 @@
 # METADATA
-# title: Active movers with individual app assignments
-# description: An active mover holds an individual app assignment instead of a group-based assignment, so
+# title: Active users with individual app assignments
+# description: An active user holds an individual app assignment instead of a group-based assignment, so
 #   department or role changes do not remove the app automatically.
 # custom:
 #   id: direct_app_assignment

@@ -54,12 +54,11 @@ export function AppSidebar({
     (tab) => (!tab.permission || can(tab.permission)) && (!tab.feature || hasFeature(tab.feature)),
   )
 
-  const navLink = (target: Tab, title: string, isActive: boolean, children: React.ReactNode, ariaLabel?: string) => (
+  const navLink = (target: Tab, title: string, isActive: boolean, children: React.ReactNode) => (
     <a
       className="nav-item"
       href={buildPath(product, target)}
       title={title}
-      aria-label={ariaLabel}
       aria-current={isActive ? 'page' : undefined}
       onClick={inApp(() => onNavigate(target))}
     >
@@ -159,7 +158,7 @@ export function AppSidebar({
               ISSUES.includes(activeTab) || activeTab === 'finding-types',
               <>
                 <NavGlyph name="findings" />
-                <span className="nav-label">Tests</span>
+                <span className="nav-label">Tests</span>{' '}
                 {openFindings > 0 && <span className="badge">{openFindings}</span>}
               </>,
             )}

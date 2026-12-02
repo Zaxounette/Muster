@@ -17,9 +17,9 @@ export async function product(_page: Page, _name: 'Baseline Watch' | 'Leavers Wa
  */
 const VIEWS: Record<string, [page: string, view?: string]> = {
   Overview: ['Home'],
-  Findings: ['Tests', 'Active'],
-  'Mover issues': ['Tests', 'Movers'],
-  'Retained access': ['Tests', 'Leavers'],
+  Findings: ['Tests'],
+  'Mover issues': ['Tests'],
+  'Retained access': ['Tests'],
   Grants: ['Access'],
   Movers: ['People', 'Moved'],
   Exits: ['People', 'Left'],

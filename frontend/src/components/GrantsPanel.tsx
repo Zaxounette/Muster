@@ -15,7 +15,6 @@ interface GrantsPanelProps {
 
 const LIFECYCLE_OPTIONS = [
   { value: 'active', label: 'Active' },
-  { value: 'movers', label: 'Movers' },
   { value: 'leavers', label: 'Leavers' },
 ] as const
 

@@ -7,11 +7,6 @@ import { getSettingsTabs } from './extensions'
 import type { CommercialSettingsTab } from './extensions'
 import { createToaster } from '@ui-sdk/react/toast'
 import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
-import {
   ApiError,
   UNAUTHORIZED_EVENT,
   api,
@@ -57,7 +52,6 @@ export default function App() {
   const [commercialTabId, setCommercialTabId] = useState<string | null>(
     () => parseRoute(window.location.pathname).commercialTab ?? null,
   )
-  const [urlSearch, setUrlSearch] = useState(() => window.location.search)
   const product: Product = 'baseline'
   // An open root cause (/findings/rc/<id>) and a person waiting for the pane (/people/<id>).
   const [rcFocus, setRcFocus] = useState<string | null>(() => parseRoute(window.location.pathname).rc)
@@ -96,22 +90,7 @@ export default function App() {
 
   const authReady = !authLoading && !needsAuth
 
-  const [lifecycleCounts, setLifecycleCounts] = useState<Record<string, number> | null>(null)
   const overview = useOverview(version, 'baseline', authReady)
-  useEffect(() => {
-    if (!authReady) return
-    const controller = new AbortController()
-    api
-      .findingGroups({ status: 'open', product: 'all' as Product, issues: 'breaks' }, controller.signal)
-      .then((body) => {
-        if (!controller.signal.aborted) setLifecycleCounts(body.lifecycles ?? null)
-      })
-      .catch(() => undefined)
-    return () => {
-      controller.abort()
-    }
-  }, [version, authReady])
-  // M12: leaver counts come with the lifecycle counts (one fetch); no second overview.
   // First-run setup (design critique, Later 13).
   const setup = useSetup(version, authReady)
   useEffect(() => {
@@ -264,7 +243,6 @@ export default function App() {
   // URL -> state: Back, Forward, and in-app URL parameter updates.
   useEffect(() => {
     const syncFromUrl = () => {
-      setUrlSearch(window.location.search)
       const route = parseRoute(window.location.pathname, window.location.search)
       const query = new URLSearchParams(window.location.search)
       setTab((route.page as Tab | null) ?? 'overview')
@@ -468,34 +446,6 @@ export default function App() {
   const page = activeCommercialTab
     ? { title: activeCommercialTab.title ?? activeCommercialTab.label, subtitle: activeCommercialTab.subtitle ?? '' }
     : { title: PAGES[activeTab].title, subtitle: PAGES[activeTab].subtitle }
-  /** Open a view: its tab and the query that selects it (lifecycle, view). */
-  const openView = (next: Tab, params: Record<string, string | null> = {}) => {
-    const query = new URLSearchParams(window.location.search)
-    for (const [k, v] of Object.entries(params)) {
-      if (v) query.set(k, v)
-      else query.delete(k)
-    }
-    const search = query.toString()
-    window.history.replaceState(window.history.state, '', window.location.pathname + (search ? `?${search}` : ''))
-    window.dispatchEvent(new Event(NAVIGATE_EVENT))
-    setRcFocus(null)
-    setTab(next)
-  }
-  const lifecycleParam = new URLSearchParams(urlSearch).get('lifecycle')
-  const count = (key: string) => (lifecycleCounts ? ` · ${lifecycleCounts[key] ?? 0}` : '')
-  /** M8: the view switch of a page: Issues and Access by lifecycle, People, Reports, Routing. */
-  const views: { label: string; value: string; options: { value: string; label: string; open: () => void }[] } | null =
-    ISSUES.includes(activeTab) && !rcFocus
-      ? {
-          label: 'Lifecycle',
-          value: activeTab === 'leaver-findings' ? 'leavers' : lifecycleParam === 'movers' ? 'movers' : 'active',
-          options: [
-            { value: 'active', label: `Active${count('active')}`, open: () => openView('findings', { lifecycle: null }) },
-            { value: 'movers', label: `Movers${count('mover')}`, open: () => openView('findings', { lifecycle: 'movers' }) },
-            { value: 'leavers', label: `Leavers${count('leaver')}`, open: () => openView('leaver-findings', { lifecycle: 'leavers' }) },
-          ],
-        }
-      : null
   const rcOpen = Boolean(rcFocus) && (activeTab === 'findings' || activeTab === 'leaver-findings')
 
   return (
@@ -588,23 +538,6 @@ export default function App() {
               </div>
             )}
 
-            {views && (
-              <SegmentedControl
-                aria-label={views.label}
-                className="seg view-switch"
-                value={views.value}
-                onValueChange={(next) => {
-                  views.options.find((o) => o.value === next)?.open()
-                }}
-              >
-                <SegmentedControlIndicator className="seg-indicator" />
-                {views.options.map((o) => (
-                  <SegmentedControlItem key={o.value} value={o.value} className="seg-item">
-                    {o.label}
-                  </SegmentedControlItem>
-                ))}
-              </SegmentedControl>
-            )}
             <AppPanels
               activeTab={activeTab}
               activeCommercialTab={activeCommercialTab}
