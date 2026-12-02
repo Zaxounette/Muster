@@ -1,8 +1,10 @@
-import { TabsList, TabsTab } from '@ui-sdk/react/tabs'
 import { APP_NAME, HOME, ISSUES, NavGlyph, PEOPLE } from '../appMeta'
 import type { Tab } from '../appMeta'
+import { getSettingsTabs } from '../extensions'
+import type { CommercialSettingsTab } from '../extensions'
 import { initials } from '../format'
 import { label } from '../labels'
+import { buildCommercialPath, buildPath, inApp } from '../router'
 import type { Me, Product, SetupState } from '../types'
 import { BrandMark, Wordmark } from './BrandMark'
 
@@ -11,16 +13,19 @@ interface AppSidebarProps {
   tenant: string
   inSettings: boolean
   activeTab: Tab
+  activeCommercialTab: string | null
   can: (permission: string) => boolean
+  hasFeature: (feature: string) => boolean
   signInOn: boolean
   setupData: SetupState | null
   openFindings: number
   displayName: string
   me: Me
   hasToken: boolean
+  onNavigate: (tab: Tab) => void
+  onNavigateCommercial: (tab: CommercialSettingsTab) => void
   closeSettings: () => void
   openSettings: () => void
-  setTypeFocus: (id: string | null) => void
   setAccountOpen: (open: boolean) => void
 }
 
@@ -29,19 +34,37 @@ export function AppSidebar({
   tenant,
   inSettings,
   activeTab,
+  activeCommercialTab,
   can,
+  hasFeature,
   signInOn: _signInOn,
   setupData,
   openFindings,
   displayName,
   me,
   hasToken,
+  onNavigate,
+  onNavigateCommercial,
   closeSettings,
   openSettings,
-  setTypeFocus: _setTypeFocus,
   setAccountOpen,
 }: AppSidebarProps) {
   const sectionValue = (members: Tab[], first: Tab): Tab => (members.includes(activeTab) ? activeTab : first)
+  const commercialTabs = getSettingsTabs().filter(
+    (tab) => (!tab.permission || can(tab.permission)) && (!tab.feature || hasFeature(tab.feature)),
+  )
+
+  const navLink = (target: Tab, title: string, isActive: boolean, children: React.ReactNode) => (
+    <a
+      className="nav-item"
+      href={buildPath(product, target)}
+      title={title}
+      aria-current={isActive ? 'page' : undefined}
+      onClick={inApp(() => onNavigate(target))}
+    >
+      {children}
+    </a>
+  )
 
   return (
     <aside className="sidebar">
@@ -59,59 +82,109 @@ export function AppSidebar({
         </button>
       )}
 
-      <TabsList className="nav" aria-label={inSettings ? 'Settings' : 'Pages'}>
+      <nav className="nav" aria-label={inSettings ? 'Settings' : 'Pages'}>
         {inSettings ? (
           <>
-            {can('connectors:read') && (
-              <TabsTab className="nav-item" value="connectors" title="Integrations">
-                <NavGlyph name="connectors" />
-                <span className="nav-label">Integrations</span>
-              </TabsTab>
-            )}
-            {can('spec:read') && (
-              <TabsTab className="nav-item" value="baselines" title="Baselines">
-                <NavGlyph name="baselines" />
-                <span className="nav-label">Baselines</span>
-              </TabsTab>
-            )}
-            {can('api_tokens:write') && (
-              <TabsTab className="nav-item" value="api-tokens" title="API tokens">
-                <NavGlyph name="api-tokens" />
-                <span className="nav-label">API tokens</span>
-              </TabsTab>
-            )}
+            {can('connectors:read') &&
+              navLink(
+                'connectors',
+                'Integrations',
+                !activeCommercialTab && activeTab === 'connectors',
+                <>
+                  <NavGlyph name="connectors" />
+                  <span className="nav-label">Integrations</span>
+                </>,
+              )}
+            {can('spec:read') &&
+              navLink(
+                'baselines',
+                'Baselines',
+                !activeCommercialTab && activeTab === 'baselines',
+                <>
+                  <NavGlyph name="baselines" />
+                  <span className="nav-label">Baselines</span>
+                </>,
+              )}
+            {can('api_tokens:write') &&
+              navLink(
+                'api-tokens',
+                'API tokens',
+                !activeCommercialTab && activeTab === 'api-tokens',
+                <>
+                  <NavGlyph name="api-tokens" />
+                  <span className="nav-label">API tokens</span>
+                </>,
+              )}
+            {commercialTabs.map((tab) => (
+              <a
+                key={tab.id}
+                className="nav-item"
+                href={buildCommercialPath(tab.path)}
+                title={tab.label}
+                aria-current={activeCommercialTab === tab.id ? 'page' : undefined}
+                onClick={inApp(() => onNavigateCommercial(tab))}
+              >
+                <NavGlyph name="settings" />
+                <span className="nav-label">{tab.label}</span>
+              </a>
+            ))}
           </>
         ) : (
           <>
-            <TabsTab className="nav-item" value={sectionValue(HOME, 'overview')} title="Home">
-              <NavGlyph name="overview" />
-              <span className="nav-label">Home</span>
-              {(setupData?.necessary_open ?? 0) > 0 && (
-                <span className="badge neutral">
-                  {setupData?.done} of {setupData?.total}
-                </span>
-              )}
-            </TabsTab>
-            <TabsTab className="nav-item" value={sectionValue(ISSUES, 'findings')} title="Tests">
-              <NavGlyph name="findings" />
-              <span className="nav-label">Tests</span>
-              {openFindings > 0 && <span className="badge">{openFindings}</span>}
-            </TabsTab>
-            <TabsTab className="nav-item" value={sectionValue(PEOPLE, 'people')} title="People">
-              <NavGlyph name="people" />
-              <span className="nav-label">People</span>
-            </TabsTab>
-            <TabsTab className="nav-item" value="grants" title="Access">
-              <NavGlyph name="grants" />
-              <span className="nav-label">Access</span>
-            </TabsTab>
-            <TabsTab className="nav-item" value="coverage" title="Reports">
-              <NavGlyph name="evidence" />
-              <span className="nav-label">Reports</span>
-            </TabsTab>
+            {navLink(
+              sectionValue(HOME, 'overview'),
+              'Home',
+              HOME.includes(activeTab),
+              <>
+                <NavGlyph name="overview" />
+                <span className="nav-label">Home</span>
+                {(setupData?.necessary_open ?? 0) > 0 && (
+                  <span className="badge neutral">
+                    {setupData?.done} of {setupData?.total}
+                  </span>
+                )}
+              </>,
+            )}
+            {navLink(
+              sectionValue(ISSUES, 'findings'),
+              'Tests',
+              ISSUES.includes(activeTab) || activeTab === 'finding-types',
+              <>
+                <NavGlyph name="findings" />
+                <span className="nav-label">Tests</span>
+                {openFindings > 0 && <span className="badge">{openFindings}</span>}
+              </>,
+            )}
+            {navLink(
+              sectionValue(PEOPLE, 'people'),
+              'People',
+              PEOPLE.includes(activeTab),
+              <>
+                <NavGlyph name="people" />
+                <span className="nav-label">People</span>
+              </>,
+            )}
+            {navLink(
+              'grants',
+              'Access',
+              activeTab === 'grants',
+              <>
+                <NavGlyph name="grants" />
+                <span className="nav-label">Access</span>
+              </>,
+            )}
+            {navLink(
+              'coverage',
+              'Reports',
+              activeTab === 'coverage',
+              <>
+                <NavGlyph name="evidence" />
+                <span className="nav-label">Reports</span>
+              </>,
+            )}
           </>
         )}
-      </TabsList>
+      </nav>
 
       <div className="sidebar-foot">
         {!inSettings && (

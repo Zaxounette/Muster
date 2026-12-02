@@ -1,9 +1,10 @@
 import { setIdpName } from './idp'
 import { subjectFromQuery, subjectParam } from './subject'
 import { useCallback, useEffect, useState, useRef } from 'react'
-import { NAVIGATE_EVENT, VIEW_KEYS, buildPath, normalizeLegacyUrl, parseRoute, viewQuery } from './router'
+import { NAVIGATE_EVENT, VIEW_KEYS, buildCommercialPath, buildPath, normalizeLegacyUrl, parseRoute, viewQuery } from './router'
 import type { RoutePage } from './router'
-import { Tabs } from '@ui-sdk/react/tabs'
+import { getSettingsTabs } from './extensions'
+import type { CommercialSettingsTab } from './extensions'
 import { createToaster } from '@ui-sdk/react/toast'
 import {
   SegmentedControl,
@@ -53,6 +54,9 @@ export default function App() {
     if (route.page) return route.page as Tab
     return 'overview'
   })
+  const [commercialTabId, setCommercialTabId] = useState<string | null>(
+    () => parseRoute(window.location.pathname).commercialTab ?? null,
+  )
   const [urlSearch, setUrlSearch] = useState(() => window.location.search)
   const product: Product = 'baseline'
   // An open root cause (/findings/rc/<id>) and a person waiting for the pane (/people/<id>).
@@ -210,8 +214,13 @@ export default function App() {
   // the page's own filters stay in the query string when the page stays.
   const urlPage: RoutePage = tab as RoutePage
   const urlPerson = paneFor?.person_id ?? paneId
+  const matchedCommercialTab = commercialTabId
+    ? (getSettingsTabs().find((t) => t.id === commercialTabId) ?? null)
+    : null
   useEffect(() => {
-    const [path] = buildPath(product, urlPage, rcFocus, urlPerson, activeTypeFocus).split('?')
+    const [path] = matchedCommercialTab
+      ? [buildCommercialPath(matchedCommercialTab.path)]
+      : buildPath(product, urlPage, rcFocus, urlPerson, activeTypeFocus).split('?')
     const samePage = window.location.pathname === path
     const params = new URLSearchParams(samePage ? window.location.search : (pendingSearch.current ?? ''))
     pendingSearch.current = null
@@ -250,7 +259,7 @@ export default function App() {
     if (newEntry) window.history.pushState(grantId ? { bwDrawer: true } : null, '', url)
     else window.history.replaceState(window.history.state, '', url)
     if (!samePage) window.dispatchEvent(new Event(NAVIGATE_EVENT))
-  }, [product, urlPage, rcFocus, urlPerson, grantId, personFilter, activeTypeFocus])
+  }, [product, urlPage, rcFocus, urlPerson, grantId, personFilter, activeTypeFocus, matchedCommercialTab])
 
   // URL -> state: Back, Forward, and in-app URL parameter updates.
   useEffect(() => {
@@ -259,6 +268,7 @@ export default function App() {
       const route = parseRoute(window.location.pathname, window.location.search)
       const query = new URLSearchParams(window.location.search)
       setTab((route.page as Tab | null) ?? 'overview')
+      setCommercialTabId(route.commercialTab ?? null)
       setRcFocus(route.rc)
       setTypeFocus(route.typeId ?? null)
       setPaneId(route.personId)
@@ -417,7 +427,13 @@ export default function App() {
     setPaneId(null)
   }
 
-  const inSettings = SETTINGS_TABS.includes(activeTab)
+  const activeCommercialTab: CommercialSettingsTab | null =
+    matchedCommercialTab &&
+    (!matchedCommercialTab.permission || can(matchedCommercialTab.permission)) &&
+    (!matchedCommercialTab.feature || hasFeature(matchedCommercialTab.feature))
+      ? matchedCommercialTab
+      : null
+  const inSettings = SETTINGS_TABS.includes(activeTab) || activeCommercialTab !== null
   const checkedText = lastRun ? `Last tested ${formatRelative(lastRun.finished_at ?? lastRun.started_at)}` : 'Not tested yet'
   const signInOn = me?.auth_mode === 'team'
   const settingsTabs = SETTINGS_TABS.filter(
@@ -428,11 +444,13 @@ export default function App() {
   )
   const openSettings = () => {
     setReturnTab(activeTab)
+    setCommercialTabId(null)
     setTab(settingsTabs[0] ?? 'connectors')
   }
   /** A setup step's button: open the settings page that does it. */
   const openSetupTarget = (target: SetupTarget) => {
     setReturnTab(activeTab)
+    setCommercialTabId(null)
     setTab(target)
   }
   const setupInfo = {
@@ -443,10 +461,13 @@ export default function App() {
 
   const closeSettings = () => {
     const back = returnTab && !SETTINGS_TABS.includes(returnTab) ? returnTab : 'overview'
+    setCommercialTabId(null)
     setTab(back)
   }
 
-  const page = { title: PAGES[activeTab].title, subtitle: PAGES[activeTab].subtitle }
+  const page = activeCommercialTab
+    ? { title: activeCommercialTab.title ?? activeCommercialTab.label, subtitle: activeCommercialTab.subtitle ?? '' }
+    : { title: PAGES[activeTab].title, subtitle: PAGES[activeTab].subtitle }
   /** Open a view: its tab and the query that selects it (lifecycle, view). */
   const openView = (next: Tab, params: Record<string, string | null> = {}) => {
     const query = new URLSearchParams(window.location.search)
@@ -480,32 +501,34 @@ export default function App() {
   return (
     <CapabilitiesContext.Provider value={{ capabilities, hasFeature }}>
     <SetupContext.Provider value={setupInfo}>
-      <Tabs
-        className="layout"
-        orientation="vertical"
-        value={activeTab}
-        onValueChange={(next) => {
-          if (!next) return
-          setPersonFilter(null)
-          setRcFocus(null)
-          setTab(next as Tab)
-        }}
-      >
+      <div className="layout">
         <AppSidebar
           product={product}
           tenant={tenant}
           inSettings={inSettings}
           activeTab={activeTab}
+          activeCommercialTab={activeCommercialTab?.id ?? null}
           can={can}
+          hasFeature={hasFeature}
           signInOn={signInOn}
           setupData={setup.data}
           openFindings={openFindings}
           displayName={displayName}
           me={me}
           hasToken={hasToken}
+          onNavigate={(next) => {
+            setCommercialTabId(null)
+            setPersonFilter(null)
+            setRcFocus(null)
+            setTab(next)
+          }}
+          onNavigateCommercial={(next) => {
+            setPersonFilter(null)
+            setRcFocus(null)
+            setCommercialTabId(next.id)
+          }}
           closeSettings={closeSettings}
           openSettings={openSettings}
-          setTypeFocus={setTypeFocus}
           setAccountOpen={setAccountOpen}
         />
 
@@ -584,6 +607,7 @@ export default function App() {
             )}
             <AppPanels
               activeTab={activeTab}
+              activeCommercialTab={activeCommercialTab}
               tenant={tenant}
               version={version}
               me={me}
@@ -599,6 +623,7 @@ export default function App() {
               personFilter={personFilter}
               pendingSearch={pendingSearch}
               can={can}
+              hasFeature={hasFeature}
               refresh={refresh}
               notify={notify}
               setTab={setTab}
@@ -612,7 +637,7 @@ export default function App() {
               openSetupTarget={openSetupTarget}
             />
         </main>
-      </Tabs>
+      </div>
 
       <GrantDrawer
         grantId={grantId}
@@ -632,6 +657,7 @@ export default function App() {
         person={paneFor}
         onClose={closePane}
         onOpenFindings={openPerson}
+        onOpenGrant={openGrant}
         onOpenIssue={(id) => {
           closePane()
           openRootCause('baseline', id)

@@ -21,7 +21,7 @@ test('a fresh install shows the setup steps, and leads to Connectors', async ({ 
   expect(await pass.text()).toContain('Settings > Integrations')
 
   // M8: Home shows the setup steps, and its nav item the progress, while a necessary step is open.
-  await expect(page.getByRole('tab', { name: /^Home\s*\d of 4/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Home\s*\d of 4/ })).toBeVisible()
 
   await page.getByRole('button', { name: 'Connect Okta' }).click()
   await expect(page.getByRole('heading', { name: 'Integrations' }).first()).toBeVisible()

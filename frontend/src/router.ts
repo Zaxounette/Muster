@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { MouseEvent } from 'react'
+import { findSettingsTabByPath } from './extensions'
 import type { Product } from './types'
 
 export const BASE = (import.meta.env.BASE_URL ?? '/ui/').replace(/\/+$/, '')
@@ -67,9 +68,11 @@ export interface Route {
   personId: string | null
   /** A check's own page (Settings > Checks). */
   typeId?: string | null
+  /** A commercial Settings tab registered via extensions.ts. */
+  commercialTab?: string | null
 }
 
-const EMPTY: Route = { product: null, page: null, rc: null, personId: null, typeId: null }
+const EMPTY: Route = { product: null, page: null, rc: null, personId: null, typeId: null, commercialTab: null }
 
 function parts(pathname: string): string[] {
   const rest =
@@ -87,7 +90,7 @@ function parts(pathname: string): string[] {
 
 const LEGACY_SETTINGS: Record<string, RoutePage> = {
   integrations: 'connectors', connectors: 'connectors', connections: 'connectors', baselines: 'baselines',
-  'finding-types': 'finding-types', checks: 'finding-types', users: 'users', 'api-tokens': 'api-tokens',
+  'finding-types': 'finding-types', checks: 'finding-types', 'api-tokens': 'api-tokens',
 }
 const LEGACY_SEGMENT: Record<string, RoutePage> = { retained: 'leaver-findings' }
 
@@ -95,6 +98,8 @@ export function parseRoute(pathname: string, search: string = window.location.se
   const p = parts(pathname)
   const q = new URLSearchParams(search)
   if (p[0] === 'settings') {
+    const ext = p[1] ? findSettingsTabByPath(`settings/${p[1]}`) : null
+    if (ext) return { ...EMPTY, page: 'connectors', commercialTab: ext.id }
     const page = LEGACY_SETTINGS[p[1] ?? ''] ?? 'connectors'
     if (page === 'finding-types' && !p[2]) return { ...EMPTY, page: 'findings' }
     return { ...EMPTY, page, typeId: page === 'finding-types' ? (p[2] ?? null) : null }
@@ -154,6 +159,11 @@ export function buildPath(
   if (personId && (page === 'people' || page === 'movers' || page === 'exits')) path += `/${encodeURIComponent(personId)}`
   const query = view.query && !rc ? new URLSearchParams(view.query).toString() : ''
   return path + (query ? `?${query}` : '')
+}
+
+export function buildCommercialPath(tabPath: string): string {
+  const normalized = tabPath.replace(/^\/+|\/+$/g, '')
+  return normalized.startsWith('settings/') ? `${BASE}/${normalized}` : `${BASE}/settings/${normalized}`
 }
 
 /** The query that selects a view ({} for the page's own view). */

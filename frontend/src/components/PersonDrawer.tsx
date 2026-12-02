@@ -15,10 +15,10 @@ import {
 } from '@ui-sdk/react/segmented-control'
 import { api, errorMessage } from '../api'
 import { formatDate, formatDateTime, formatRelative } from '../format'
-import { accountTool, accountToolName } from '../tools'
-import type { PersonAccess, PersonDetail, PersonEntry, PersonTool } from '../types'
+import { accountTool, accountToolName, toolForApp } from '../tools'
+import type { PersonAccess, PersonDetail, PersonEntry, PersonTool, ResidualItem } from '../types'
 import { ToolIcon } from './ToolIcon'
-import { label } from '../labels'
+import { appLabel as appName, label } from '../labels'
 
 const FLAG_LABEL: Record<string, string> = {
   get not_in_idp() {
@@ -80,6 +80,48 @@ function attributeLabel(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+const RESIDUAL: Record<ResidualItem['status'], { label: string; tone: string }> = {
+  drift: { label: 'Works now', tone: 'bad' },
+  warn: { label: 'Revoke needed', tone: 'warn' },
+  unk: { label: 'Not read', tone: 'unk' },
+  ok: { label: 'None', tone: 'ok' },
+}
+
+function Residual({ items, onOpenGrant }: { items: ResidualItem[]; onOpenGrant?: (id: string) => void }) {
+  if (items.length === 0) return null
+  return (
+    <section className="pane-section">
+      <div className="residual">
+        <span className="residual-title">After the exit</span>
+        <ul>
+          {items.map((item) => {
+            const tone = RESIDUAL[item.status]
+            return (
+              <li key={`${item.grant_id}-${item.name}`}>
+                <button
+                  type="button"
+                  className="residual-row"
+                  onClick={() => onOpenGrant?.(item.grant_id)}
+                  disabled={!onOpenGrant}
+                >
+                  <ToolIcon tool={toolForApp(item.app)} size={14} />
+                  <span className="residual-text">
+                    <span>
+                      {appName(item.app)} · {item.name}: {item.detail}
+                    </span>
+                    {item.note && item.status !== 'ok' && <span className="list-sub">{item.note}</span>}
+                  </span>
+                  <span className={`chip ${tone.tone}`}>{tone.label}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </section>
+  )
+}
+
 interface PersonDrawerProps {
   /** The directory row that the viewer selected. */
   person: PersonEntry | null
@@ -87,14 +129,17 @@ interface PersonDrawerProps {
   onOpenFindings: (person: PersonEntry) => void
   /** M8 (P5): open the issue of an access or a risk. */
   onOpenIssue?: (id: string) => void
+  /** #61: open GrantDrawer for an expected access or post-exit residual item. */
+  onOpenGrant?: (grantId: string) => void
 }
 
 /**
  * The person pane: each attribute and each group or team that a connector
  * read for this person, for all tools or for one tool.
  */
-export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue }: PersonDrawerProps) {
+export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue, onOpenGrant }: PersonDrawerProps) {
   const [data, setData] = useState<PersonDetail | null>(null)
+  const [residual, setResidual] = useState<ResidualItem[]>([])
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState('all')
 
@@ -110,6 +155,22 @@ export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue }: P
       .catch((err) => {
         if (!cancelled) setError(errorMessage(err))
       })
+    if (person.lifecycle === 'leaver' || person.product === 'leavers') {
+      api
+        .leavers()
+        .then((body) => {
+          if (cancelled) return
+          const match = body.leavers.find(
+            (item) =>
+              (person.person_id && item.person.id === person.person_id) ||
+              (person.email && item.person.email.toLowerCase() === person.email.toLowerCase()),
+          )
+          setResidual(match?.residual ?? [])
+        })
+        .catch(() => {
+          if (!cancelled) setResidual([])
+        })
+    }
     return () => {
       cancelled = true
     }
@@ -209,7 +270,13 @@ export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue }: P
                                 </span>
                               </td>
                               <td className="mono">
-                                {row.group}
+                                {onOpenGrant ? (
+                                  <button type="button" className="link-btn mono" onClick={() => onOpenGrant(row.grant_id)}>
+                                    {row.group}
+                                  </button>
+                                ) : (
+                                  row.group
+                                )}
                                 {row.lifecycle === 'mover' && <span className="list-sub"> (old access)</span>}
                               </td>
                               <td>
@@ -230,6 +297,8 @@ export function PersonDrawer({ person, onClose, onOpenFindings, onOpenIssue }: P
                   </div>
                 )}
               </section>
+
+              {residual.length > 0 && <Residual items={residual} onOpenGrant={onOpenGrant} />}
 
               {data.risks.length > 0 && (
                 <section className="pane-section">

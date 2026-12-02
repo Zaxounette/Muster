@@ -37,7 +37,7 @@ test('at 1024 px the sidebar is a 64 px icon rail, and the page starts at the to
   const rail = await page.locator('.sidebar').boundingBox()
   expect(Math.round(rail!.width)).toBe(64)
   // Labels are hidden but stay the accessible names, with a tooltip.
-  const findings = page.getByRole('tab', { name: /^Tests/ })
+  const findings = page.getByRole('link', { name: /^Tests/ })
   await expect(findings).toBeVisible()
   await expect(findings).toHaveAttribute('title', 'Tests')
   const head = await page.locator('.page-head').boundingBox()

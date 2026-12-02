@@ -129,8 +129,6 @@ export const APP_NAME = 'Muster'
 export const SETTINGS_TABS: Tab[] = [
   'connectors',
   'baselines',
-  'finding-types',
-  'users',
   'api-tokens',
 ]
 

@@ -46,6 +46,7 @@
   color: var(--ink-2);
   cursor: pointer;
   text-align: left;
+  text-decoration: none;
 }
 
 .nav-item:hover {
@@ -53,7 +54,7 @@
   color: var(--ink);
 }
 
-.nav-item[data-selected] {
+.nav-item[aria-current="page"] {
   background: var(--brand-soft);
   color: var(--brand-ink);
 }

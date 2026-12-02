@@ -39,7 +39,7 @@ export async function nav(page: Page, name: string) {
     const backBtn = page.getByRole('button', { name: 'Back to Muster' })
     if ((await backBtn.count()) > 0) await backBtn.click()
   }
-  await page.getByRole('tab', { name: new RegExp(`^${target}`) }).click()
+  await page.locator('aside.sidebar nav').getByRole('link', { name: new RegExp(`^${target}`) }).click()
   if (view) await page.getByRole('radio', { name: new RegExp(`^${view}`) }).click()
 }
 

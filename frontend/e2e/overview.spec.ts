@@ -10,7 +10,7 @@ test('the overview leads with what needs action, and each row opens its root cau
   const triage = page.locator('section.triage')
   await expect(triage.getByText('Needs action')).toBeVisible()
   // Nothing comes before it except a vendor incident banner.
-  const first = page.locator('[role="tabpanel"]:visible > *').first()
+  const first = page.locator('main.main > section').first()
   // M8: Home shows the setup steps first while a necessary step is open.
   await expect(first).toHaveClass(/triage|incident-banner|setup/)
 
@@ -58,8 +58,8 @@ test('the leavers line opens the leaver issues', async ({ page, request }) => {
 test('Core Settings shows Integrations, Baselines, and API tokens only', async ({ page }) => {
   await page.goto('/ui/home')
   await page.getByRole('button', { name: 'Settings' }).click()
-  await expect(page.getByRole('tab', { name: 'Integrations' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Baselines' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'API tokens' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: /^Users/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Integrations' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Baselines' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'API tokens' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Users/ })).toHaveCount(0)
 })

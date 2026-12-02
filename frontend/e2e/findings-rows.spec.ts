@@ -57,7 +57,7 @@ test('Lifecycle and Risks: single filter bar, one badge, and the Overview opens 
   const stuck = overview.needs_action.stuck
   await page.goto('/ui/baseline/findings')
   // The badge is the lifecycle issues past the SLA (M2), the Overview's number.
-  await expect(page.getByRole('tab', { name: new RegExp(`^Tests\\s*${stuck}$`) })).toBeVisible()
+  await expect(page.getByRole('link', { name: new RegExp(`^Tests\\s*${stuck}$`) })).toBeVisible()
   await expect(page.locator('.toolbar').getByRole('button', { name: /^Status\b/ })).toBeVisible()
   await expect(page.locator('.toolbar').getByRole('button', { name: /^Lifecycle\b/ })).toBeVisible()
   await expect(page.locator('.toolbar').getByRole('button', { name: /^Risks\b/ })).toBeVisible()
