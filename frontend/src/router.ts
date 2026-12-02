@@ -32,8 +32,8 @@ export const NAVIGATE_EVENT = 'bw:navigate'
 // Old URLs (/ui/<baseline|leavers>/<page>, old settings names) still open the
 // same view: normalizeLegacyUrl() rewrites them once.
 const PAGES = [
-  'overview', 'findings', 'grants', 'movers', 'coverage', 'people',
-  'exits', 'leaver-findings', 'connectors', 'baselines', 'setup', 'users', 'api-tokens', 'finding-types',
+  'overview', 'findings', 'grants', 'coverage', 'people',
+  'leaver-findings', 'connectors', 'baselines', 'setup', 'api-tokens', 'finding-types',
 ] as const
 export type RoutePage = (typeof PAGES)[number]
 
@@ -44,14 +44,11 @@ const VIEW: Record<RoutePage, { path: string; query?: Record<string, string> }> 
   'leaver-findings': { path: 'tests', query: { lifecycle: 'leavers' } },
   grants: { path: 'access' },
   people: { path: 'people' },
-  movers: { path: 'people', query: { show: 'moved' } },
-  exits: { path: 'people', query: { show: 'left' } },
   coverage: { path: 'reports' },
   setup: { path: 'setup' },
   connectors: { path: 'settings/integrations' },
   baselines: { path: 'settings/baselines' },
   'finding-types': { path: 'settings/checks' },
-  users: { path: 'settings/users' },
   'api-tokens': { path: 'settings/api-tokens' },
 }
 
@@ -113,10 +110,12 @@ export function parseRoute(pathname: string, search: string = window.location.se
       return { ...EMPTY, page, rc: p[1] === 'rc' ? (p[2] ?? null) : null }
     }
     case 'people':
+    case 'movers':
+    case 'exits':
       return {
         ...EMPTY,
         page: 'people',
-        personId: p[1] ?? null,
+        personId: p[0] === 'people' ? (p[1] ?? null) : null,
       }
     case 'access':
       return { ...EMPTY, page: 'grants' }
@@ -131,7 +130,7 @@ export function parseRoute(pathname: string, search: string = window.location.se
   const page = raw && (PAGES as readonly string[]).includes(raw) ? (raw as RoutePage) : null
   return {
     product: p[0],
-    page: page ?? (p[0] === 'leavers' ? 'exits' : 'overview'),
+    page: page ?? (p[0] === 'leavers' ? 'people' : 'overview'),
     rc: (page === 'findings' || page === 'leaver-findings') && p[2] === 'rc' ? (p[3] ?? null) : null,
     personId: page === 'people' ? (p[2] ?? null) : null,
   }
@@ -140,7 +139,7 @@ export function parseRoute(pathname: string, search: string = window.location.se
 /** True for a URL in the old form (it is rewritten once at start). */
 export function isLegacyUrl(pathname: string): boolean {
   const p = parts(pathname)
-  if (p[0] === 'baseline' || p[0] === 'leavers') return true
+  if (p[0] === 'baseline' || p[0] === 'leavers' || p[0] === 'movers' || p[0] === 'exits') return true
   return p[0] === 'settings' && ['connectors', 'finding-types'].includes(p[1] ?? '')
 }
 
@@ -156,7 +155,7 @@ export function buildPath(
   let path = `${BASE}/${view.path}`
   if (page === 'finding-types' && typeId) path += `/${encodeURIComponent(typeId)}`
   if (rc && (page === 'findings' || page === 'leaver-findings')) path += `/rc/${encodeURIComponent(rc)}`
-  if (personId && (page === 'people' || page === 'movers' || page === 'exits')) path += `/${encodeURIComponent(personId)}`
+  if (personId && page === 'people') path += `/${encodeURIComponent(personId)}`
   const query = view.query && !rc ? new URLSearchParams(view.query).toString() : ''
   return path + (query ? `?${query}` : '')
 }
@@ -180,6 +179,9 @@ export function normalizeLegacyUrl(): void {
   const target = buildPath(null, route.page, route.rc, route.personId, route.typeId)
   const [path, query] = target.split('?')
   const params = new URLSearchParams(search)
+  const firstPart = parts(pathname)[0]
+  if (firstPart === 'movers' && !params.has('show')) params.set('show', 'moved')
+  if (firstPart === 'exits' && !params.has('show')) params.set('show', 'left')
   for (const [k, v] of new URLSearchParams(query ?? '')) params.set(k, v)
   const next = params.toString()
   window.history.replaceState(window.history.state, '', path + (next ? `?${next}` : ''))

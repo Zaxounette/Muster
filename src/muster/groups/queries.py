@@ -241,6 +241,7 @@ def list_unified_tests(
     db: Session = Depends(get_db),
     lifecycle: str = Query("all", pattern="^(active|mover|leaver|all)$"),
     status: str | None = None,
+    phase: str | None = Query(None),
     app: str | None = None,
     kind: str = Query("all", pattern="^(access|risk|all)$"),
     q: str | None = None,
@@ -286,11 +287,9 @@ def list_unified_tests(
 
     items: list[dict[str, Any]] = []
 
-    open_access_keys: set[tuple[str, str]] = set()
     for g in group_dicts:
         if g["issue"] != "break":
             continue
-        open_access_keys.add((g["app"], g["lifecycle"]))
         is_unprovable = g["kind"] == "unverifiable" or (g.get("root") or {}).get("status") == "unk"
         row_status = "not_provable" if is_unprovable else "failing"
         t_id = str(g.get("type_id") or g["kind"])
@@ -326,7 +325,7 @@ def list_unified_tests(
         .group_by(Grant.app, Grant.lifecycle)
     ).all()
     for g_app, g_lc, cnt in grant_counts:
-        if (g_app, g_lc) in open_access_keys or cnt <= 0:
+        if cnt <= 0:
             continue
         t_id = _ACCESS_TYPE_IDS.get(g_lc, "baseline_access")
         items.append({
@@ -345,7 +344,7 @@ def list_unified_tests(
             "sla_minutes": None,
             "can_toggle": False,
             "enabled": True,
-            "detail_route": f"/tests/{t_id}",
+            "detail_route": f"/rc/access:{g_lc}:{g_app}",
             "owners": [],
             "summary": f"{cnt} passing in {plugin_app_label(g_app)}",
             "group": "",
@@ -430,7 +429,7 @@ def list_unified_tests(
                 "sla_minutes": None,
                 "can_toggle": True,
                 "enabled": enabled,
-                "detail_route": f"/tests/{t_id}",
+                "detail_route": f"/rc/type:{t_id}:{t_app}",
                 "owners": [],
                 "summary": "Deactivated" if not enabled else (f"{evaluated} passing" if evaluated else "Passing"),
                 "group": "",
@@ -473,6 +472,10 @@ def list_unified_tests(
         wanted_statuses = {s.strip().lower() for s in status.split(",") if s.strip()}
     if wanted_statuses and "all" not in wanted_statuses:
         items = [it for it in items if it["status"] in wanted_statuses]
+    if phase:
+        wanted_phases = {p.strip().lower() for p in phase.split(",") if p.strip()}
+        if wanted_phases and "all" not in wanted_phases:
+            items = [it for it in items if it["phase"] in wanted_phases]
 
     items.sort(
         key=lambda it: (
@@ -491,22 +494,203 @@ def list_unified_tests(
     return {"items": items, "summary": summary}
 
 
+def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
+    parts = gid.split(":", 2)
+    if len(parts) != 3:
+        return None
+    _, lc, g_app = parts
+    if lc not in _ACCESS_TITLES or not g_app:
+        return None
+    from ..connectors.plugin import app_label as plugin_app_label
+    from .detail import logic_for, passing_members_for, sla_history_for
+
+    app_lbl = plugin_app_label(g_app)
+    title = _ACCESS_TITLES[lc]
+    t_id = _ACCESS_TYPE_IDS[lc]
+    group: dict[str, Any] = {
+        "id": gid,
+        "title": title,
+        "line": f"All evaluated {app_lbl} grants match the baseline.",
+        "root": {
+            "kind": "baseline",
+            "name": title,
+            "status": "ok",
+            "detail": None,
+            "evidence": None,
+            "note": None,
+            "upstream": False,
+        },
+        "impacted": [],
+        "app": g_app,
+        "app_label": app_lbl,
+        "group": "",
+        "baseline_id": "",
+        "chain": [],
+        "kind": t_id,
+        "issue": "break",
+        "lifecycle": lc,
+        "phase": "no_sla",
+        "sla_minutes": None,
+        "severity": "low",
+        "computed_severity": "low",
+        "type_id": t_id,
+        "status": "passing",
+        "by_status": {},
+        "assignees": [],
+        "oldest_age_minutes": None,
+        "first_seen": None,
+        "last_seen": None,
+        "vendor_incident": None,
+        "likely_cause": None,
+        "links": [],
+        "members": [],
+        "related": [],
+        "can_toggle": False,
+        "enabled": True,
+        "remedy": None,
+        "finding_type": None,
+    }
+    passing = passing_members_for(db, group)
+    group["passing_members"] = passing
+    group["passing_count"] = len(passing)
+    group["blast_radius"] = {"affected": 0, "expected": len(passing)}
+    group["summary"] = (
+        f"{len(passing)} passing in {app_lbl}."
+        if passing
+        else f"No failing grants in {app_lbl}."
+    )
+    group["what_happened"] = [f"All evaluated {lc} access checks in {app_lbl} are passing."]
+    group["fix"] = []
+    group["logic"] = logic_for(db, group)
+    group["sla_history"] = sla_history_for(db, group)
+    return group
+
+
+def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
+    parts = gid.split(":", 2)
+    if len(parts) != 3:
+        return None
+    _, t_id, t_app = parts
+    if not t_id or not t_app:
+        return None
+    from ..connectors.plugin import app_label as plugin_app_label
+    from ..finding_types import disabled_checks
+    from ..finding_types import get as finding_type
+    from .detail import logic_for, sla_history_for
+
+    ftype = finding_type(t_id)
+    if ftype is None:
+        return None
+    enabled = t_id not in disabled_checks(db)
+    app_lbl = "Core" if t_app == "core" else plugin_app_label(t_app)
+    status = "passing" if enabled else "deactivated"
+    group: dict[str, Any] = {
+        "id": gid,
+        "title": ftype.title,
+        "line": ftype.description,
+        "root": {
+            "kind": t_id,
+            "name": ftype.title,
+            "status": "ok" if enabled else "deactivated",
+            "detail": None,
+            "evidence": None,
+            "note": None,
+            "upstream": False,
+        },
+        "impacted": [],
+        "app": t_app,
+        "app_label": app_lbl,
+        "group": "",
+        "baseline_id": "",
+        "chain": [],
+        "kind": "directory_config",
+        "issue": "risk",
+        "lifecycle": "config",
+        "phase": "no_sla",
+        "sla_minutes": None,
+        "severity": ftype.severity,
+        "computed_severity": ftype.severity,
+        "type_id": t_id,
+        "status": status,
+        "by_status": {},
+        "assignees": [],
+        "blast_radius": {"affected": 0, "expected": 0},
+        "oldest_age_minutes": None,
+        "first_seen": None,
+        "last_seen": None,
+        "vendor_incident": None,
+        "likely_cause": None,
+        "links": [],
+        "members": [],
+        "related": [],
+        "can_toggle": bool(ftype.kind == "type"),
+        "enabled": enabled,
+        "remedy": None,
+        "passing_members": [],
+        "passing_count": 0,
+    }
+    group["finding_type"] = _type_words(group)
+    group["summary"] = (
+        f"{ftype.title} is deactivated."
+        if not enabled
+        else f"{ftype.title} has no open findings in {app_lbl}."
+    )
+    group["what_happened"] = (
+        [ftype.description]
+        if ftype.description
+        else [f"{ftype.title} is {'passing' if enabled else 'deactivated'}."]
+    )
+    group["fix"] = list(ftype.fix)
+    group["logic"] = logic_for(db, group)
+    group["sla_history"] = sla_history_for(db, group)
+    return group
+
+
 @router.get("/finding-groups/{gid}")
 def get_group(
     gid: str,
     db: Session = Depends(get_db),
     _: Principal = Depends(require_permission("findings:read")),
 ) -> dict[str, Any]:
+    if gid.startswith("access:"):
+        synthetic = _synthetic_access_group(db, gid)
+        if synthetic is None:
+            raise HTTPException(status_code=404, detail="root-cause group not found")
+        return synthetic
+    if gid.startswith("type:"):
+        synthetic = _synthetic_type_group(db, gid)
+        if synthetic is None:
+            raise HTTPException(status_code=404, detail="root-cause group not found")
+        return synthetic
+
     incidents = incident_context(db)
     group = _group_dict(db, gid, _group_or_404(db, gid), incidents)
+    from ..connectors.plugin import app_label as plugin_app_label
+    from ..finding_types import disabled_checks
+    from ..finding_types import get as finding_type
+    from ..titles import one_fix, what_happened
+    from .detail import logic_for, passing_members_for, sla_history_for
+
+    group["app_label"] = "Core" if group["app"] == "core" else plugin_app_label(group["app"])
+    if group.get("issue") == "risk":
+        t_id = str(group.get("type_id") or group["kind"])
+        ftype_obj = finding_type(t_id)
+        group["can_toggle"] = bool(ftype_obj and ftype_obj.kind == "type")
+        group["enabled"] = t_id not in disabled_checks(db)
+    else:
+        group["can_toggle"] = False
+        group["enabled"] = True
+
+    sla_min = group.get("sla_minutes")
+    for m in group.get("members") or []:
+        age_min = m.get("age_minutes")
+        m["sla_met"] = (age_min < sla_min) if (sla_min is not None and age_min is not None) else None
+
     # The root cause page (design critique, Next 10).
     group["summary"] = _summary(group)
     group["remedy"] = remedy_for(db, group)
     group["finding_type"] = _type_words(group)
     # M4: "What happened" (3 sentences at most) and one fix list (5 steps at most).
-    from ..titles import one_fix, what_happened
-    from .detail import logic_for, passing_members_for, sla_history_for
-
     ftype = group["finding_type"]
     group["what_happened"] = what_happened(group, ftype["title"] if ftype else None)
     group["fix"] = one_fix(group["remedy"], ftype["fix"] if ftype else None, LAST_STEP)
@@ -517,5 +701,14 @@ def get_group(
     group["logic"] = logic_for(db, group)
     group["sla_history"] = sla_history_for(db, group)
     return group
+
+
+@router.get("/tests/{test_id}")
+def get_unified_test_detail(
+    test_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_permission("findings:read")),
+) -> dict[str, Any]:
+    return get_group(gid=test_id, db=db, _=principal)
 
 

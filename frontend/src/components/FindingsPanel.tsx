@@ -293,11 +293,15 @@ export function FindingsPanel({
   const [viewParam] = useUrlParam('view', 'causes')
   const rawMode = !focusGroup && (viewParam === 'findings' || Boolean(person))
   const [statusParam, setStatusParam] = useUrlParam('status', '')
+  const [phaseParam, setPhaseParam] = useUrlParam('phase', '')
   const [appParam, setAppParam] = useUrlParam('app', '')
   const [ownerParam, setOwnerParam] = useUrlParam('owner', '')
   const [kindParam, setKindParam] = useUrlParam('kind', '')
+  const [issuesParam, setIssuesParam] = useUrlParam('issues', '')
   const [q, setQ] = useUrlParam('q', '')
   const [lifecycleParam] = useUrlParam('lifecycle', 'active')
+
+  const effectiveKindParam = kindParam || (issuesParam === 'risks' ? 'risk' : '')
 
   const apiLifecycle: 'active' | 'mover' | 'leaver' | 'all' =
     product === 'leavers' || lifecycleParam === 'leavers'
@@ -311,7 +315,7 @@ export function FindingsPanel({
   const statusMenu = useMemo(() => parseCsvParam(statusParam, DEFAULT_STATUSES), [statusParam])
   const appMenu = useMemo(() => parseCsvParam(appParam, []), [appParam])
   const ownerMenu = useMemo(() => parseCsvParam(ownerParam, []), [ownerParam])
-  const kindMenu = useMemo(() => parseCsvParam(kindParam, []), [kindParam])
+  const kindMenu = useMemo(() => parseCsvParam(effectiveKindParam, []), [effectiveKindParam])
 
   const [data, setData] = useState<UnifiedTestsResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -331,6 +335,14 @@ export function FindingsPanel({
     return 'all'
   }, [kindMenu])
 
+  const apiPhase = useMemo(() => {
+    const valid = phaseParam
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s === 'stuck' || s === 'transient' || s === 'no_sla')
+    return valid.length > 0 ? valid.join(',') : undefined
+  }, [phaseParam])
+
   useEffect(() => {
     if (focusGroup || rawMode) return
     const controller = new AbortController()
@@ -339,6 +351,7 @@ export function FindingsPanel({
         {
           lifecycle: apiLifecycle,
           status: apiStatus,
+          phase: apiPhase,
           app: appMenu.length > 0 ? appMenu.join(',') : undefined,
           kind: apiKind,
           q: q.trim() || undefined,
@@ -358,27 +371,22 @@ export function FindingsPanel({
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [focusGroup, rawMode, apiLifecycle, apiStatus, appMenu, apiKind, q, version, localReload])
+  }, [focusGroup, rawMode, apiLifecycle, apiStatus, apiPhase, appMenu, apiKind, q, version, localReload])
+
+  const detailId = (row: UnifiedTestRow) =>
+    row.detail_route.startsWith('/rc/') ? row.detail_route.slice(4) : row.id
 
   const detailHref = useCallback(
-    (row: UnifiedTestRow) => {
-      if (row.detail_route.startsWith('/rc/')) {
-        return buildPath(null, product === 'leavers' ? 'leaver-findings' : 'findings', row.detail_route.slice(4))
-      }
-      return buildPath(null, 'finding-types', null, null, row.type_id)
-    },
+    (row: UnifiedTestRow) =>
+      buildPath(null, product === 'leavers' ? 'leaver-findings' : 'findings', detailId(row)),
     [product],
   )
 
   const openDetail = useCallback(
     (row: UnifiedTestRow) => {
-      if (row.detail_route.startsWith('/rc/')) {
-        onFocusGroup?.(row.detail_route.slice(4))
-      } else {
-        onOpenFindingType?.(row.type_id)
-      }
+      onFocusGroup?.(detailId(row))
     },
-    [onFocusGroup, onOpenFindingType],
+    [onFocusGroup],
   )
 
   const toggleTest = async (row: UnifiedTestRow) => {
@@ -409,6 +417,7 @@ export function FindingsPanel({
         version={version}
         canWrite={canWrite}
         canEditSpec={canEditSpec}
+        canManageTests={canManageTests}
         canRetest={canRetest}
         hasFeature={hasFeature}
         me={me}
@@ -447,16 +456,19 @@ export function FindingsPanel({
 
   const hasCustomFilters =
     statusParam !== '' ||
+    phaseParam !== '' ||
     appParam !== '' ||
     ownerParam !== '' ||
-    kindParam !== '' ||
+    effectiveKindParam !== '' ||
     q.trim() !== ''
 
   const clearAllFilters = () => {
     setStatusParam('')
+    setPhaseParam('')
     setAppParam('')
     setOwnerParam('')
     setKindParam('')
+    setIssuesParam('')
     setQ('')
   }
 
@@ -470,8 +482,9 @@ export function FindingsPanel({
     not_provable: 0,
   }
 
-  const filterByStatusChip = (next: string[]) => {
-    setStatusParam(toCsvParam(next, DEFAULT_STATUSES))
+  const filterBySummary = (nextStatus: string[], nextPhase = '') => {
+    setStatusParam(toCsvParam(nextStatus, DEFAULT_STATUSES))
+    setPhaseParam(nextPhase)
   }
 
   return (
@@ -500,7 +513,7 @@ export function FindingsPanel({
             type="button"
             className="summary-cell"
             style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}
-            onClick={() => filterByStatusChip(['failing'])}
+            onClick={() => filterBySummary(['failing'], 'stuck')}
           >
             <span className="eyebrow">Past the SLA</span>
             <div className="summary-big bad">{summary.stuck}</div>
@@ -510,7 +523,7 @@ export function FindingsPanel({
             type="button"
             className="summary-cell"
             style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}
-            onClick={() => filterByStatusChip(['failing'])}
+            onClick={() => filterBySummary(['failing'], '')}
           >
             <span className="eyebrow">Failing</span>
             <div className="summary-big warn">{summary.failing}</div>
@@ -520,7 +533,7 @@ export function FindingsPanel({
             type="button"
             className="summary-cell"
             style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}
-            onClick={() => filterByStatusChip(['passing'])}
+            onClick={() => filterBySummary(['passing'], '')}
           >
             <span className="eyebrow">Passing</span>
             <div className="summary-big ok">{summary.passing}</div>
@@ -530,7 +543,7 @@ export function FindingsPanel({
             type="button"
             className="summary-cell"
             style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}
-            onClick={() => filterByStatusChip(['deactivated'])}
+            onClick={() => filterBySummary(['deactivated'], '')}
           >
             <span className="eyebrow">Deactivated</span>
             <div className="summary-big">{summary.deactivated}</div>
@@ -591,6 +604,7 @@ export function FindingsPanel({
                   { value: 'deactivated', label: 'Deactivated' },
                 ]}
                 selected={statusMenu}
+                defaultSelected={[...DEFAULT_STATUSES]}
                 onChange={(next) => setStatusParam(toCsvParam(next, DEFAULT_STATUSES))}
               />
               <FilterMenu

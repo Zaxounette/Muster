@@ -48,7 +48,7 @@ export interface Finding {
   group_id: string
   kind: string
   severity: Severity
-  status: FindingStatus
+  status: FindingStatus | 'passing' | 'deactivated'
   assignee: string | null
   note: string | null
   age_minutes: number | null
@@ -98,11 +98,12 @@ export interface FindingGroupMember {
   hop: { kind: string; name: string }
   kind: string
   severity: Severity
-  status: FindingStatus
+  status: FindingStatus | 'passing' | 'deactivated'
   age_minutes: number
   assignee: string | null
   note: string | null
   muted_until: string | null
+  sla_met?: boolean | null
 }
 
 export type TriagePhase = 'stuck' | 'transient' | 'no_sla'
@@ -182,7 +183,7 @@ export interface FindingGroup {
   chain: string
   kind: string
   severity: Severity
-  status: FindingStatus
+  status: FindingStatus | 'passing' | 'deactivated'
   by_status: Record<string, number>
   assignees: string[]
   blast_radius: { affected: number; expected: number }
@@ -200,6 +201,8 @@ export interface FindingGroup {
   passing_count?: number
   logic?: TestLogic
   sla_history?: SlaHistory
+  can_toggle?: boolean
+  enabled?: boolean
 }
 
 export interface FindingGroupsResponse {

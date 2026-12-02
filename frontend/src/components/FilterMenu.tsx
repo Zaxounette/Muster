@@ -10,13 +10,14 @@ interface FilterMenuProps {
   label: string
   options: FilterOption[]
   selected: string[]
+  defaultSelected?: string[]
   onChange: (next: string[]) => void
 }
 
 /**
  * Multiselect filter button + menu matching TestsFilters / PeopleFilters.
  */
-export function FilterMenu({ label, options, selected, onChange }: FilterMenuProps) {
+export function FilterMenu({ label, options, selected, defaultSelected, onChange }: FilterMenuProps) {
   const [open, setOpen] = useState(false)
   const [alignRight, setAlignRight] = useState(false)
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -48,7 +49,9 @@ export function FilterMenu({ label, options, selected, onChange }: FilterMenuPro
     }
   }, [open])
 
-  const active = selected.length > 0 && selected.length < options.length
+  const active = defaultSelected
+    ? selected.length !== defaultSelected.length || !defaultSelected.every((v) => selected.includes(v))
+    : selected.length > 0 && selected.length < options.length
   const toggle = (val: string) => {
     if (selected.includes(val)) {
       onChange(selected.filter((x) => x !== val))
@@ -143,8 +146,8 @@ export function FilterMenu({ label, options, selected, onChange }: FilterMenuPro
             <button type="button" className="link-btn" onClick={() => onChange(options.map((o) => o.value))}>
               Select all
             </button>
-            <button type="button" className="link-btn" onClick={() => onChange([])}>
-              Clear
+            <button type="button" className="link-btn" onClick={() => onChange(defaultSelected ?? [])}>
+              {defaultSelected ? 'Reset' : 'Clear'}
             </button>
           </div>
         </div>

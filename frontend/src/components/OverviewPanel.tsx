@@ -153,7 +153,10 @@ function NeedsActionCard({ data, onNavigate, onOpenRootCause }: Omit<OverviewPan
       </table>
       {na.stuck > na.top.length && (
         <div className="triage-more">
-          <AppLink href={findingsHref} onGo={() => onNavigate('findings')}>
+          <AppLink
+            href={`${findingsHref}?status=failing&phase=stuck`}
+            onGo={() => onNavigate('findings', 'status=failing&phase=stuck')}
+          >
             Show all {na.stuck} past-SLA issues
           </AppLink>
         </div>
@@ -344,7 +347,7 @@ export function OverviewPanel({ data, onNavigate, onOpenRootCause, onOpenLeavers
             {(data.needs_action?.risks_open ?? 0) === 1 ? 'is' : 'are'} open. A risk is configuration or an account
             that can cause missing access or a leak.
           </span>
-          <AppLink href={`${href('findings')}?issues=risks`} onGo={() => onNavigate('findings', 'issues=risks')}>
+          <AppLink href={`${href('findings')}?kind=risk`} onGo={() => onNavigate('findings', 'kind=risk')}>
             Open the risks
           </AppLink>
         </div>
@@ -365,7 +368,11 @@ export function OverviewPanel({ data, onNavigate, onOpenRootCause, onOpenLeavers
       )}
 
       <div className="kpis kpis-3">
-        <AppLink href={href('findings')} onGo={() => onNavigate('findings')} className="card kpi kpi-link">
+        <AppLink
+          href={`${href('findings')}?status=failing&phase=transient`}
+          onGo={() => onNavigate('findings', 'status=failing&phase=transient')}
+          className="card kpi kpi-link"
+        >
           <div className="kpi-label">Inside the SLA</div>
           <div className="kpi-value">{transient}</div>
           <div className="kpi-sub">Issues that can still arrive. The system checks them again.</div>

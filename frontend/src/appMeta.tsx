@@ -4,7 +4,6 @@ import type { Overview } from './types'
 
 export type Tab =
   | 'finding-types'
-  | 'users'
   | 'api-tokens'
   | 'setup'
   | 'overview'
@@ -12,8 +11,6 @@ export type Tab =
   | 'findings'
   | 'grants'
   | 'coverage'
-  | 'exits'
-  | 'movers'
   | 'leaver-findings'
   | 'connectors'
   | 'baselines'
@@ -45,18 +42,6 @@ export const PAGES: Record<Tab, { title: string; subtitle: string }> = {
     title: 'Access',
     subtitle: 'Baseline-expected access, verification results, and proof strength.',
   },
-  exits: {
-    title: 'Users',
-    get subtitle() {
-      return `Users synced from ${theIdp()} and connected apps.`
-    },
-  },
-  movers: {
-    title: 'Users',
-    get subtitle() {
-      return `Users synced from ${theIdp()} and connected apps.`
-    },
-  },
   'leaver-findings': {
     title: 'Tests',
     subtitle: 'Continuous access and configuration checks run across every user.',
@@ -72,10 +57,6 @@ export const PAGES: Record<Tab, { title: string; subtitle: string }> = {
   baselines: {
     title: 'Baselines',
     subtitle: 'Define who gets which access, preview changes, and publish new versions.',
-  },
-  users: {
-    title: 'Users',
-    subtitle: 'Local accounts with access to Muster.',
   },
   'api-tokens': {
     title: 'API tokens',
@@ -142,7 +123,7 @@ export const SETTINGS_TABS: Tab[] = [
 
 export const HOME: Tab[] = ['overview', 'setup']
 export const ISSUES: Tab[] = ['findings', 'leaver-findings']
-export const PEOPLE: Tab[] = ['people', 'movers', 'exits']
+export const PEOPLE: Tab[] = ['people']
 export const REPORTS: Tab[] = ['coverage']
 
 export function cadenceLine(cadence: NonNullable<Overview['cadence']>): string {

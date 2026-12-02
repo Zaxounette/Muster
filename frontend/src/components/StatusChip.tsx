@@ -65,7 +65,10 @@ interface TestStatusPillProps {
 
 /** Unified v4 status pill: green Passing, red Failing (past SLA), amber Failing (inside/no SLA). */
 export function TestStatusPill({ status, phase, result }: TestStatusPillProps) {
-  const passing = status === 'closed' || result === 'conformant'
+  if (status === 'deactivated') {
+    return <StatusPill tone="neutral" label="Deactivated" />
+  }
+  const passing = status === 'closed' || status === 'passing' || result === 'conformant'
   const tone: StatusTone = passing ? 'ok' : phase === 'stuck' ? 'bad' : 'warn'
   return <StatusPill tone={tone} label={passing ? 'Passing' : 'Failing'} />
 }

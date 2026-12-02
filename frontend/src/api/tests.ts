@@ -22,6 +22,7 @@ export const testsApi = {
     params: {
       lifecycle?: 'active' | 'mover' | 'leaver' | 'all'
       status?: string
+      phase?: string
       app?: string
       kind?: 'access' | 'risk' | 'all'
       q?: string

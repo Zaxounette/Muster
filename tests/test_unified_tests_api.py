@@ -48,6 +48,40 @@ def test_unified_tests_demo_data_filters_and_sorting(client, monkeypatch) -> Non
         assert len(multi["items"]) > 0
         assert all(it["app"] in {"slack", "workspace"} for it in multi["items"])
         assert all(it["status"] in {"failing", "passing"} for it in multi["items"])
+
+        stuck_only = client.get("/api/v1/tests", params={"status": "failing", "phase": "stuck"}).json()
+        assert len(stuck_only["items"]) > 0
+        assert all(it["status"] == "failing" and it["phase"] == "stuck" for it in stuck_only["items"])
+
+        transient_only = client.get("/api/v1/tests", params={"status": "failing", "phase": "transient"}).json()
+        assert all(it["status"] == "failing" and it["phase"] == "transient" for it in transient_only["items"])
+
+        all_rows = client.get("/api/v1/tests", params={"status": "all"}).json()["items"]
+        assert any(it["id"].startswith("access:") for it in all_rows)
+        assert any(it["id"].startswith("type:") for it in all_rows)
+        assert any(it["status"] == "deactivated" for it in all_rows)
+        for it in all_rows:
+            assert it["detail_route"] == f"/rc/{it['id']}"
+            detail_resp = client.get(f"/api/v1/finding-groups/{it['id']}")
+            assert detail_resp.status_code == 200, f"failed for {it['id']}"
+            detail = detail_resp.json()
+            assert detail["id"] == it["id"]
+            assert "passing_members" in detail
+            assert "logic" in detail
+            assert "sla_history" in detail
+
+        passing_type = next(it for it in all_rows if it["id"].startswith("type:") and it["status"] == "passing")
+        try:
+            assert client.put(f"/api/v1/finding-types/{passing_type['type_id']}/enabled", json={"enabled": False}).status_code == 200
+            deact_detail = client.get(f"/api/v1/finding-groups/{passing_type['id']}")
+            assert deact_detail.status_code == 200
+            assert deact_detail.json()["status"] == "deactivated"
+            assert deact_detail.json()["enabled"] is False
+        finally:
+            s2 = get_session_factory()()
+            s2.execute(delete(CheckSetting).where(CheckSetting.type_id == passing_type["type_id"]))
+            s2.commit()
+            s2.close()
     finally:
         session = get_session_factory()()
         session.execute(delete(CheckSetting).where(CheckSetting.type_id == toggleable["type_id"]))

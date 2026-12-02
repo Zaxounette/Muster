@@ -33,6 +33,7 @@ interface RootCausePageProps {
   version: number
   canWrite: boolean
   canEditSpec: boolean
+  canManageTests?: boolean
   canRetest?: boolean
   hasFeature?: (feature: string) => boolean
   me: string
@@ -57,6 +58,7 @@ export function RootCausePage({
   version,
   canWrite,
   canEditSpec,
+  canManageTests = false,
   canRetest = false,
   hasFeature = () => false,
   me: _me,
@@ -80,6 +82,7 @@ export function RootCausePage({
   const [addToBaseline, setAddToBaseline] = useState(false)
   const [linking, setLinking] = useState(false)
   const [waiverOpen, setWaiverOpen] = useState(false)
+  const [toggling, setToggling] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -214,7 +217,9 @@ export function RootCausePage({
           </h1>
           <div className="rcp-meta">
           <TestStatusPill phase={group.phase} status={group.status} />
-          {group.status !== 'open' && <StatusChip kind="status" value={group.status} />}
+          {group.status !== 'open' && group.status !== 'passing' && group.status !== 'deactivated' && (
+            <StatusChip kind="status" value={group.status} />
+          )}
           {ageText && (
             <span className="muted">
               {label('phase', group.phase)}
@@ -267,6 +272,33 @@ export function RootCausePage({
           {canWrite && actions.includes('assign') && (
             <button type="button" className="btn" onClick={() => setDialog('assign')}>
               Assign
+            </button>
+          )}
+          {canManageTests && group.can_toggle && group.type_id && (
+            <button
+              type="button"
+              className="btn"
+              disabled={toggling}
+              onClick={() => {
+                const next = !(group.enabled ?? group.status !== 'deactivated')
+                setToggling(true)
+                void api
+                  .setCheckEnabled(group.type_id!, next)
+                  .then(() => {
+                    onNotify(
+                      'ok',
+                      next
+                        ? `Activated ${groupTitle(group)}. Runs on the next sync.`
+                        : `Deactivated ${groupTitle(group)}. Open issues close on the next sync.`,
+                    )
+                    setReload((n) => n + 1)
+                    onMutated()
+                  })
+                  .catch((err: unknown) => onNotify('error', errorMessage(err)))
+                  .finally(() => setToggling(false))
+              }}
+            >
+              {(group.enabled ?? group.status !== 'deactivated') ? 'Deactivate' : 'Activate'}
             </button>
           )}
           {more.length > 0 && (
@@ -679,9 +711,9 @@ export function RootCausePage({
                   <div className="empty-inline muted">No SLA history recorded yet.</div>
                 )}
                 <p className="card-sub">
-                  First seen {formatDateTime(group.first_seen)} · {group.members.length} open {plural(group.members.length, 'result')}.
+                  First seen {formatDateTime(group.first_seen)} · {affectedMembers.length} open {plural(affectedMembers.length, 'result')}.
                 </p>
-                {group.members.length > 0 && (
+                {affectedMembers.length > 0 && (
                   <table className="table">
                     <thead>
                       <tr>
@@ -690,12 +722,20 @@ export function RootCausePage({
                       </tr>
                     </thead>
                     <tbody>
-                      {group.members.map((m) => (
-                        <tr key={m.finding_id}>
-                          <td><strong>{m.person.name}</strong></td>
-                          <td>{group.phase === 'stuck' ? 'SLA missed' : 'SLA met'}</td>
-                        </tr>
-                      ))}
+                      {affectedMembers.map((m) => {
+                        const met =
+                          m.sla_met != null
+                            ? m.sla_met
+                            : group.sla_minutes != null && m.age_minutes != null
+                              ? m.age_minutes < group.sla_minutes
+                              : group.phase !== 'stuck'
+                        return (
+                          <tr key={m.finding_id}>
+                            <td><strong>{m.person.name}</strong></td>
+                            <td>{met ? 'SLA met' : 'SLA missed'}</td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 )}

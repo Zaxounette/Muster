@@ -85,6 +85,33 @@ def test_root_cause_detail_passing_logic_and_sla_history(client, monkeypatch) ->
         assert by_date[day_clean.date().isoformat()] == "met"
         assert by_date[day_missed.date().isoformat()] == "missed"
         assert by_date[(now - timedelta(days=10)).date().isoformat()] == "unmonitored"
+
+        # 4. Member-level sla_met on failing access group.
+        assert all(isinstance(m["sla_met"], bool) for m in access_detail["members"])
+
+        # 5. Synthetic passing access:* and passing/deactivated type:* detail resolution.
+        all_tests = client.get("/api/v1/tests", params={"status": "all"}).json()["items"]
+        passing_access = next(it for it in all_tests if it["id"].startswith("access:"))
+        access_syn = client.get(f"/api/v1/finding-groups/{passing_access['id']}")
+        assert access_syn.status_code == 200
+        access_syn_body = access_syn.json()
+        assert access_syn_body["status"] == "passing"
+        assert access_syn_body["can_toggle"] is False
+        assert access_syn_body["passing_count"] == len(access_syn_body["passing_members"])
+        assert access_syn_body["passing_count"] > 0
+        assert access_syn_body["logic"]["kind"] == "access"
+        assert len(access_syn_body["sla_history"]["days"]) == 30
+        assert all(set(d.keys()) == {"date", "status"} for d in access_syn_body["sla_history"]["days"])
+
+        passing_risk = next(it for it in all_tests if it["id"].startswith("type:"))
+        risk_syn = client.get(f"/api/v1/finding-groups/{passing_risk['id']}")
+        assert risk_syn.status_code == 200
+        risk_syn_body = risk_syn.json()
+        assert risk_syn_body["can_toggle"] is True
+        assert risk_syn_body["enabled"] is True
+        assert risk_syn_body["logic"]["kind"] == "risk"
+        assert risk_syn_body["logic"]["check"]["type_id"] == passing_risk["type_id"]
+        assert len(risk_syn_body["sla_history"]["days"]) == 30
     finally:
         session.execute(delete(ReconcileRun).where(ReconcileRun.id.in_(("run-clean-d5", "run-missed-d3"))))
         session.execute(delete(GrantPeriod).where(GrantPeriod.state_hash == "h1"))

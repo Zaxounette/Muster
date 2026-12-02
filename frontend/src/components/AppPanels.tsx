@@ -220,8 +220,6 @@ export function AppPanels({
       )
 
     case 'people':
-    case 'exits':
-    case 'movers':
       return <PeoplePanel version={version} onOpenPerson={setPaneFor} />
 
     case 'grants':
