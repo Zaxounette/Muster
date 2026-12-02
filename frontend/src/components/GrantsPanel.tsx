@@ -198,18 +198,20 @@ export function GrantsPanel({ version, onOpenGrant }: GrantsPanelProps) {
                 <tr
                   key={grant.id}
                   className="clickable"
-                  tabIndex={0}
                   title="Open the access trace"
                   onClick={() => onOpenGrant(grant.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      onOpenGrant(grant.id)
-                    }
-                  }}
                 >
                   <td>
-                    <div className="cell-title">{grant.person.name}</div>
+                    <button
+                      type="button"
+                      className="link-btn cell-title"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onOpenGrant(grant.id)
+                      }}
+                    >
+                      {grant.person.name}
+                    </button>
                     <div className="list-sub">{baselineName(grant.baseline_id)}</div>
                   </td>
                   <td>

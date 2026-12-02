@@ -16,6 +16,7 @@ import { api, errorMessage } from '../api'
 import { formatDateTime, formatRelative, initials } from '../format'
 import type { AccountSession, AuditEvent, Me } from '../types'
 import { label } from '../labels'
+import { FormDialog } from './FormDialog'
 
 type Section = 'profile' | 'sessions' | 'audit'
 
@@ -45,6 +46,7 @@ export function AccountDrawer({
   const [events, setEvents] = useState<AuditEvent[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirmSignOutAll, setConfirmSignOutAll] = useState(false)
 
   const canManage = me.user.id !== null
 
@@ -260,27 +262,35 @@ export function AccountDrawer({
                   type="button"
                   className="btn"
                   disabled={busy}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        'Sign out all sessions? This includes this browser.',
-                      )
-                    ) {
-                      void api
-                        .revokeAllSessions(false)
-                        .then(() => {
-                          onNotify('ok', 'All sessions are signed out')
-                          onSignedOut()
-                        })
-                        .catch((cause: unknown) =>
-                          onNotify('error', errorMessage(cause)),
-                        )
-                    }
-                  }}
+                  onClick={() => setConfirmSignOutAll(true)}
                 >
                   Sign out everywhere
                 </button>
               </div>
+              {confirmSignOutAll && (
+                <FormDialog
+                  title="Sign out all sessions?"
+                  description="This signs out every active session, including this browser."
+                  submitLabel="Sign out everywhere"
+                  pending={busy}
+                  onClose={() => setConfirmSignOutAll(false)}
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    setBusy(true)
+                    void api
+                      .revokeAllSessions(false)
+                      .then(() => {
+                        setConfirmSignOutAll(false)
+                        onNotify('ok', 'All sessions are signed out')
+                        onSignedOut()
+                      })
+                      .catch((cause: unknown) => onNotify('error', errorMessage(cause)))
+                      .finally(() => setBusy(false))
+                  }}
+                >
+                  <p className="muted">You will need to sign in again to continue.</p>
+                </FormDialog>
+              )}
             </section>
           )}
 

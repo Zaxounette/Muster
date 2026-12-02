@@ -57,3 +57,14 @@ test('axe: the baseline editor with the attribute picker open (#61)', async ({ p
   const found = result.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)
   expect(found).toEqual([])
 })
+
+test('axe: open FilterMenu popover on /ui/tests (#64)', async ({ page }) => {
+  await page.goto('/ui/tests')
+  await expect(page.locator('tbody tr').first()).toBeVisible()
+  await page.getByRole('button', { name: /^Status/ }).click()
+  await expect(page.getByRole('listbox')).toBeVisible()
+  await page.waitForTimeout(300)
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  const found = result.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)
+  expect(found).toEqual([])
+})

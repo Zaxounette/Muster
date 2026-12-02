@@ -273,7 +273,6 @@ table.pane-table { min-width: 0; table-layout: auto; }
 @media (max-width: 900px) { /* M7: with the rail, 1024 px keeps the full row */
   /* Tablet: the title on its own line, then people, severity, age, owner, menu. */
   .rc-grid { grid-template-columns: 64px auto minmax(0, 1fr) auto 44px; row-gap: 6px; }
-  .rc-grid-head { display: none; }
   .rc-grid > .rc-text { grid-column: 1 / -1; }
   .rc-grid > .rc-app { display: none; }
   .toolbar .search-field { margin-left: 0; }
@@ -589,6 +588,7 @@ table.pane-table { min-width: 0; table-layout: auto; }
 .fb.on { border-color: var(--brand-line); background: var(--brand-soft); color: var(--brand-ink); }
 .fb .cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: var(--text-sm); font-weight: 600; }
 .pk-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 220px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+.pk-menu.right { left: auto; right: 0; }
 .pk-menu hr { border: 0; border-top: 1px solid var(--line-soft); margin: 6px 4px; }
 .pk-o { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-control); background: transparent; font: inherit; font-size: var(--text-base); font-weight: 500; color: var(--ink-2); cursor: pointer; text-align: left; }
 .pk-o:hover { background: var(--surface-2); }

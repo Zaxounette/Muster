@@ -2,6 +2,11 @@ import { subjectHref, subjectKey } from '../subject'
 import { safeHttpUrl } from '../url'
 import { useEffect, useState } from 'react'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
 import { ApiError, api, errorMessage } from '../api'
 import { formatAge, formatDateTime } from '../format'
 import { label, plural } from '../labels'
@@ -369,17 +374,25 @@ export function RootCausePage({
                 {group.kind === 'unmanaged_account' ? 'Accounts' : 'Results'} · {totalResultsCount}
               </h2>
               {(affectedMembers.length > 0 || passingCount > 0) && (
-                <div className="seg" role="group" aria-label="Result filter">
-                  <button type="button" className={`seg-item${resultFilter === 'all' ? ' on' : ''}`} onClick={() => setResultFilter('all')}>
+                <SegmentedControl
+                  aria-label="Result filter"
+                  className="seg"
+                  value={resultFilter}
+                  onValueChange={(next) => {
+                    if (next) setResultFilter(next as 'all' | 'passing' | 'failing')
+                  }}
+                >
+                  <SegmentedControlIndicator className="seg-indicator" />
+                  <SegmentedControlItem value="all" className="seg-item">
                     All · {totalResultsCount}
-                  </button>
-                  <button type="button" className={`seg-item${resultFilter === 'passing' ? ' on' : ''}`} onClick={() => setResultFilter('passing')}>
+                  </SegmentedControlItem>
+                  <SegmentedControlItem value="passing" className="seg-item">
                     Passing · {passingCount}
-                  </button>
-                  <button type="button" className={`seg-item${resultFilter === 'failing' ? ' on' : ''}`} onClick={() => setResultFilter('failing')}>
+                  </SegmentedControlItem>
+                  <SegmentedControlItem value="failing" className="seg-item">
                     Failing · {affectedMembers.length}
-                  </button>
-                </div>
+                  </SegmentedControlItem>
+                </SegmentedControl>
               )}
               {shared.length > 0 && resultFilter !== 'passing' && <span className="muted">All: {shared.join(' · ')}</span>}
               {(affectedMembers.length > 0 || passingCount > 0) && (
@@ -546,14 +559,22 @@ export function RootCausePage({
             <section className="card rcp-card" aria-labelledby="rcp-ev-head">
               <div className="rcp-people-head">
                 <h2 id="rcp-ev-head">What this test covers</h2>
-                <div className="seg" role="group" aria-label="View">
-                  <button type="button" className={`seg-item${evidenceMode === 'plain' ? ' on' : ''}`} onClick={() => setEvidenceMode('plain')}>
+                <SegmentedControl
+                  aria-label="View"
+                  className="seg"
+                  value={evidenceMode}
+                  onValueChange={(next) => {
+                    if (next) setEvidenceMode(next as 'plain' | 'logic')
+                  }}
+                >
+                  <SegmentedControlIndicator className="seg-indicator" />
+                  <SegmentedControlItem value="plain" className="seg-item">
                     Plain text
-                  </button>
-                  <button type="button" className={`seg-item${evidenceMode === 'logic' ? ' on' : ''}`} onClick={() => setEvidenceMode('logic')}>
+                  </SegmentedControlItem>
+                  <SegmentedControlItem value="logic" className="seg-item">
                     Logic
-                  </button>
-                </div>
+                  </SegmentedControlItem>
+                </SegmentedControl>
               </div>
               {evidenceMode === 'plain' ? (
                 <div style={{ padding: '12px 0' }}>

@@ -1,5 +1,10 @@
 /* Cards ------------------------------------------------------------------- */
 
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .card {
   background: var(--panel);
   border: 1px solid var(--line);

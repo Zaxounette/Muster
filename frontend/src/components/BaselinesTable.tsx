@@ -120,6 +120,7 @@ export function BaselinesTable({ version, writable, onDraft, onCancel, onOpenYam
     setEditing(null)
     onCancel()
   }
+  const editingRow = editing === 'new' ? null : data.baselines.find((b) => b.id === editing) ?? null
 
   return (
     <section className="card">
@@ -143,105 +144,103 @@ export function BaselinesTable({ version, writable, onDraft, onCancel, onOpenYam
         </span>
       </div>
 
-      <div className="bl-table" role="table" aria-label="Baselines">
-        <div className="bl-grid bl-grid-head" role="row">
-          <span role="columnheader">Baseline</span>
-          <span role="columnheader">Who matches</span>
-          <span role="columnheader">Gets</span>
-          <span role="columnheader">Users</span>
-          <span role="columnheader">Failing</span>
-          <span role="columnheader">
-            <span className="sr-only">Actions</span>
-          </span>
-        </div>
-
-        {editing === 'new' && (
-          <BaselineEditor
-            key="new"
-            row={null}
-            apps={allApps}
-            names={data.baselines.map((b) => b.id)}
-            onDraft={onDraft}
-            onClose={close}
-            onNotify={onNotify}
-          />
-        )}
-
-        {data.baselines.map((row) => (
-          <div key={row.id} className={`bl-item${editing === row.id ? ' editing' : ''}`} role="rowgroup">
-            <div className="bl-grid" role="row">
-              <span role="cell" className="bl-name">
-                {writable && row.conditions !== null && editing === null ? (
-                  <button type="button" className="link-btn" onClick={() => setEditing(row.id)}>
-                    {row.id}
-                  </button>
-                ) : (
-                  row.id
-                )}
-              </span>
-              <span role="cell" className="bl-chips">
-                {row.conditions ? (
-                  row.conditions.map((c, i) => (
-                    <span key={`${c.attribute}-${i}`} className="bl-chip-wrap">
-                      {i > 0 && <span className="bl-and">AND</span>}
-                      <span className="bl-chip">{conditionText(c)}</span>
-                    </span>
-                  ))
-                ) : (
-                  <code className="bl-when">{row.when}</code>
-                )}
-              </span>
-              <span role="cell" className="bl-chips bl-gets">
-                {row.grant.map((g, i) => (
-                  <span key={`${g.app}-${g.group}-${i}`} className="bl-chip bl-access">
-                    <ToolIcon tool={toolForApp(g.app)} size={14} />
-                    <span className="sr-only">{appLabel(g.app)}:</span>
-                    {grantText(g)}
-                  </span>
-                ))}
-              </span>
-              <span role="cell" className="bl-num">{row.people}</span>
-              <span role="cell">
-                <span className={`pill ${row.open_findings > 0 ? 'bad' : 'ok'}`}>
-                  <span className="pill-dot" aria-hidden="true" />
-                  {row.open_findings}
-                </span>
-              </span>
-              <span role="cell" className="bl-actions">
-                {editing === row.id ? (
-                  <span className="muted">Editing</span>
-                ) : row.conditions === null ? (
-                  <button type="button" className="btn small" onClick={onOpenYaml} title="This rule needs YAML">
-                    Edit in YAML
-                  </button>
-                ) : (
-                  writable && (
-                    <button
-                      type="button"
-                      className="btn small"
-                      aria-label={`Edit ${row.id}`}
-                      disabled={editing !== null}
-                      onClick={() => setEditing(row.id)}
-                    >
-                      Edit
+      <div className="table-wrap">
+        <table aria-label="Baselines">
+          <thead>
+            <tr>
+              <th>Baseline</th>
+              <th>Who matches</th>
+              <th>Gets</th>
+              <th>Users</th>
+              <th>Failing</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.baselines.map((row) => (
+              <tr key={row.id} className={editing === row.id ? 'editing' : undefined}>
+                <td className="bl-name">
+                  {writable && row.conditions !== null && editing === null ? (
+                    <button type="button" className="link-btn" onClick={() => setEditing(row.id)}>
+                      {row.id}
                     </button>
-                  )
-                )}
-              </span>
-            </div>
-            {editing === row.id && (
-              <BaselineEditor
-                row={row}
-                apps={allApps}
-                names={data.baselines.map((b) => b.id)}
-                onDraft={onDraft}
-                onClose={close}
-                onNotify={onNotify}
-              />
-            )}
-          </div>
-        ))}
+                  ) : (
+                    row.id
+                  )}
+                </td>
+                <td>
+                  <div className="bl-chips">
+                    {row.conditions ? (
+                      row.conditions.map((c, i) => (
+                        <span key={`${c.attribute}-${i}`} className="bl-chip-wrap">
+                          {i > 0 && <span className="bl-and">AND</span>}
+                          <span className="bl-chip">{conditionText(c)}</span>
+                        </span>
+                      ))
+                    ) : (
+                      <code className="bl-when">{row.when}</code>
+                    )}
+                  </div>
+                </td>
+                <td>
+                  <div className="bl-chips bl-gets">
+                    {row.grant.map((g, i) => (
+                      <span key={`${g.app}-${g.group}-${i}`} className="bl-chip bl-access">
+                        <ToolIcon tool={toolForApp(g.app)} size={14} />
+                        <span className="sr-only">{appLabel(g.app)}:</span>
+                        {grantText(g)}
+                      </span>
+                    ))}
+                  </div>
+                </td>
+                <td className="bl-num">{row.people}</td>
+                <td>
+                  <span className={`pill ${row.open_findings > 0 ? 'bad' : 'ok'}`}>
+                    <span className="pill-dot" aria-hidden="true" />
+                    {row.open_findings}
+                  </span>
+                </td>
+                <td className="bl-actions">
+                  {editing === row.id ? (
+                    <span className="muted">Editing</span>
+                  ) : row.conditions === null ? (
+                    <button type="button" className="btn small" onClick={onOpenYaml} title="This rule needs YAML">
+                      Edit in YAML
+                    </button>
+                  ) : (
+                    writable && (
+                      <button
+                        type="button"
+                        className="btn small"
+                        aria-label={`Edit ${row.id}`}
+                        disabled={editing !== null}
+                        onClick={() => setEditing(row.id)}
+                      >
+                        Edit
+                      </button>
+                    )
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
+
+      {editing !== null && (
+        <BaselineEditor
+          key={editing}
+          row={editingRow}
+          apps={allApps}
+          names={data.baselines.map((b) => b.id)}
+          onDraft={onDraft}
+          onClose={close}
+          onNotify={onNotify}
+        />
+      )}
+
       <p className="hint bl-foot">
         This view and Edit as YAML change the same spec. Each publish makes a new version. A rule that this view cannot
         show opens in YAML. A publish from this view writes the YAML again, so comments in the YAML go.
@@ -382,8 +381,8 @@ function BaselineEditor({ row, apps, names, onDraft, onClose, onNotify }: Editor
   }
 
   return (
-    <div className="bl-editor" role="row">
-      <div className="bl-form" role="cell">
+    <div className="bl-editor">
+      <div className="bl-form">
         <label className="form-row bl-name-row">
           <span>Name</span>
           <Input value={name} onValueChange={(v) => setName(v.toLowerCase())} maxLength={80} placeholder="support-l1" />
@@ -508,7 +507,7 @@ function BaselineEditor({ row, apps, names, onDraft, onClose, onNotify }: Editor
         )}
       </div>
 
-      <aside className="bl-effect" role="cell" aria-live="polite">
+      <aside className="bl-effect" aria-live="polite">
         <h3 className="bl-label">Effect of this change</h3>
         {when === null ? (
           <p className="muted">Complete each condition to see who matches.</p>

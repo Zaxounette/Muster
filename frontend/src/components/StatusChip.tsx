@@ -1,4 +1,5 @@
 import { label as labelOf } from '../labels'
+import { StatusPill, type StatusTone } from './StatusPill'
 
 type ChipKind =
   | 'result'
@@ -48,13 +49,8 @@ export function StatusChip({ kind, value, label }: StatusChipProps) {
   if (!value) return null
   const className = CLASSES[kind][value] ?? 'neutral'
   if (kind === 'verification') {
-    const tone = value === 'verified_at_app' ? 'info' : 'neutral'
-    return (
-      <span className={`pill ${tone}`}>
-        {value === 'verified_at_app' && <span className="pill-dot" aria-hidden="true" />}
-        {label ?? labelOf(kind, value)}
-      </span>
-    )
+    const tone: StatusTone = value === 'verified_at_app' ? 'info' : 'neutral'
+    return <StatusPill tone={tone} label={label ?? labelOf(kind, value)} dot={value === 'verified_at_app'} />
   }
   return (
     <span className={`chip ${className}`}>{label ?? labelOf(kind === 'hop' ? 'check' : kind, value)}</span>
@@ -70,11 +66,6 @@ interface TestStatusPillProps {
 /** Unified v4 status pill: green Passing, red Failing (past SLA), amber Failing (inside/no SLA). */
 export function TestStatusPill({ status, phase, result }: TestStatusPillProps) {
   const passing = status === 'closed' || result === 'conformant'
-  const tone = passing ? 'ok' : phase === 'stuck' ? 'bad' : 'warn'
-  return (
-    <span className={`pill ${tone}`}>
-      <span className="pill-dot" aria-hidden="true" />
-      {passing ? 'Passing' : 'Failing'}
-    </span>
-  )
+  const tone: StatusTone = passing ? 'ok' : phase === 'stuck' ? 'bad' : 'warn'
+  return <StatusPill tone={tone} label={passing ? 'Passing' : 'Failing'} />
 }
