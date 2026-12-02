@@ -10,10 +10,11 @@ Every frontend change MUST conform to the Glossary, Canonical Page Blueprints, C
 | Access verification failures | `Access` (kind) / `Failing` (status) | `Breaks`, `Drifts` |
 | Expected / observed entitlements | `Access` / `Resource` | `Grants` (in user-facing labels) |
 | Evaluated directory people | `Users` / `People` | `Subjects`, `Principals` |
+| User lifecycle stages | `Active` / `Leaver` (filter: `All`, `Active`, `Leavers`) | `Mover`, `Movers`, `Config` (on user rows) |
 | Conformant state | `Passing` (`tone="ok"`) | `Conformant`, `OK`, `Healthy` |
 | Drift inside effective SLA window | `Pending` (`tone="warn"`, **no countdown**) | `Failing` (inside SLA), `Syncing`, `In progress`, `22m left` |
 | Breach past SLA or 0-SLA risk | `Failing for Xh Ym` (`tone="bad"`) | Separate `Past the SLA` + `Age` columns |
-| Integration display | `<ToolIcon>` + human name (`Google Cloud (GCP)`, `Okta`) | Raw IDs (`gcp`, `idp`, `workspace`) or text without logo |
+| Integration display | `<ToolIcon>` + `6px` gap + human name (`Google Cloud (GCP)`, `Okta`) | Raw IDs (`gcp`, `idp`, `demo_data`), `"Demo data"` in `Reported by`, or text without logo |
 
 ## 2. Four Canonical Page Blueprints (No Custom Layouts)
 
@@ -30,17 +31,18 @@ Read `.agents/skills/ui-blueprint/SKILL.md` for copy-pasteable JSX skeletons bef
 ### Blueprint C — Full-Width Entity Detail View (`Test Detail`)
 - **Zero sub-pages & zero side rails:** Never create orphan detail pages (such as `FindingTypePage`) or `1/3`-width right-hand metadata rails. All test information lives on one full-width page across `@ui-sdk/react/tabs` (`Results`, `Evidence`, `History`).
 - **Header (`.rcp-head`):**
-  - `<h1>` renders the test title only (no duplicate `28px` `<ToolIcon>` in `<h1>`).
+  - `<h1>` renders the exact same test title shown on `/ui/tests` (no list-vs-detail title mismatch, and no duplicate `28px` `<ToolIcon>` in `<h1>`).
   - `.rcp-actions` renders `Retest now`, `Acknowledge`, `Assign`, `Activate`/`Deactivate`, and `More` — **never** a generic overarching vendor console button.
   - `.rcp-meta` renders on one clean line: `<TestStatusPill>` + `<ToolIcon size={15} /> {appName(app)}` + `Owner` + `Tickets`. Never render `Baseline`, `Past the SLA`, `SLA`, `Scope`, or `Chain` in `.rcp-meta`.
 - **`Results` Tab:**
-  - Top status card: `What happened` + `How to fix` only (or calm `Pending` / `Passing` / `Deactivated` summary). Never render `Observed state and proof` or `Show raw event` on `Results`.
-  - `Evaluated users` table: `SegmentedControl` (`All`, `Failing`, `Pending`, `Passing`) + search + **5 columns**: `User | Lifecycle | Baseline | Resource | Status`.
+  - Top status card: `What happened` (real plain-English explanation, never `<title>.` and never alarmist failure prose inside a green `Passing` card) + `How to fix` only. Never render `Observed state and proof` or `Show raw event` on `Results`.
+  - `Evaluated users` table: `SegmentedControl` (`All`, `Failing`, `Pending`, `Passing`) + search + **5 columns**: `User | Lifecycle | Baseline | Resource | Status` (`Lifecycle` is strictly `Active` or `Leaver`).
+  - `Inspected resources` table (for non-user tenant/object tests): **3 columns**: `Resource | Detail | Status` (`Detail` holds plain-English observation in normal body text; never put a sentence-long note inside a monospace `.rcp-res-link`).
   - **`Resource` Cell Rule (All Rows):** Every row (`Failing`, `Pending`, and `Passing`) MUST render two consistent lines:
-    1. Line 1: Resource name only (no project prefix in the label), linked (`fin-analysts ↗`) to the exact vendor object URL when available.
-    2. Line 2: Consistent `resource_type` (`IAM binding`, `Federation pool`, `Directory group`, `Workspace group`, etc.).
+    1. Line 1: Short resource identifier only (no project prefix or prose paragraph in the label), linked (`fin-analysts ↗`) to the exact vendor object URL **only** when valid for that object type (never pass a user email into a group URL).
+    2. Line 2: Accurate, concise `resource_type` (`IAM binding`, `OAuth grant`, `External member`, `Service account key`, `API token`, `Directory group`, etc. — never repeat the full test title).
 - **`Evidence` Tab:**
-  - Card 1 (`Rule logic`): Plain-language description, metadata `<dl>` (`Kind`, `Integration` with `<ToolIcon>`, `Minimum SLA floor`, `Effective SLAs`, `Test ID` — no `Where in the chain`), and **all** matching baseline definitions for the integration.
+  - Card 1 (`Rule logic`): Plain-language description, metadata `<dl>` (`Kind`, `Integration` with `<ToolIcon>`, `Minimum SLA floor`, `Effective SLAs` for `Active` and `Leaver`, `Test ID` — no `Where in the chain`, and never leak `Demo data`), and **all** matching baseline definitions for the integration.
   - Card 2 (`Run evidence`): 1-row-per-run table (`Run time | Cadence | Result | Evaluated | Summary`). Selecting any past run row updates `Selected run evidence` below with that run's exact step reads and raw payloads.
 - **`History` Tab:**
   - 30-day `SLA met` / `SLA missed` / `Unmonitored` strip (zero duration numbers) + per-user SLA outcome table.
