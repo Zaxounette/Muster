@@ -740,6 +740,17 @@ button.summary-cell:last-child {
   line-height: 32px;
   font-weight: 700;
   margin-top: var(--space-1);
+  white-space: nowrap;
+}
+
+.tool-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-cell svg {
+  flex-shrink: 0;
 }
 
 .summary-big.bad {

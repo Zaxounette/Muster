@@ -10,7 +10,7 @@
 #   step: app_state
 #   updated: '2026-11-30'
 #   fix:
-#   - Grant the integration permission to read admin roles (see README setup).
+#   - Grant the integration read-only permission to list admin roles in your integration settings.
 #   - Run a test read in Integrations. This issue closes after the next full sync that reads admin roles.
 package muster.checks.admin_role_not_read
 

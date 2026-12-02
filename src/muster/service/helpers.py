@@ -132,11 +132,18 @@ def _app_active_emails(session: Session, tenant: str) -> dict[str, frozenset[str
 
 
 def _mover_emails(session: Session, tenant: str) -> frozenset[str]:
-    """#219: emails of active movers (grants in mover lifecycle)."""
+    """#219: emails of active movers (active grants awaiting revocation after role change)."""
+    from sqlalchemy import or_
+
     from ..models import Grant
 
     return frozenset(e for (e,) in session.execute(select(Grant.person_email).where(
-        Grant.tenant == tenant, Grant.lifecycle == "mover")) if e)
+        Grant.tenant == tenant,
+        or_(
+            Grant.lifecycle == "mover",
+            (Grant.lifecycle == "active") & (Grant.expected == "removed"),
+        ),
+    )) if e)
 
 
 def _when_attributes(when: str) -> set[str]:

@@ -106,7 +106,6 @@ def logic_for(db: Session, group: dict[str, Any]) -> dict[str, Any]:
                 "zero_sla": False,
                 "floor_minutes": floor_min,
                 "active_minutes": sla_minutes_for("active", spec, app=target_app, step=root_step, type_id=type_id),
-                "mover_minutes": sla_minutes_for("mover", spec, app=target_app, step=root_step, type_id=type_id),
                 "leaver_minutes": sla_minutes_for("leaver", spec, app=target_app, step=root_step, type_id=type_id),
             },
         }
@@ -133,7 +132,6 @@ def logic_for(db: Session, group: dict[str, Any]) -> dict[str, Any]:
             "zero_sla": True,
             "floor_minutes": 0,
             "active_minutes": 0,
-            "mover_minutes": 0,
             "leaver_minutes": 0,
         },
         "check": {
@@ -152,14 +150,20 @@ def logic_for(db: Session, group: dict[str, Any]) -> dict[str, Any]:
 
 def _current_evidence_payload(db: Session, group: dict[str, Any]) -> tuple[str, int, int, int, str, dict[str, Any]]:
     """Build (status, evaluated, failing, pending, summary, payload_dict) for a test group."""
-    members = [
-        m for m in (group.get("members") or [])
+    all_members = list(group.get("members") or [])
+    user_members = [
+        m for m in all_members
         if not str((m.get("person") or {}).get("id", "")).startswith(("config:", "connector:"))
     ]
+    scope_members = [
+        m for m in all_members
+        if str((m.get("person") or {}).get("id", "")).startswith(("config:", "connector:"))
+    ]
     passing = passing_members_for(db, group)
-    pending_count = sum(1 for m in members if m.get("pending"))
-    failing_count = max(0, len(members) - pending_count)
-    evaluated_count = len(members) + len(passing)
+    active_members = user_members if user_members else scope_members
+    pending_count = sum(1 for m in active_members if m.get("pending"))
+    failing_count = max(0, len(active_members) - pending_count)
+    evaluated_count = len(active_members) + len(passing)
     if group.get("status") == "deactivated":
         status = "deactivated"
     elif group.get("kind") == "unverifiable" or (group.get("root") or {}).get("status") == "unk":
@@ -467,7 +471,7 @@ def sla_history_for(
                         missed_dates.add(d)
 
     finding_ids = [str(m["finding_id"]) for m in (group.get("members") or []) if m.get("finding_id")]
-    if finding_ids and group.get("phase") == "stuck":
+    if finding_ids and (group.get("phase") == "stuck" or group.get("issue") == "risk"):
         findings = db.scalars(
             select(Finding).where(Finding.id.in_(finding_ids))
         ).all()

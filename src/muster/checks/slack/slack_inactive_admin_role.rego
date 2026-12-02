@@ -1,6 +1,6 @@
 # METADATA
 # title: Deactivated Slack accounts that still hold admin flags
-# description: A deactivated Slack account still carries is_admin, is_owner, or is_primary_owner flags.
+# description: A deactivated Slack account still carries admin, owner, or primary owner privileges.
 #   Reactivating the account immediately restores privileged Slack workspace access.
 # custom:
 #   id: slack_inactive_admin_role

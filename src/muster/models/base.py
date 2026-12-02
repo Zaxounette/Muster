@@ -105,7 +105,7 @@ def sla_minutes_for(
 NO_BASELINE = "no-baseline"
 
 PRODUCT_LIFECYCLE: dict[str, tuple[str, ...]] = {
-    "baseline": ("active", "mover", "unmanaged", "unexplained", "config", "connector"),
+    "baseline": ("active", "unmanaged", "unexplained", "config", "connector"),
     "leavers": ("leaver", "connector"),
 }
 PRODUCT_PATTERN = "^(baseline|leavers|all)$"
@@ -116,7 +116,7 @@ def product_lifecycle(product: str) -> tuple[str, ...] | None:
     return PRODUCT_LIFECYCLE.get(product)
 
 
-ACCESS_LIFECYCLES: tuple[str, ...] = ("active", "mover", "leaver")
+ACCESS_LIFECYCLES: tuple[str, ...] = ("active", "leaver")
 RISK_LIFECYCLES: tuple[str, ...] = ("unmanaged", "unexplained", "config", "connector")
 GRANT_KIND_PATTERN = "^(access|risk|all)$"
 

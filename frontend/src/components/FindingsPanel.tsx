@@ -626,10 +626,9 @@ export function FindingsPanel({
                 label="Lifecycle"
                 options={[
                   { value: 'active', label: 'Active' },
-                  { value: 'mover', label: 'Movers' },
                   { value: 'leaver', label: 'Leavers' },
                 ]}
-                selected={apiLifecycle === 'all' ? [] : [apiLifecycle]}
+                selected={apiLifecycle === 'all' ? [] : [apiLifecycle === 'mover' ? 'active' : apiLifecycle]}
                 onChange={(next) => setLifecycleParam(next.length === 1 ? next[0] : 'all')}
               />
               <FilterMenu
@@ -768,11 +767,17 @@ export function FindingsPanel({
                             />
                           </td>
                           <td className="muted">
-                            {row.status === 'failing' || row.status === 'pending'
-                              ? `${row.affected_count} of ${row.evaluated_count || row.affected_count}`
-                              : row.evaluated_count > 0
-                                ? plural(row.evaluated_count, 'user')
-                                : '—'}
+                            {row.evaluated_unit === 'resources'
+                              ? row.status === 'failing' || row.status === 'pending'
+                                ? plural(row.affected_count, 'resource')
+                                : row.evaluated_count > 0
+                                  ? plural(row.evaluated_count, 'resource')
+                                  : '—'
+                              : row.status === 'failing' || row.status === 'pending'
+                                ? `${row.affected_count} of ${row.evaluated_count || row.affected_count}`
+                                : row.evaluated_count > 0
+                                  ? plural(row.evaluated_count, 'user')
+                                  : '—'}
                           </td>
                           <td className="align-right">
                             <RowMenu label={`Actions for ${row.title}`} items={actions} />

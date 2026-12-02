@@ -1,6 +1,6 @@
 # METADATA
 # title: Project-wide SSH keys in Compute Engine metadata
-# description: Compute Engine commonInstanceMetadata defines project-wide ssh-keys that grant direct SSH
+# description: Compute Engine project metadata defines project-wide SSH keys that grant direct SSH
 #   access to virtual machines outside the identity provider, groups, and IAM policies, and persist after
 #   offboarding.
 # custom:

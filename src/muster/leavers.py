@@ -182,8 +182,11 @@ def collect_movers(session: Session, spec: Spec, world: World, now: datetime,
             continue
         if person_key in current:
             continue  # another baseline still grants the same access
-        since = grant.lifecycle_since if grant.lifecycle == "mover" and grant.lifecycle_since else now
-        if grant.lifecycle == "mover" and grant.result == "conformant" and now - since > watch:
+        is_revocation = grant.lifecycle == "mover" or (
+            grant.lifecycle == "active" and grant.expected == "removed"
+        )
+        since = grant.lifecycle_since if is_revocation and grant.lifecycle_since else now
+        if is_revocation and grant.result == "conformant" and now - since > watch:
             continue  # removal proven long ago: stop watching (withdrawn)
         out.append(MoverInput(
             person=person, baseline_id=grant.baseline_id, old_when=baseline.when, target=target,
@@ -252,12 +255,25 @@ def list_movers(db: Session = Depends(get_db),
     from .models import utcnow
 
     now = utcnow()
+    from sqlalchemy import or_
+
     by_person: dict[str, list[Grant]] = {}
-    for grant in db.scalars(select(Grant).where(Grant.tenant == settings.tenant, Grant.lifecycle == "mover")):
+    for grant in db.scalars(
+        select(Grant).where(
+            Grant.tenant == settings.tenant,
+            or_(
+                Grant.lifecycle == "mover",
+                (Grant.lifecycle == "active") & (Grant.expected == "removed"),
+            ),
+        )
+    ):
         by_person.setdefault(grant.person_id, []).append(grant)
     current: dict[str, list[str]] = {}
     for grant in db.scalars(select(Grant).where(
-        Grant.tenant == settings.tenant, Grant.lifecycle == "active", Grant.person_id.in_(list(by_person)),
+        Grant.tenant == settings.tenant,
+        Grant.lifecycle == "active",
+        Grant.expected != "removed",
+        Grant.person_id.in_(list(by_person)),
     )):
         if grant.baseline_id not in current.setdefault(grant.person_id, []):
             current[grant.person_id].append(grant.baseline_id)

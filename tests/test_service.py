@@ -62,7 +62,7 @@ def test_findings_cover_expected_failures():
         kinds = {((f.grant_id or f.risk_id).split(":")[3], f.hop_kind) for f in open_findings}
         # M1: a finding is about an access or a risk, never both.
         assert all(bool(f.grant_id) != bool(f.risk_id) for f in open_findings)
-        assert len(open_findings) == 20
+        assert len(open_findings) == 17
         assert any(kind == "scim" for _, kind in kinds)
         assert any(kind == "iam_binding" for _, kind in kinds)
         assert any(kind == "app_state" for _, kind in kinds)

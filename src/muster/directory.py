@@ -317,7 +317,9 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
         item = entry(key_for(grant.person_id, grant.person_email))
         if grant.lifecycle in ACCESS_LIFECYCLES:
             item["grants"] += 1  # M1: a person's access count is access only
-        item["lifecycles"].add(grant.lifecycle)
+        item["lifecycles"].add(
+            "mover" if (grant.lifecycle == "active" and grant.expected == "removed") else grant.lifecycle
+        )
         if not item["person_id"]:
             item["person_id"] = grant.person_id
             item["name"] = item["name"] or grant.person_name

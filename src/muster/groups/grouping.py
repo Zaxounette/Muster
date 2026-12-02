@@ -35,6 +35,7 @@ from ..models import (
     Grant,
     GrantPeriod,
     HopState,
+    Leaver,
     Risk,
     RiskStep,
     phase_of,
@@ -129,6 +130,7 @@ class _GroupBatchContext:
     target_people: dict[tuple[str, str, str], set[str]]
     changes: list[_ParsedChange]
     problem_starts: dict[str, datetime | None]
+    leaver_ids: set[str]
 
 
 def _group_keys(group: str) -> set[str]:
@@ -278,6 +280,10 @@ def _build_group_context(
                 parsed_changes.append(_ParsedChange(row=row, groups=groups_set, people=people_set))
             problem_starts = _compute_problem_starts(db, change_grant_ids)
 
+    leaver_ids = set(
+        db.scalars(select(Leaver.person_id).where(Leaver.tenant == settings.tenant)).all()
+    )
+
     return _GroupBatchContext(
         now=now,
         spec=spec,
@@ -286,6 +292,7 @@ def _build_group_context(
         target_people=target_people,
         changes=parsed_changes,
         problem_starts=problem_starts,
+        leaver_ids=leaver_ids,
     )
 
 
@@ -305,6 +312,62 @@ def _likely_cause_from_ctx(ctx: _GroupBatchContext, grant: Subject) -> dict[str,
     return None
 
 
+def _resource_type_for_check(type_id: str, app: str, hop_kind: str, kind: str) -> str | None:
+    """Map accurate resource_type sublines by check type_id / subject kind (#88)."""
+    t = (type_id or "").lower()
+    if kind == "unmanaged_account":
+        return "App account"
+    if not t:
+        return None
+    if t == "group_external_members":
+        return "External member"
+    if "oauth" in t or "dwd" in t:
+        return "OAuth grant"
+    if "license" in t:
+        return "App license"
+    if "drive" in t or "shared_file" in t or "public_file" in t:
+        return "Shared file"
+    if "sa_key" in t or "service_account_key" in t:
+        return "Service account key"
+    if "service_account" in t or t.startswith("gcp_sa_"):
+        return "Service account"
+    if "bigquery" in t:
+        return "BigQuery dataset"
+    if "custom_role" in t:
+        return "Custom IAM role"
+    if "bucket" in t or "storage" in t:
+        return "Storage bucket"
+    if "ssh" in t:
+        return "Compute metadata"
+    if "principalset" in t or "federation" in t or "workforce_pool" in t:
+        return "Federation pool"
+    if "iam" in t:
+        return "IAM binding"
+    if "api_token" in t or "api_key" in t:
+        return "API token"
+    if "saml" in t or "inbound_idp" in t or "identity_provider" in t:
+        return "Identity provider"
+    if "mapping" in t:
+        return "Profile mapping"
+    if "import" in t or "hr_" in t:
+        return "Directory import"
+    if "guest" in t:
+        return "Slack guest"
+    if "ou_" in t or t.endswith("_ou"):
+        return "Organizational unit"
+    if "admin" in t or "2sv" in t or "mfa" in t or "break_glass" in t or "waiver" in t:
+        return "Admin account"
+    if "app_owner" in t or "app_deactivation" in t or "direct_app_assignment" in t or "app_group" in t or "scim" in t:
+        return "Connected app"
+    if t.startswith("group_") or t.endswith("_group") or "baseline_group" in t:
+        return "Directory group" if app == "idp" else "Workspace group" if app == "workspace" else "Group"
+    if "unprovisioned" in t or "termination_lag" in t or "dormant" in t or "duplicate_people" in t or "attribute_missing" in t:
+        return "Directory user"
+    if "duplicate_app" in t or "email_mismatch" in t or "placeholder_email" in t:
+        return "App account"
+    return None
+
+
 def resource_link_for(
     spec: Spec,
     *,
@@ -314,7 +377,9 @@ def resource_link_for(
     hop_kind: str = "",
     hop_name: str = "",
     kind: str = "",
+    type_id: str = "",
     fallback_resource: str = "",
+    person_email: str = "",
 ) -> tuple[str, str | None, str]:
     """Return (resource_label, exact_object_deeplink_or_None, resource_type) for an evaluated row."""
     scope: str | None = None
@@ -337,10 +402,13 @@ def resource_link_for(
                 break
 
     base_res = fallback_resource or group_name
+    if base_res == "account" and person_email:
+        base_res = person_email
     label = base_res or scope or ""
 
-    if kind == "unmanaged_account":
-        res_type = "App account"
+    typed_res = _resource_type_for_check(type_id, app, hop_kind, kind)
+    if typed_res:
+        res_type = typed_res
     elif hop_kind == "iam_binding" or (app == "gcp" and binding):
         res_type = "IAM binding"
     elif hop_kind in ("federation", "federation_config") or (app == "gcp" and path == "federation"):
@@ -356,14 +424,12 @@ def resource_link_for(
     elif app == "workspace":
         res_type = "Organizational unit" if expected_ou else "Workspace group"
     elif app == "slack":
-        res_type = "User group" if group_name else "Workspace account"
+        res_type = "User group" if group_name and group_name != "account" else "Workspace account"
     elif app == "github":
         res_type = "Organization role" if role and not group_name else "GitHub team"
-    elif hop_name and hop_name != label:
-        res_type = hop_name
     elif role:
         res_type = "Role assignment"
-    elif group_name:
+    elif group_name and group_name != "account":
         res_type = "Group membership"
     else:
         res_type = "Configuration"
@@ -378,8 +444,10 @@ def resource_link_for(
                 return label, f"https://console.cloud.google.com/iam-admin/iam?project={quote(proj)}{q_param}", res_type
         return label, None, res_type
 
-    if app == "workspace" and group_name:
-        return label, f"https://admin.google.com/ac/groups/{quote(group_name)}", res_type
+    # Only generate /ac/groups/<group> links for actual Workspace groups (never for user emails, OAuth grants, licenses, etc. #88).
+    if app == "workspace" and res_type == "Workspace group" and group_name and group_name != "account":
+        if not (person_email and email_key(group_name) == email_key(person_email)):
+            return label, f"https://admin.google.com/ac/groups/{quote(group_name)}", res_type
 
     return label, None, res_type
 
@@ -403,7 +471,14 @@ def _group_dict(
     root_kind = first.root_kind or first.hop_kind
     grant_ids = [g.id for _, g in members]
     sorted_ids = sorted(grant_ids)
-    root = next((ctx.steps_by_key[(sid, root_kind)] for sid in sorted_ids if (sid, root_kind) in ctx.steps_by_key), None)
+    root = next(
+        (
+            ctx.steps_by_key[(sid, root_kind)]
+            for sid in sorted_ids
+            if (sid, root_kind) in ctx.steps_by_key and ctx.steps_by_key[(sid, root_kind)].status != "ok"
+        ),
+        None,
+    ) or next((ctx.steps_by_key[(sid, root_kind)] for sid in sorted_ids if (sid, root_kind) in ctx.steps_by_key), None)
     root_note = root.note if root else None
     if not root_note and len(grant_ids) > 1:
         for gid_item in grant_ids:
@@ -438,7 +513,16 @@ def _group_dict(
     seen_obs: set[tuple[str, str, str]] = set()
     observed_steps: list[dict[str, Any]] = []
     for (f, g), status in zip(members, statuses, strict=True):
-        m_lc = g.lifecycle
+        is_scope_item = str(g.person_id or "").startswith(("config:", "connector:"))
+        raw_lc = g.lifecycle
+        if is_scope_item:
+            m_lc = "config"
+        elif raw_lc in ("config", "unexplained", "unmanaged", "connector"):
+            m_lc = "leaver" if g.person_id in ctx.leaver_ids else "active"
+        elif raw_lc == "mover":
+            m_lc = "active"
+        else:
+            m_lc = raw_lc
         m_sla = (
             sla_minutes_for(
                 m_lc,
@@ -454,7 +538,26 @@ def _group_dict(
         m_overdue = max(0, f.age_minutes - m_sla) if m_sla is not None else f.age_minutes
         if not m_pending:
             overdue_values.append(m_overdue)
-        raw_res = g.actual if typed else (g.group_name or f.hop_name)
+        # #88: Keep short entity identifier in resource, and plain-English observation in detail.
+        if is_scope_item:
+            raw_res = g.person_name or g.group_name or f.hop_name
+            row_detail = g.actual or None
+            if f.type_id == "mapping_group_expression" and row_detail and row_detail.startswith("properties:"):
+                row_detail = f"Profile mapping expression uses {row_detail}"
+        elif typed:
+            raw_res = g.group_name if (g.group_name and g.group_name != "account") else (g.person_email or g.person_name or g.actual)
+            row_detail = g.actual or None
+        else:
+            raw_res = (
+                g.person_email or g.person_name
+                if (g.group_name == "account" and (g.person_email or g.person_name))
+                else (g.group_name or f.hop_name)
+            )
+            row_detail = (
+                f"{g.app} · {g.group_name}"
+                if g.app != displayed_app and g.group_name and g.group_name != "account"
+                else (g.group_name if g.group_name and g.group_name != "account" else None)
+            )
         res_label, res_url, res_type = resource_link_for(
             ctx.spec,
             app=g.app,
@@ -463,7 +566,9 @@ def _group_dict(
             hop_kind=f.hop_kind,
             hop_name=f.hop_name,
             kind=f.kind,
+            type_id=str(f.type_id or ""),
             fallback_resource=raw_res,
+            person_email=g.person_email or "",
         )
         m_hop = ctx.steps_by_key.get((g.id, root_kind)) or ctx.steps_by_key.get((g.id, f.hop_kind))
         obs_key = (g.baseline_id or "", g.group_name or "", m_hop.detail if m_hop and m_hop.detail else "")
@@ -475,7 +580,7 @@ def _group_dict(
                 "resource_type": res_type,
                 "baseline_id": "" if g.baseline_id == "no-baseline" else (g.baseline_id or ""),
                 "step_name": m_hop.name,
-                "detail": m_hop.detail,
+                "detail": row_detail if is_scope_item and row_detail else m_hop.detail,
                 "evidence": m_hop.evidence,
                 "note": m_hop.note,
                 "raw": getattr(m_hop, "raw", None),
@@ -491,9 +596,7 @@ def _group_dict(
             "resource": res_label,
             "resource_url": res_url,
             "resource_type": res_type,
-            "detail": g.actual if typed else (
-                f"{g.app} · {g.group_name}" if g.app != displayed_app and g.group_name else (g.group_name or None)
-            ),
+            "detail": row_detail,
             "hop": {"kind": f.hop_kind, "name": f.hop_name},
             "kind": f.kind,
             "severity": f.severity,
@@ -512,7 +615,7 @@ def _group_dict(
     phase = min((phase_of(g) for _, g in members), key=lambda p: PHASE_RANK[p])
     sla = (
         sla_minutes_for(
-            first_grant.lifecycle,
+            "active" if first_grant.lifecycle == "mover" else first_grant.lifecycle,
             ctx.spec,
             app=first_grant.app,
             step=root_kind,
@@ -525,9 +628,9 @@ def _group_dict(
     all_no_baseline = all(g.baseline_id == "no-baseline" for _, g in members)
     top_baseline_id = "no-baseline" if all_no_baseline else ""
     top_group = distinct_groups[0] if len(distinct_groups) == 1 else ""
-    lifecycles = sorted({g.lifecycle for _, g in members if g.lifecycle})
+    lifecycles = sorted({m["lifecycle"] for m in member_rows if m["lifecycle"] in ("active", "leaver")})
 
-    # M3: one title for the list, the issue page, and the Overview (baseline-agnostic).
+    # M3 + #89: one consistent title across /ui/tests, breadcrumb, and Test Detail <h1>.
     from ..finding_types import get as finding_type
     from ..titles import issue_title
 
@@ -535,7 +638,7 @@ def _group_dict(
     title, line = issue_title(
         issue=issue_of(first), kind=kind, root_kind=root_kind,
         root_name=root.name if root else first.hop_name, app=displayed_app, group=top_group,
-        short=ftype.short if ftype and ftype.kind == "type" else None,
+        short=ftype.title if ftype and ftype.kind == "type" else None,
         members=[(g.person_id, g.person_name, g.actual if typed else None) for _, g in members],
         impacted=[n for k, n in impacted] if impacted else None,
         baseline_id=top_baseline_id,

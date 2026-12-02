@@ -15,6 +15,7 @@ export interface UnifiedTestRow {
   phase: 'stuck' | 'transient' | 'no_sla'
   affected_count: number
   evaluated_count: number
+  evaluated_unit?: 'users' | 'resources'
   oldest_age_minutes: number | null
   overdue_minutes?: number
   sla_minutes: number | null

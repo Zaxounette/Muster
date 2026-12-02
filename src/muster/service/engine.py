@@ -446,7 +446,9 @@ def _reconcile_locked(
                     age = max(result.age_minutes, int((now - first_seen).total_seconds() // 60))
 
                 leaver = result.lifecycle == "leaver"
-                mover = result.lifecycle == "mover"
+                mover = result.lifecycle == "mover" or (
+                    result.lifecycle == "active" and result.expected == "removed"
+                )
                 if result.result == "drifted" and result.lifecycle not in (UNEXPLAINED, CONFIG):
                     root_step = culprit.caused_by or culprit.kind
                     window = sla_minutes_for(
@@ -514,7 +516,11 @@ def _reconcile_locked(
             grant.actual = result.actual
             grant.updated_at = now
             grant.last_run_id = run_id
-            if grant.lifecycle != result.lifecycle or grant.lifecycle_since is None:
+            if (
+                grant.lifecycle != result.lifecycle
+                or (grant.expected == "removed") != (result.expected == "removed")
+                or grant.lifecycle_since is None
+            ):
                 grant.lifecycle_since = now
             grant.lifecycle = result.lifecycle
             history.observe(grant, result.hops)

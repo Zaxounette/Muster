@@ -61,11 +61,9 @@ type UnifiedResultRow =
 
 function formatLifecycle(lc?: string | null): string {
   if (!lc) return '—'
-  if (lc === 'active') return 'Active'
-  if (lc === 'mover') return 'Mover'
+  if (lc === 'active' || lc === 'mover' || lc === 'config' || lc === 'unexplained') return 'Active'
   if (lc === 'leaver') return 'Leaver'
   if (lc === 'unmanaged') return 'Unmanaged'
-  if (lc === 'config' || lc === 'unexplained') return 'Config'
   return lc
 }
 
@@ -583,15 +581,16 @@ export function RootCausePage({
                     <thead>
                       <tr>
                         <th scope="col">Resource</th>
-                        <th scope="col">Step</th>
+                        <th scope="col">Detail</th>
                         <th scope="col">Status</th>
                       </tr>
                     </thead>
                     <tbody>
                       {scopeMembers.map((m) => {
                         const resHref = safeHttpUrl(m.resource_url)
-                        const resText = m.resource || m.detail || m.person.name
-                        const resType = m.resource_type || m.hop.name
+                        const resText = m.resource || m.person.name || m.group || '—'
+                        const resType = m.resource_type || 'Configuration'
+                        const detailText = m.detail || m.hop.name || '—'
                         return (
                           <tr key={m.finding_id}>
                             <td>
@@ -606,7 +605,7 @@ export function RootCausePage({
                               </div>
                               {resType && <div className="list-sub">{resType}</div>}
                             </td>
-                            <td>{m.hop.name}</td>
+                            <td>{detailText}</td>
                             <td>
                               <TestStatusPill
                                 phase={m.pending ? 'transient' : group.phase}
@@ -793,8 +792,7 @@ export function RootCausePage({
                 <div>
                   <dt>Effective SLAs</dt>
                   <dd>
-                    Active {slaPolicy.active_minutes}m · Mover {slaPolicy.mover_minutes}m · Leaver{' '}
-                    {slaPolicy.leaver_minutes}m
+                    Active {slaPolicy.active_minutes}m · Leaver {slaPolicy.leaver_minutes}m
                   </dd>
                 </div>
               )}
@@ -1047,10 +1045,10 @@ export function RootCausePage({
 
                 <p className="card-sub rcp-hist-meta">
                   {group.first_seen ? `First seen ${formatDateTime(group.first_seen)} · ` : ''}
-                  {plural(affectedMembers.length, 'open result', 'open results')}.
+                  {plural(affectedMembers.length || scopeMembers.length, 'open result', 'open results')}.
                 </p>
 
-                {affectedMembers.length > 0 && (
+                {affectedMembers.length > 0 ? (
                   <div className="table-wrap rcp-hist-table">
                     <table className="table">
                       <thead>
@@ -1082,6 +1080,32 @@ export function RootCausePage({
                       </tbody>
                     </table>
                   </div>
+                ) : (
+                  scopeMembers.length > 0 && (
+                    <div className="table-wrap rcp-hist-table">
+                      <table className="table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Resource</th>
+                            <th scope="col">SLA outcome</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {scopeMembers.map((m) => (
+                            <tr key={m.finding_id}>
+                              <td>
+                                <div className="cell-title mono-sm">{m.resource || m.person.name || '—'}</div>
+                                {m.resource_type && <div className="list-sub">{m.resource_type}</div>}
+                              </td>
+                              <td>
+                                <StatusPill tone="bad" label="SLA missed" />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )
                 )}
               </section>
             )

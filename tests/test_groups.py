@@ -65,8 +65,8 @@ def test_rename_without_caused_by_groups_on_the_failing_hop(client):
 
 def test_groups_are_sorted_and_counted(client):
     body = client.get("/api/v1/finding-groups").json()
-    # Baseline- and lifecycle-agnostic tests (#82): 4 access tests + 5 risk tests = 9.
-    assert body["findings"] == 20
+    # Baseline- and lifecycle-agnostic tests (#82) + non-cloned tenant ConfigIssues (#87): 17 open findings across 9 tests.
+    assert body["findings"] == 17
     assert body["total"] == 9
     assert body["groups"][0]["root"]["kind"] == "push"  # critical and widest first
     findings = client.get("/api/v1/findings", params={"group_id": body["groups"][0]["id"]}).json()

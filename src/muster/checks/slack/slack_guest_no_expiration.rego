@@ -1,6 +1,6 @@
 # METADATA
 # title: Active Slack guests with no expiration date
-# description: An active single-channel or multi-channel Slack guest has no guest_expiration_ts set, granting
+# description: An active single-channel or multi-channel Slack guest has no expiration date set, granting
 #   unbounded external access until manually removed.
 # custom:
 #   id: slack_guest_no_expiration
@@ -39,7 +39,7 @@ deny contains finding if {
 	finding := {
 		"app": "slack",
 		"subject": u.subject,
-		"item": concat("", ["active ", u.guest_kind, " has no guest_expiration_ts"]),
+		"item": concat("", ["Active ", u.guest_kind, " has no expiration date set"]),
 		"raw": u.raw,
 	}
 }

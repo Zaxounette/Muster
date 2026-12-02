@@ -496,7 +496,7 @@ def _mover_context(db: Session, finding_id: str) -> dict[str, Any]:
     grant = db.get(Grant, finding.grant_id) if finding else None
     if finding is None or grant is None or grant.tenant != settings.tenant:
         raise HTTPException(status_code=404, detail="finding not found")
-    if grant.lifecycle != "mover":
+    if not (grant.lifecycle == "mover" or (grant.lifecycle == "active" and grant.expected == "removed")):
         raise HTTPException(status_code=422, detail="Only the old access of a mover can go into a baseline.")
     raw = json.loads(json.dumps(get_spec(db).raw))
     old = next((b for b in raw.get("baselines") or [] if b.get("id") == grant.baseline_id), None)
@@ -514,7 +514,10 @@ def _mover_context(db: Session, finding_id: str) -> dict[str, Any]:
     if target is None:
         raise HTTPException(status_code=409, detail="The spec no longer has this access in the old baseline.")
     current = sorted({g.baseline_id for g in db.scalars(select(Grant).where(
-        Grant.tenant == settings.tenant, Grant.person_id == grant.person_id, Grant.lifecycle == "active",
+        Grant.tenant == settings.tenant,
+        Grant.person_id == grant.person_id,
+        Grant.lifecycle == "active",
+        Grant.expected != "removed",
     ))})
     by_id = {b.get("id"): b for b in raw.get("baselines") or []}
     options = []

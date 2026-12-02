@@ -357,6 +357,6 @@ def evaluate_revocations(spec: Spec, world: World, movers: list[MoverInput], now
             actual=actual,
             age_minutes=age,
             hops=tuple(hops),
-            lifecycle="mover",
+            lifecycle="active",
         ))
     return results

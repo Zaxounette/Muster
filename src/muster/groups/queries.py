@@ -131,7 +131,7 @@ def _group_or_404(db: Session, gid: str) -> list[tuple[Finding, Subject]]:
     return _resolve_group(db, gid)[1]
 
 
-LAST_STEP = "Select Retest now, or wait for the next sync. The page updates when the access arrives."
+LAST_STEP = "Select Retest now, or wait for the next sync to verify the change."
 
 
 def _type_words(group: dict[str, Any]) -> dict[str, Any] | None:
@@ -209,9 +209,20 @@ def _summary(group: dict[str, Any]) -> str:
     says, and who is affected. The type's own words are shown apart."""
     root = group["root"]
     if group["kind"] in ("directory_config", "unexplained_member"):
+        members = list(group.get("members") or [])
+        user_members = [
+            m for m in members
+            if not str((m.get("person") or {}).get("id", "")).startswith(("config:", "connector:"))
+        ]
         n = group["blast_radius"]["affected"]
-        one, many = ("person", "people") if group["kind"] == "unexplained_member" else ("item", "items")
-        return f"1 {one} is affected." if n == 1 else f"{n} {many} are affected."
+        if user_members:
+            u_cnt = len({(m.get("person") or {}).get("id") for m in user_members})
+            return "1 user is affected." if u_cnt == 1 else f"{u_cnt} users are affected."
+        if n == 1 and members:
+            primary = str(members[0].get("resource") or "").strip()
+            if primary:
+                return f"Affects {primary}."
+        return "1 resource is affected." if n == 1 else f"{n} resources are affected."
     parts = [f"{root['name']}: {root['detail']}." if root.get("detail") else f"{root['name']} fails."]
     if root.get("upstream") and group["impacted"]:
         parts.append("This stops the " + ", ".join(h["name"] for h in group["impacted"]) + " step.")
@@ -277,12 +288,41 @@ _ACCESS_TYPE_IDS = {
     "leaver": "baseline_access",
 }
 _NOT_PROVABLE_TYPES = frozenset({"config_not_read", "admin_role_not_read", "connector_stale"})
+_LEAVER_RISK_TYPES = frozenset({
+    "termination_lag",
+    "oauth_token_on_leaver",
+    "sa_key_creator_left",
+    "api_key_creator_left",
+    "app_owner_left",
+    "orphaned_api_token",
+    "slack_guest_orphaned_sponsor",
+    "gcp_deleted_iam_tombstone",
+    "slack_inactive_admin_role",
+    "subaddress_leaver_shadow",
+    "rehire_inherited_access",
+})
+_ACTIVE_RISK_TYPES = frozenset({
+    "missing_app_license",
+    "attribute_missing",
+    "unprovisioned_account",
+    "workspace_ou_mismatch",
+    "direct_app_assignment",
+    "admin_waiver_stale_after_move",
+    "dormant_active_account",
+    "duplicate_people",
+    "duplicate_app_accounts",
+    "email_mismatch",
+    "placeholder_email",
+    "unexplained_member",
+    "extra_app_member",
+    "unused_grant",
+})
 
 
 @router.get("/tests")
 def list_unified_tests(
     db: Session = Depends(get_db),
-    lifecycle: str = Query("all", pattern="^(active|mover|leaver|all)$"),
+    lifecycle: str = Query("all", pattern="^(active|mover|movers|leaver|leavers|all)$"),
     status: str | None = None,
     phase: str | None = Query(None),
     app: str | None = None,
@@ -292,6 +332,10 @@ def list_unified_tests(
 ) -> dict[str, Any]:
     """Unified per-app tests table combining lifecycle access tests and risk/config checks (#62)."""
     del principal
+    if lifecycle in ("mover", "movers"):
+        lifecycle = "active"
+    elif lifecycle == "leavers":
+        lifecycle = "leaver"
     from ..connector_store import effective_settings
     from ..connectors.plugin import app_label as plugin_app_label
     from ..connectors.plugin import discover_plugins, idp_label, selected_ids
@@ -441,20 +485,30 @@ def list_unified_tests(
             else:
                 row_status = "failing"
             affected = g["blast_radius"]["affected"]
-            evaluated = max(eval_by_app.get(r_app, 0), affected)
+            has_user_members = any(
+                not str((m.get("person") or {}).get("id", "")).startswith(("config:", "connector:"))
+                for m in (g.get("members") or [])
+            )
+            evaluated = max(eval_by_app.get(r_app, 0), affected) if has_user_members else affected
+            risk_lcs = set(g.get("lifecycles") or [])
+            if t_id in _LEAVER_RISK_TYPES:
+                risk_lcs.add("leaver")
+            elif t_id in _ACTIVE_RISK_TYPES:
+                risk_lcs.add("active")
             items.append({
                 "id": g["id"],
                 "type_id": t_id,
                 "title": ftype.title if ftype else g["title"],
                 "category": "risk",
-                "lifecycle": "config",
-                "lifecycles": [],
+                "lifecycle": "all" if not risk_lcs else (next(iter(risk_lcs)) if len(risk_lcs) == 1 else "all"),
+                "lifecycles": sorted(risk_lcs),
                 "app": r_app,
                 "app_label": _disp_label(r_app),
                 "status": row_status,
                 "phase": g["phase"],
                 "affected_count": affected,
                 "evaluated_count": evaluated,
+                "evaluated_unit": "users" if has_user_members else "resources",
                 "oldest_age_minutes": g["oldest_age_minutes"],
                 "overdue_minutes": g.get("overdue_minutes", g["oldest_age_minutes"] or 0),
                 "sla_minutes": g["sla_minutes"],
@@ -485,20 +539,25 @@ def list_unified_tests(
             if (t_id, t_app) in risk_by_type_app:
                 continue
             row_status = "passing" if enabled else "deactivated"
-            evaluated = eval_by_app.get(t_app, 0)
+            type_lcs: list[str] = (
+                ["leaver"] if t_id in _LEAVER_RISK_TYPES else ["active"] if t_id in _ACTIVE_RISK_TYPES else []
+            )
+            is_user_check = t_id in _LEAVER_RISK_TYPES or t_id in _ACTIVE_RISK_TYPES
+            evaluated = eval_by_app.get(t_app, 0) if is_user_check else 0
             items.append({
                 "id": f"type:{t_id}:{t_app}",
                 "type_id": t_id,
                 "title": ftype.title,
                 "category": "risk",
-                "lifecycle": "config",
-                "lifecycles": [],
+                "lifecycle": type_lcs[0] if len(type_lcs) == 1 else "all",
+                "lifecycles": type_lcs,
                 "app": t_app,
                 "app_label": _disp_label(t_app),
                 "status": row_status,
                 "phase": "no_sla",
                 "affected_count": 0,
                 "evaluated_count": evaluated,
+                "evaluated_unit": "users" if is_user_check else "resources",
                 "oldest_age_minutes": None,
                 "overdue_minutes": 0,
                 "sla_minutes": None,
@@ -506,14 +565,14 @@ def list_unified_tests(
                 "enabled": enabled,
                 "detail_route": f"/rc/type:{t_id}:{t_app}",
                 "owners": [],
-                "summary": "Deactivated" if not enabled else (f"{evaluated} passing" if evaluated else "Passing"),
+                "summary": "Deactivated" if not enabled else "Passing",
                 "group": "",
             })
 
     if lifecycle != "all":
         items = [
             it for it in items
-            if it["category"] == "risk" or lifecycle in (it.get("lifecycles") or [it["lifecycle"]])
+            if lifecycle in (it.get("lifecycles") or [])
         ]
     if kind != "all":
         items = [it for it in items if it["category"] == kind]
@@ -605,7 +664,7 @@ def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
         "app_label": app_lbl,
         "group": "",
         "baseline_id": "",
-        "lifecycles": ["active", "mover", "leaver"],
+        "lifecycles": ["active", "leaver"],
         "chain": "",
         "kind": t_id,
         "issue": "break",
@@ -720,9 +779,9 @@ def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
         else f"{ftype.title} has no open findings in {app_lbl}."
     )
     group["what_happened"] = (
-        [ftype.description]
-        if ftype.description
-        else [f"{ftype.title} is {'passing' if enabled else 'deactivated'}."]
+        [f"No open issues found in {app_lbl}. {ftype.title} passed on the latest sync."]
+        if enabled
+        else [f"{ftype.title} is deactivated and did not run on the latest sync."]
     )
     group["fix"] = list(ftype.fix)
     group["logic"] = logic_for(db, group)
@@ -773,7 +832,11 @@ def get_group(
     group["finding_type"] = _type_words(group)
     # M4: "What happened" (3 sentences at most) and one fix list (5 steps at most).
     ftype = group["finding_type"]
-    group["what_happened"] = what_happened(group, ftype["title"] if ftype else None)
+    group["what_happened"] = what_happened(
+        group,
+        ftype["title"] if ftype else None,
+        ftype["description"] if ftype else None,
+    )
     group["fix"] = one_fix(group["remedy"], ftype["fix"] if ftype else None, LAST_STEP)
     group["related"] = _related(db, group, incidents)
     passing = passing_members_for(db, group)

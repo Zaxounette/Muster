@@ -48,11 +48,30 @@ test('a test opens full-width Test Detail with Results, Evidence, and History ta
   await expect(page.getByRole('heading', { name: 'Rule logic' })).toBeVisible()
   await expect(page.locator('dl').first()).toContainText('Definition updated')
   await expect(page.locator('dl').first()).toContainText('Google Workspace')
+  await expect(page.locator('body')).not.toContainText('Demo data')
   await expect(page.getByRole('heading', { name: 'Run evidence' })).toBeVisible()
 
-  // Breadcrumb goes back to Tests.
+  // #88/#89: Results tab has Resource | Detail | Status (no broken /ac/groups/<email> link) and matching <h1>.
+  await page.getByRole('tab', { name: 'Results' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Baseline groups with external members' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Detail' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Step' })).toHaveCount(0)
+  await expect(page.locator('a[href*="/ac/groups/jo"]')).toHaveCount(0)
+  await expect(page.getByText('External member', { exact: true })).toBeVisible()
+
+  // #89: History tab shows open result count and SLA missed on failing Risk tests.
+  await page.getByRole('tab', { name: 'History' }).click()
+  await expect(page.getByText('1 open result.')).toBeVisible()
+  await expect(page.getByText('SLA missed').first()).toBeVisible()
+
+  // Breadcrumb goes back to Tests; Lifecycle filter has Active & Leavers (no Movers).
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Tests' }).click()
   await expect(page).toHaveURL(/\/ui\/tests$/)
+  await page.getByRole('button', { name: /^Lifecycle\b/ }).click()
+  await expect(page.getByRole('option', { name: 'Active' })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Leavers' })).toBeVisible()
+  await expect(page.getByRole('option', { name: /Mover/i })).toHaveCount(0)
+  await page.keyboard.press('Escape')
 })
 
 test('a root cause shows its issue summary on Results and full logic on Evidence', async ({ page }) => {

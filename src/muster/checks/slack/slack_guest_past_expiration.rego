@@ -1,6 +1,6 @@
 # METADATA
 # title: Active Slack guests past their expiration date
-# description: An active Slack guest has a guest_expiration_ts in the past, yet the account is still not
+# description: An active Slack guest has an expiration date in the past, yet the account is still not
 #   deactivated.
 # custom:
 #   id: slack_guest_past_expiration

@@ -54,11 +54,12 @@ export function AppSidebar({
     (tab) => (!tab.permission || can(tab.permission)) && (!tab.feature || hasFeature(tab.feature)),
   )
 
-  const navLink = (target: Tab, title: string, isActive: boolean, children: React.ReactNode) => (
+  const navLink = (target: Tab, title: string, isActive: boolean, children: React.ReactNode, ariaLabel?: string) => (
     <a
       className="nav-item"
       href={buildPath(product, target)}
       title={title}
+      aria-label={ariaLabel}
       aria-current={isActive ? 'page' : undefined}
       onClick={inApp(() => onNavigate(target))}
     >
