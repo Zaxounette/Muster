@@ -1,6 +1,6 @@
 import { PushMapping } from './PushMapping'
 import { ConnectorConfigForm } from './ConnectorConfigForm'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Drawer,
   DrawerBackdrop,
@@ -9,8 +9,9 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from '@ui-sdk/react/drawer'
+import { api } from '../api'
 import { formatDateTime, formatRelative } from '../format'
-import type { Connector, ConnectorCapability, ConnectorCheck } from '../types'
+import type { Connector, ConnectorBootstrap, ConnectorCapability, ConnectorCheck } from '../types'
 import { ConnectorLogo, ConnectorStatusPill } from './ConnectorBits'
 import { appLabel, label } from '../labels'
 
@@ -101,6 +102,29 @@ export function ConnectorDrawer({
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [connector, onClose])
+
+  const [bootstrap, setBootstrap] = useState<ConnectorBootstrap | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    setCopied(false)
+    if (!connector) {
+      setBootstrap(null)
+      return
+    }
+    let cancelled = false
+    api
+      .connectorBootstrap(connector.id)
+      .then((res) => {
+        if (!cancelled) setBootstrap(res.bootstrap ?? null)
+      })
+      .catch(() => {
+        if (!cancelled) setBootstrap(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [connector])
 
   const test = connector?.last_test ?? null
   const declared = new Set(connector?.capabilities.map((cap) => cap.key) ?? [])
@@ -280,6 +304,67 @@ export function ConnectorDrawer({
                   onError={onError ?? (() => undefined)}
                 />
               </div>
+            )}
+
+            {bootstrap && (
+              <details key={`bootstrap-${connector.id}`} className="aside-box" open={!connector.enabled}>
+                <summary>
+                  <strong>Quick setup (zero-trust)</strong>{' '}
+                  <span className="tag">{bootstrap.estimated_time}</span>
+                </summary>
+                <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
+                  <strong>{bootstrap.title}</strong>
+                  <p className="hint">{bootstrap.summary}</p>
+                  {bootstrap.action_url && (
+                    <div>
+                      <a
+                        className="btn small primary"
+                        href={bootstrap.action_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {bootstrap.action_label || 'Open setup'}
+                      </a>
+                    </div>
+                  )}
+                  {bootstrap.steps.length > 0 && (
+                    <ol style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
+                      {bootstrap.steps.map((step, idx) => (
+                        <li key={idx}>{step}</li>
+                      ))}
+                    </ol>
+                  )}
+                  {bootstrap.snippet && (
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <span className="hint">{bootstrap.snippet_language || 'snippet'}</span>
+                        <button
+                          type="button"
+                          className="btn small"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(bootstrap.snippet ?? '').then(() => {
+                              setCopied(true)
+                              setTimeout(() => setCopied(false), 2000)
+                            })
+                          }}
+                        >
+                          {copied ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                      <pre style={{ margin: 0, padding: 10, overflowX: 'auto', fontSize: 'var(--text-xs)', borderRadius: 'var(--radius-btn)', border: '1px solid var(--line)', background: 'var(--panel)' }}>
+                        <code>{bootstrap.snippet}</code>
+                      </pre>
+                    </div>
+                  )}
+                  {bootstrap.notes && bootstrap.notes.length > 0 && (
+                    <ul className="hint" style={{ margin: 0, paddingLeft: 18 }}>
+                      {bootstrap.notes.map((note, idx) => (
+                        <li key={idx}>{note}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </details>
             )}
 
             <div className="aside-box">

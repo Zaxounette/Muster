@@ -6,6 +6,7 @@ import type {
   BaselineOptions,
   BaselinesResponse,
   Connector,
+  ConnectorBootstrap,
   ConnectorMapping,
   ConnectorSaveRequest,
   ConnectorSaveResult,
@@ -21,6 +22,11 @@ import { request } from './client'
 
 export const settingsApi = {
   connectors: () => request<ConnectorsResponse>('/connectors'),
+
+  connectorBootstrap: (pluginId: string) =>
+    request<{ plugin_id: string; bootstrap: ConnectorBootstrap | null }>(
+      `/connectors/${encodeURIComponent(pluginId)}/bootstrap`,
+    ),
 
   connectorMapping: (id: string) =>
     request<ConnectorMapping>(`/connectors/${encodeURIComponent(id)}/mapping`),

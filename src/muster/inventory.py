@@ -381,6 +381,20 @@ def get_connector(
     raise HTTPException(status_code=404, detail="unknown connector")
 
 
+@router.get("/connectors/{plugin_id}/bootstrap")
+def get_bootstrap(
+    plugin_id: str,
+    _: Principal = Depends(require_permission("connectors:read")),
+) -> dict[str, Any]:
+    """Return zero-trust quick-setup bootstrapper metadata for a connector."""
+    from .connector_bootstrappers import bootstrap_for
+    from .connectors.plugin import discover_plugins
+
+    if plugin_id not in discover_plugins():
+        raise HTTPException(status_code=404, detail="unknown connector")
+    return {"plugin_id": plugin_id, "bootstrap": bootstrap_for(plugin_id)}
+
+
 @router.get("/connectors/{plugin_id}/mapping")
 def get_mapping(
     plugin_id: str,

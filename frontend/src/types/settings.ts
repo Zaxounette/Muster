@@ -86,6 +86,18 @@ export interface ConnectorMapping {
   error: string | null
 }
 
+export interface ConnectorBootstrap {
+  title: string
+  summary: string
+  estimated_time: string
+  action_url?: string | null
+  action_label?: string | null
+  snippet?: string | null
+  snippet_language?: string | null
+  steps: string[]
+  notes?: string[]
+}
+
 export interface Connector {
   id: string
   label: string
