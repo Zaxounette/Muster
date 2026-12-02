@@ -77,10 +77,12 @@ interface BaselinesTableProps {
   /** The editor closed without a draft: drop any draft. */
   onCancel: () => void
   onOpenYaml: () => void
+  onDiscover?: () => void
+  discoverLoading?: boolean
   onNotify: (kind: 'ok' | 'error', text: string) => void
 }
 
-export function BaselinesTable({ version, writable, onDraft, onCancel, onOpenYaml, onNotify }: BaselinesTableProps) {
+export function BaselinesTable({ version, writable, onDraft, onCancel, onOpenYaml, onDiscover, discoverLoading = false, onNotify }: BaselinesTableProps) {
   const [data, setData] = useState<BaselinesResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [apps, setApps] = useState<string[]>([])
@@ -125,6 +127,11 @@ export function BaselinesTable({ version, writable, onDraft, onCancel, onOpenYam
         <h2 className="card-title">Baselines</h2>
         <span className="card-sub">Rules mapping user attributes to expected access.</span>
         <span className="bl-head-actions">
+          {onDiscover && (
+            <button type="button" className="btn" disabled={discoverLoading} onClick={onDiscover}>
+              {discoverLoading ? 'Discovering…' : 'Discover baselines'}
+            </button>
+          )}
           <button type="button" className="btn" onClick={onOpenYaml}>
             Edit as YAML
           </button>

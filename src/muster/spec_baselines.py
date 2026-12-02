@@ -250,6 +250,24 @@ class DraftRequest(BaseModel):
     remove: bool = False
 
 
+@baselines_router.get("/discover")
+def discover_baselines_route(
+    min_confidence: float = Query(0.7, ge=0.5, le=1.0),
+    min_cohort_size: int = Query(2, ge=1, le=50),
+    db: Session = Depends(get_db),
+    _: Principal = Depends(require_permission("spec:read")),
+) -> dict[str, Any]:
+    """Discover candidate baselines from active DirectoryAccount memberships."""
+    from .baseline_discovery import discover_baselines_report
+
+    return discover_baselines_report(
+        db,
+        settings.tenant,
+        min_confidence=min_confidence,
+        min_cohort_size=min_cohort_size,
+    )
+
+
 @baselines_router.get("/attributes")
 def attribute_list(
     db: Session = Depends(get_db),

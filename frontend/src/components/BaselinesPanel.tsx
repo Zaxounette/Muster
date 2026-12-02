@@ -5,7 +5,7 @@ import { formatDateTime } from '../format'
 import { BaselinesTable } from './BaselinesTable'
 import { useUrlParam } from '../router'
 import { toolForApp } from '../tools'
-import type { LiveSpec, SpecAccessRow, SpecDiff, SpecVersionInfo } from '../types'
+import type { DiscoverBaselinesResponse, DiscoveredBaseline, LiveSpec, SpecAccessRow, SpecDiff, SpecVersionInfo } from '../types'
 import { ToolIcon } from './ToolIcon'
 import { appLabel as appName, label } from '../labels'
 
@@ -46,6 +46,10 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
   const [mode, setMode] = useUrlParam('mode', 'list')
   // What the structured editor drafted, for the preview's heading.
   const [drafted, setDrafted] = useState<string | null>(null)
+  const [discovered, setDiscovered] = useState<DiscoverBaselinesResponse | null>(null)
+  const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [discovering, setDiscovering] = useState(false)
+  const [addingId, setAddingId] = useState<string | null>(null)
   const previewTop = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -147,6 +151,40 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
     }
   }
 
+  const runDiscovery = async () => {
+    setDiscoverOpen(true)
+    setDiscovering(true)
+    setError(null)
+    try {
+      setDiscovered(await api.discoverBaselines())
+    } catch (err) {
+      onNotify('error', errorMessage(err))
+    } finally {
+      setDiscovering(false)
+    }
+  }
+
+  const addDiscoveredToDraft = async (candidate: DiscoveredBaseline) => {
+    setAddingId(candidate.id)
+    setError(null)
+    try {
+      const res = await api.baselineDraft(candidate.id, {
+        when: candidate.when,
+        grant: candidate.grants.map((g) => ({ app: g.app, group: g.group, role: g.role })),
+      })
+      setRestoreFrom(null)
+      setDrafted(`Added discovered baseline ${candidate.id}`)
+      setDraft(res.yaml)
+      setDiff(null)
+      await preview(res.yaml)
+      previewTop.current?.scrollIntoView({ block: 'start' })
+    } catch (err) {
+      onNotify('error', errorMessage(err))
+    } finally {
+      setAddingId(null)
+    }
+  }
+
   if (!live) {
     return error ? (
       <div className="error-box">
@@ -201,8 +239,96 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
               changeDraft(live.yaml)
             }}
             onOpenYaml={() => setMode('yaml')}
+            onDiscover={() => void runDiscovery()}
+            discoverLoading={discovering}
             onNotify={onNotify}
           />
+          {discoverOpen && (
+            <section className="card" aria-label="Discovered baselines">
+              <div className="card-head">
+                <h2 className="card-title">Discovered baselines</h2>
+                <span className="card-sub">
+                  {discovered
+                    ? `${discovered.summary.total_candidates} candidate(s) from ${discovered.summary.active_people} active users · ${discovered.summary.uncovered_candidates} uncovered`
+                    : 'Analyzing active directory cohorts and app memberships…'}
+                </span>
+                <span className="bl-head-actions">
+                  <button type="button" className="btn small ghost" onClick={() => setDiscoverOpen(false)}>
+                    Close
+                  </button>
+                </span>
+              </div>
+              {discovering && !discovered && <div className="panel-state">Discovering baselines…</div>}
+              {discovered && discovered.candidates.length === 0 && (
+                <p className="hint">No cohorts met the minimum size and confidence threshold.</p>
+              )}
+              {discovered && discovered.candidates.length > 0 && (
+                <ul className="pane-list">
+                  {discovered.candidates.map((candidate) => (
+                    <li key={candidate.id} className="pane-row">
+                      <div className="pane-row-head">
+                        <strong>{candidate.id}</strong>
+                        <span className="pill ok">
+                          {Math.round(candidate.confidence * 100)}% · {candidate.cohort_size} users
+                        </span>
+                        {candidate.already_covered && <span className="tag">Already covered</span>}
+                        {writable && (
+                          <button
+                            type="button"
+                            className="btn small primary"
+                            disabled={addingId === candidate.id}
+                            onClick={() => void addDiscoveredToDraft(candidate)}
+                          >
+                            {addingId === candidate.id ? 'Adding…' : 'Add to draft'}
+                          </button>
+                        )}
+                      </div>
+                      <p className="mono">{candidate.when}</p>
+                      <div className="person-tags">
+                        {candidate.grants.map((g) => (
+                          <span key={`${g.app}/${g.group}`} className="tag">
+                            {appName(g.app)}/{g.group} ({Math.round(g.confidence * 100)}% · {g.matched_count}/{g.cohort_size})
+                          </span>
+                        ))}
+                      </div>
+                      {candidate.grants.map((g) => (
+                        <div key={`details-${g.app}-${g.group}`}>
+                          {g.missing_users.length > 0 && (
+                            <details>
+                              <summary className="warn-text">
+                                {g.missing_users.length} missing from {appName(g.app)}/{g.group} — likely broken onboarding
+                              </summary>
+                              <ul className="hint">
+                                {g.missing_users.map((u) => (
+                                  <li key={u.email}>
+                                    {u.name} ({u.email})
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
+                          {g.outlier_users.length > 0 && (
+                            <details>
+                              <summary className="hint">
+                                {g.outlier_users.length} outside rule in {appName(g.app)}/{g.group} — likely stale movers
+                              </summary>
+                              <ul className="hint">
+                                {g.outlier_users.map((u) => (
+                                  <li key={u.email}>
+                                    {u.name} ({u.email})
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
+                        </div>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
           {error && (
             <div className="error-box">
               <span>{error}</span>

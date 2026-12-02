@@ -323,6 +323,41 @@ export interface BaselineMatch {
   attributes: Record<string, string[]>
 }
 
+export interface DiscoveredUser {
+  email: string
+  name: string
+}
+
+export interface DiscoveredGrant {
+  app: string
+  group: string
+  role: string
+  confidence: number
+  matched_count: number
+  cohort_size: number
+  missing_users: DiscoveredUser[]
+  outlier_users: DiscoveredUser[]
+}
+
+export interface DiscoveredBaseline {
+  id: string
+  when: string
+  cohort_size: number
+  confidence: number
+  already_covered: boolean
+  grants: DiscoveredGrant[]
+  yaml_snippet: string
+}
+
+export interface DiscoverBaselinesResponse {
+  candidates: DiscoveredBaseline[]
+  summary: {
+    active_people: number
+    total_candidates: number
+    uncovered_candidates: number
+  }
+}
+
 /** First-run setup checklist (design critique, Later 13). */
 export interface SetupPlugin {
   id: string
