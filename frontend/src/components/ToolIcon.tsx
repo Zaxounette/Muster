@@ -48,16 +48,16 @@ function Mark({ tool }: { tool: Tool }) {
       // An identity provider the product has no mark for: a person badge, not "?".
       return (
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect width="24" height="24" rx="6" fill="#475467" />
-          <circle cx="12" cy="9.5" r="3.4" fill="#fff" />
-          <path d="M5.8 18.5c.9-3 3.3-4.5 6.2-4.5s5.3 1.5 6.2 4.5" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
+          <rect width="24" height="24" rx="6" fill="var(--muted)" />
+          <circle cx="12" cy="9.5" r="3.4" fill="var(--on-brand)" />
+          <path d="M5.8 18.5c.9-3 3.3-4.5 6.2-4.5s5.3 1.5 6.2 4.5" fill="none" stroke="var(--on-brand)" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
       )
     default:
       return (
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" fill="#e4e7ec" />
-          <text x="12" y="16.5" textAnchor="middle" fontSize="12" fontWeight="700" fill="#667085" fontFamily="system-ui, sans-serif">?</text>
+          <circle cx="12" cy="12" r="10" fill="var(--line)" />
+          <text x="12" y="16.5" textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--muted)" fontFamily="system-ui, sans-serif">?</text>
         </svg>
       )
   }

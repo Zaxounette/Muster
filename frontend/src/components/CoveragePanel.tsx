@@ -132,8 +132,8 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections, canMana
             )}
           </div>
           <div className="prop-bar" aria-hidden="true">
-            <span style={{ width: `${provenPct}%`, background: 'var(--brand)' }} />
-            <span style={{ width: `${weakerPct}%`, background: '#93c5fd' }} />
+            <span className="cov-proven" style={{ width: `${provenPct}%` }} />
+            <span className="cov-weaker" style={{ width: `${weakerPct}%` }} />
           </div>
         </div>
         <div className="card kpi">
@@ -321,7 +321,7 @@ function BacklogCard({ title, sub, empty, items, grants, onOpenGrant, onOpenConn
                     ))}
                   </span>
                   {onOpenConnections && (
-                    <button type="button" className="btn small" style={{ marginLeft: 'auto' }} onClick={onOpenConnections}>
+                    <button type="button" className="btn small push-right" onClick={onOpenConnections}>
                       Open Integrations
                     </button>
                   )}

@@ -127,7 +127,7 @@ export function FilterMenu({ label, options, selected, onChange }: FilterMenuPro
                 >
                   <span className={`cb${isSel ? ' on' : ''}`} aria-hidden="true">
                     {isSel && (
-                      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2.4">
+                      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.4">
                         <path d="M2.5 6.2l2.2 2.2 4.8-5" />
                       </svg>
                     )}

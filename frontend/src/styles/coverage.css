@@ -72,8 +72,8 @@
   position: absolute;
   bottom: calc(100% + 8px);
   transform: translateX(-50%);
-  background: var(--ink);
-  color: var(--on-brand);
+  background: var(--surface-tooltip);
+  color: var(--text-on-tooltip);
   font-size: var(--text-sm);
   border-radius: var(--radius-control);
   padding: 6px 9px;
@@ -84,6 +84,8 @@
   z-index: 2;
   box-shadow: var(--shadow);
 }
+.cov-proven { background: var(--brand); }
+.cov-weaker { background: var(--cov-weaker); }
 
 .cov-total { font-size: var(--text-sm); color: var(--muted); text-align: right; }
 
@@ -255,7 +257,7 @@
 .disclose-people li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: var(--text-sm); }
 .disclose-risks { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-sm); }
 .disclose-risks li { display: flex; gap: 8px; align-items: baseline; }
-.warn-text { color: var(--warn) !important; font-weight: 600; }
+.disclose .warn-text { color: var(--warn); font-weight: 600; }
 
 .disclose section.disclose-consequence { border-color: var(--warn-line); background: var(--warn-bg); }
 .disclose section.disclose-consequence h4 { color: var(--warn); }

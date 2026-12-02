@@ -68,3 +68,12 @@ test('axe: open FilterMenu popover on /ui/tests (#64)', async ({ page }) => {
   const found = result.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)
   expect(found).toEqual([])
 })
+
+test('axe: dark theme has zero WCAG 2.1 AA violations on /ui/ and /ui/tests (#66)', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('muster_theme', 'dark')
+    document.documentElement.dataset.theme = 'dark'
+  })
+  await audit(page, '/ui/home', '.page-title')
+  await audit(page, '/ui/tests', 'tbody tr')
+})

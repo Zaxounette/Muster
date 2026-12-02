@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
 import { BrandMark, Wordmark } from './BrandMark'
 import type { FormEvent } from 'react'
 import { api, errorMessage } from '../api'
+import { useTheme, type ThemePreference } from '../theme'
 import type { AuthConfig } from '../types'
 
 interface LoginScreenProps {
@@ -23,6 +29,7 @@ export function LoginScreen({
   const [token, setToken] = useState('')
   const [pending, setPending] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
+  const [theme, setTheme] = useTheme()
 
   useEffect(() => {
     let cancelled = false
@@ -138,13 +145,13 @@ export function LoginScreen({
             </label>
             <label className="form-row">
               <span>Password</span>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div className="gate-pw-row">
                 <input
                   type={showPw ? 'text' : 'password'}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   autoComplete="current-password"
-                  style={{ flex: 1 }}
+                  className="gate-pw-input"
                 />
                 <button type="button" className="btn small" onClick={() => setShowPw((v) => !v)}>
                   {showPw ? 'Hide' : 'Show'}
@@ -195,6 +202,22 @@ export function LoginScreen({
             {config.tenant}
           </p>
         )}
+
+        <div className="gate-theme">
+          <SegmentedControl
+            aria-label="Theme"
+            className="seg"
+            value={theme}
+            onValueChange={(next) => {
+              if (next) setTheme(next as ThemePreference)
+            }}
+          >
+            <SegmentedControlIndicator className="seg-indicator" />
+            <SegmentedControlItem value="light" className="seg-item">Light</SegmentedControlItem>
+            <SegmentedControlItem value="dark" className="seg-item">Dark</SegmentedControlItem>
+            <SegmentedControlItem value="system" className="seg-item">System</SegmentedControlItem>
+          </SegmentedControl>
+        </div>
       </div>
     </div>
   )

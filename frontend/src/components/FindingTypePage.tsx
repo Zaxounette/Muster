@@ -111,7 +111,7 @@ export function FindingTypePage({ typeId, canWrite, onBack, onOpenRootCause, onN
           <span className="tag">{access ? 'Access check' : 'Risk check'}</span>
           {!enabled && <span className="chip neutral">Deactivated · the test does not run</span>}
           {!access && (
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+            <label className="check-toggle-inline">
               <Switch
                 className="switch"
                 checked={enabled}

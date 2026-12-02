@@ -16,6 +16,7 @@ import { api, errorMessage } from '../api'
 import { formatDateTime, formatRelative, initials } from '../format'
 import type { AccountSession, AuditEvent, Me } from '../types'
 import { label } from '../labels'
+import { useTheme, type ThemePreference } from '../theme'
 import { FormDialog } from './FormDialog'
 
 type Section = 'profile' | 'sessions' | 'audit'
@@ -47,6 +48,7 @@ export function AccountDrawer({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmSignOutAll, setConfirmSignOutAll] = useState(false)
+  const [theme, setTheme] = useTheme()
 
   const canManage = me.user.id !== null
 
@@ -186,6 +188,25 @@ export function AccountDrawer({
                   <dd>{formatDateTime(me.user.last_login_at)}</dd>
                 </div>
               </dl>
+              <div className="section-head">
+                <div>
+                  <h3>Theme</h3>
+                  <p className="list-sub">Choose Light, Dark, or follow your system preference.</p>
+                </div>
+                <SegmentedControl
+                  aria-label="Theme"
+                  className="seg"
+                  value={theme}
+                  onValueChange={(next) => {
+                    if (next) setTheme(next as ThemePreference)
+                  }}
+                >
+                  <SegmentedControlIndicator className="seg-indicator" />
+                  <SegmentedControlItem value="light" className="seg-item">Light</SegmentedControlItem>
+                  <SegmentedControlItem value="dark" className="seg-item">Dark</SegmentedControlItem>
+                  <SegmentedControlItem value="system" className="seg-item">System</SegmentedControlItem>
+                </SegmentedControl>
+              </div>
               <div className="account-actions">
                 <button type="button" className="btn ghost" onClick={signOut}>
                   Sign out

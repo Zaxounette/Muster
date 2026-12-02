@@ -165,7 +165,7 @@ export function FindingTypesPanel({ version = 0, canWrite, onOpen, onNotify, onC
   }
 
   return (
-    <section className="card checks" style={{ marginTop: 16 }} aria-labelledby="all-tests-heading">
+    <section className="card checks checks-card" aria-labelledby="all-tests-heading">
       <div className="card-head">
         <div>
           <h2 className="card-title" id="all-tests-heading">All tests</h2>
@@ -177,7 +177,7 @@ export function FindingTypesPanel({ version = 0, canWrite, onOpen, onNotify, onC
         <span className="count">{allTests.filter(matchesFilters).length}</span>
       </div>
 
-      <div className="toolbar" style={{ marginBottom: 12 }}>
+      <div className="toolbar checks-toolbar">
         <FilterMenu
           label="Test status"
           options={[
@@ -225,10 +225,10 @@ export function FindingTypesPanel({ version = 0, canWrite, onOpen, onNotify, onC
       {byGroup.length === 0 && shownKinds.length === 0 ? (
         <div className="empty-inline muted">No tests match these filters.</div>
       ) : (
-        <div className="exceptions" style={{ gap: 12 }}>
+        <div className="exceptions exceptions-list">
           {byGroup.map((g) => (
             <details key={g.id} className="card" open>
-              <summary className="card-head" style={{ cursor: 'pointer' }}>
+              <summary className="card-head summary-toggle">
                 <h3 className="card-title">{g.title}</h3>
                 <span className="count">{g.items.length}</span>
               </summary>
@@ -238,7 +238,7 @@ export function FindingTypesPanel({ version = 0, canWrite, onOpen, onNotify, onC
 
           {shownKinds.length > 0 && (
             <details className="card" open>
-              <summary className="card-head" style={{ cursor: 'pointer' }}>
+              <summary className="card-head summary-toggle">
                 <h3 className="card-title">Access</h3>
                 <span className="card-sub">
                   Access tests run on every sync and cannot be disabled.

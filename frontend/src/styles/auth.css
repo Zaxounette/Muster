@@ -227,6 +227,21 @@
   gap: 10px;
 }
 
+.gate-pw-row {
+  display: flex;
+  gap: 6px;
+}
+
+.gate-pw-input {
+  flex: 1;
+}
+
+.gate-theme {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
 .gate-sso {
   display: block;
   text-align: center;

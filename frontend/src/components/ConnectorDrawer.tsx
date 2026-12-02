@@ -199,7 +199,7 @@ export function ConnectorDrawer({
                 <strong>Quick setup (zero-trust)</strong>{' '}
                 <span className="tag">{bootstrap.estimated_time}</span>
               </summary>
-              <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
+              <div className="bootstrap-body">
                 <strong>{bootstrap.title}</strong>
                 <p className="hint">{bootstrap.summary}</p>
                 {bootstrap.action_url && (
@@ -215,7 +215,7 @@ export function ConnectorDrawer({
                   </div>
                 )}
                 {bootstrap.steps.length > 0 && (
-                  <ol style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
+                  <ol className="bootstrap-steps">
                     {bootstrap.steps.map((step, idx) => (
                       <li key={idx}>{step}</li>
                     ))}
@@ -223,7 +223,7 @@ export function ConnectorDrawer({
                 )}
                 {bootstrap.snippet && (
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <div className="bootstrap-snippet-head">
                       <span className="hint">{bootstrap.snippet_language || 'snippet'}</span>
                       <button
                         type="button"
@@ -238,13 +238,13 @@ export function ConnectorDrawer({
                         {copied ? 'Copied' : 'Copy'}
                       </button>
                     </div>
-                    <pre style={{ margin: 0, padding: 10, overflowX: 'auto', fontSize: 'var(--text-xs)', borderRadius: 'var(--radius-btn)', border: '1px solid var(--line)', background: 'var(--panel)' }}>
+                    <pre className="bootstrap-snippet-code">
                       <code>{bootstrap.snippet}</code>
                     </pre>
                   </div>
                 )}
                 {bootstrap.notes && bootstrap.notes.length > 0 && (
-                  <ul className="hint" style={{ margin: 0, paddingLeft: 18 }}>
+                  <ul className="hint bootstrap-notes">
                     {bootstrap.notes.map((note, idx) => (
                       <li key={idx}>{note}</li>
                     ))}

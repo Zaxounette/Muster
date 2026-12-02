@@ -577,13 +577,13 @@ export function RootCausePage({
                 </SegmentedControl>
               </div>
               {evidenceMode === 'plain' ? (
-                <div style={{ padding: '12px 0' }}>
+                <div className="rcp-ev-body">
                   <p className="rcp-summary">{(group.what_happened ?? [group.summary]).join(' ')}</p>
                   {group.root.detail && <p className="rcp-evidence">{group.root.name}: {group.root.detail}</p>}
                   {group.root.evidence && <p className="rcp-evidence">Evidence: {group.root.evidence}</p>}
                 </div>
               ) : group.logic ? (
-                <div style={{ padding: '12px 0', display: 'grid', gap: '12px' }}>
+                <div className="rcp-ev-logic">
                   <p className="rcp-summary">{group.logic.summary}</p>
                   {group.logic.kind === 'access' && (group.logic.baselines ?? []).length > 0 && (
                     <pre className="logic-code">
