@@ -505,11 +505,17 @@ def get_group(
     group["finding_type"] = _type_words(group)
     # M4: "What happened" (3 sentences at most) and one fix list (5 steps at most).
     from ..titles import one_fix, what_happened
+    from .detail import logic_for, passing_members_for, sla_history_for
 
     ftype = group["finding_type"]
     group["what_happened"] = what_happened(group, ftype["title"] if ftype else None)
     group["fix"] = one_fix(group["remedy"], ftype["fix"] if ftype else None, LAST_STEP)
     group["related"] = _related(db, group, incidents)
+    passing = passing_members_for(db, group)
+    group["passing_members"] = passing
+    group["passing_count"] = len(passing)
+    group["logic"] = logic_for(db, group)
+    group["sla_history"] = sla_history_for(db, group)
     return group
 
 

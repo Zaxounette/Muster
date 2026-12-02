@@ -182,6 +182,7 @@ table.pane-table { min-width: 0; table-layout: auto; }
 .hist-strip { display: flex; gap: 3px; margin: 12px 0 8px; }
 .hist-day { flex: 1; height: 24px; border-radius: var(--radius-control); background: var(--ok-bar); }
 .hist-day.miss { background: var(--drift); }
+.hist-day.unmonitored { background: var(--line); }
 .rcp-actions .btn.primary { text-decoration: none; }
 .rcp-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
 .rcp-main, .rcp-side { display: grid; gap: 16px; min-width: 0; }

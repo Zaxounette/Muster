@@ -27,6 +27,7 @@ interface FindingsPanelProps {
   product?: Product
   canEditSpec?: boolean
   canManageTests?: boolean
+  canRetest?: boolean
   person?: PersonFilter | null
   onClearPerson?: () => void
   focusGroup?: string | null
@@ -278,6 +279,7 @@ export function FindingsPanel({
   product = 'baseline',
   canEditSpec = false,
   canManageTests = false,
+  canRetest = false,
   person = null,
   onClearPerson,
   focusGroup = null,
@@ -405,6 +407,7 @@ export function FindingsPanel({
         version={version}
         canWrite={canWrite}
         canEditSpec={canEditSpec}
+        canRetest={canRetest}
         me={me}
         onBack={() => onFocusGroup?.(null)}
         onOpenGrant={onOpenGrant}

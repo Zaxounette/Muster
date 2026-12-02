@@ -181,6 +181,7 @@ export function AppPanels({
           canWrite={can('findings:write')}
           canEditSpec={can('spec:write')}
           canManageTests={can('settings:write')}
+          canRetest={can('reconcile:run')}
           onOpenGrant={openGrant}
           onNotify={notify}
           onMutated={refresh}
@@ -203,6 +204,7 @@ export function AppPanels({
           canWrite={can('findings:write')}
           canEditSpec={can('spec:write')}
           canManageTests={can('settings:write')}
+          canRetest={can('reconcile:run')}
           onOpenGrant={openGrant}
           onNotify={notify}
           onMutated={refresh}

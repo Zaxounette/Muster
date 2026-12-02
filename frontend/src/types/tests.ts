@@ -107,6 +107,43 @@ export interface FindingGroupMember {
 
 export type TriagePhase = 'stuck' | 'transient' | 'no_sla'
 
+export interface PassingMember {
+  grant_id: string
+  person: { id: string; name: string; email?: string | null }
+  baseline_id: string
+  group: string
+  app: string
+  verification: string
+  result: string
+}
+
+export interface TestLogic {
+  kind: 'access' | 'risk'
+  summary: string
+  baselines?: Array<{
+    id: string
+    when: string
+    grants: Array<{ app: string; group?: string; role?: string; binding?: string; scope?: string }>
+  }>
+  check?: {
+    type_id: string
+    title: string
+    source?: string
+    description?: string
+    fix?: string
+  }
+}
+
+export interface SlaHistory {
+  days: Array<{ date: string; status: 'met' | 'missed' | 'unmonitored' }>
+  summary: {
+    monitored_days: number
+    met_days: number
+    missed_days: number
+    unmonitored_days: number
+  }
+}
+
 export interface FindingGroup {
   /** M4, the issue page: at most 3 sentences (what is wrong, who, since when). */
   what_happened?: string[]
@@ -159,6 +196,10 @@ export interface FindingGroup {
   summary?: string
   remedy?: { steps: string[]; console_url: string | null; console_label: string | null; plugin: string } | null
   related?: { id: string; root: { kind: string; name: string }; phase: TriagePhase; people: string[] }[]
+  passing_members?: PassingMember[]
+  passing_count?: number
+  logic?: TestLogic
+  sla_history?: SlaHistory
 }
 
 export interface FindingGroupsResponse {
