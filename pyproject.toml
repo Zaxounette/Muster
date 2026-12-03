@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "muster"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 description = "Read-only monitor for birthright access baselines"
 license = "Apache-2.0"
 requires-python = ">=3.12"
