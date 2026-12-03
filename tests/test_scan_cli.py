@@ -153,10 +153,7 @@ def test_run_ephemeral_scan_restores_global_settings() -> None:
 
 def test_all_test_summaries_and_what_happened_are_generic() -> None:
     """Ironclad rule: test descriptions are generic; resource-specific details live in affected lists."""
-    import re
-
     snap = run_ephemeral_scan(demo=True)
-    email_re = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
     forbidden_substrings = (
         "roles/container.developer",
         "emea-oncall",
@@ -177,7 +174,11 @@ def test_all_test_summaries_and_what_happened_are_generic() -> None:
         wh_list = [str(s).strip() for s in (test.get("what_happened") or []) if str(s).strip()]
         assert wh_list, f"empty what_happened on {test['id']}"
         combined = summary + " " + " ".join(wh_list)
-        assert not email_re.search(combined), f"email leak in {test['id']}: {combined!r}"
+        has_email = any(
+            "@" in tok and tok.partition("@")[0] and "." in tok.partition("@")[2]
+            for tok in combined.split()
+        )
+        assert not has_email, f"email leak in {test['id']}: {combined!r}"
         for bad in forbidden_substrings:
             assert bad not in combined, f"resource/count leak {bad!r} in {test['id']}: {combined!r}"
 
