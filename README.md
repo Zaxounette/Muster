@@ -16,7 +16,7 @@ permanent Test ID and vendor evidence. It never writes to a vendor and never
 requires a premium vendor plan.
 
 > **Try it in 10 seconds — zero setup:**
-> - **Interactive Sample Report:** [demo.muster.io](https://demo.muster.io/) · [Sample A4 PDF Dossier (15 pages)](https://demo.muster.io/muster-sample-report.pdf)
+> - **Interactive Sample Report:** [demo.musterhq.io](https://demo.musterhq.io/) · [Sample A4 PDF Dossier (15 pages)](https://demo.musterhq.io/muster-sample-report.pdf)
 > - **Run a one-time ephemeral audit locally:**
 >   ```bash
 >   uvx --from git+https://github.com/Zaxounette/muster muster scan --once --demo --open
