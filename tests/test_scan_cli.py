@@ -156,7 +156,7 @@ def test_all_test_summaries_and_what_happened_are_generic() -> None:
     import re
 
     snap = run_ephemeral_scan(demo=True)
-    email_re = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+    email_re = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
     forbidden_substrings = (
         "roles/container.developer",
         "emea-oncall",

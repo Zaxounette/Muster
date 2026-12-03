@@ -1,46 +1,79 @@
 # Muster
 
-**Muster** is a read-only IAM visibility monitor that proves each user's
-baseline ("birthright") access arrives, changes, and goes, end to end, and
-shows which hop broke when it does not.
+**Muster** is a read-only IAM verification platform that proves every user's
+baseline ("birthright") access arrives, changes, and is removed end to end —
+and isolates the exact hop that broke when it does not.
 
 ```
 HR attribute → identity provider profile → rule → group → push / provisioning → app state
 ```
 
 You declare baselines ("everyone in Engineering gets these groups and roles");
-Muster reads Okta, Google Workspace, Google Cloud, and Slack, compares what it
-finds with what the baselines expect, and reports each break and risk check
-with its root cause, its SLA, and the exact vendor response as proof. It never
-writes to a vendor and never needs a premium vendor plan.
+Muster reads Okta, Google Workspace, Google Cloud, and Slack, compares live
+state against expectations, separates normal propagation windows (per-tool SLAs)
+from real drift, and reports every root cause and identity risk with its
+permanent Test ID and vendor evidence. It never writes to a vendor and never
+requires a premium vendor plan.
 
-- **Read-only IAM visibility:** tracks active (joiner), mover, and leaver
-  access chains alongside configuration and identity risk checks.
-- **Integrations:** built-in read-only plugins for Okta, Google Workspace, Google
-  Cloud, and Slack, plus an entry-point plugin contract for custom tools.
-- **Baselines:** YAML specs with CEL `when` rules, versioned in the database,
-  with dry-run spec previews and persona unit tests for CI.
-- **Authentication & API tokens:** static bearer tokens (`MUSTER_API_TOKENS`)
-  or local admin sign-in with server-side sessions and tenant API tokens.
-- **Stack:** Python 3.12 + FastAPI backend (`src/muster/`), Alembic migrations
-  (PostgreSQL in production, SQLite for local development), and a React + Vite
-  + TypeScript dashboard (`frontend/`) served at `/ui/`.
+> **Try it in 10 seconds — zero setup:**
+> - **Interactive Sample Report:** [demo.muster.io](https://demo.muster.io/) · [Sample A4 PDF Dossier (15 pages)](https://demo.muster.io/muster-sample-report.pdf)
+> - **Run a one-time ephemeral audit locally:**
+>   ```bash
+>   uvx --from git+https://github.com/Zaxounette/muster muster scan --once --demo --open
+>   ```
+
+![Muster Tests overview with Continuous Verification Posture](docs/screenshots/tests.png)
+
+## Key capabilities
+
+- **End-to-end IAM verification:** tracks active (joiner), mover, and leaver
+  access chains alongside 90+ configuration and identity risk checks (orphan
+  tokens, leaver OAuth grants, wildcard GCP IAM bindings, standing admins,
+  suspended split-brain accounts).
+- **Zero-install ephemeral CLI scan (`muster scan`):** runs a single read-only
+  audit against a temporary SQLite database (no Docker, no Postgres, no
+  persistent state left behind) and outputs a self-contained interactive HTML
+  report with a print-ready **A4 Cobalt Editorial PDF** dossier, Markdown, or
+  JSON.
+- **Permanent 6-digit numeric Test IDs:** deterministic, stateless IDs
+  (`001`..`999` for built-ins, `DDD-DDD` for custom checks) shared 1:1 across
+  the web UI (`/tests/rc/345`), REST API, and CLI exports.
+- **Proof-strength grading:** distinguishes direct downstream app reads
+  (`Verified at app`) from weaker `Config & logs` or `IdP signals only` proof
+  and surfaces actionable steps to close visibility gaps.
+- **Integrations & extensibility:** built-in read-only plugins for Okta, Google
+  Workspace, Google Cloud, and Slack, plus an entry-point plugin contract for
+  custom connectors and custom Rego policy checks.
+- **Baselines as code:** YAML specs with CEL `when` rules, versioned in the
+  database, with dry-run spec previews, a visual editor, and persona unit tests
+  for CI.
+- **Stack & security:** Python 3.12 + FastAPI (`src/muster/`), Alembic
+  migrations (PostgreSQL in production, SQLite locally), React + Vite +
+  TypeScript dashboard (`frontend/`), static bearer tokens or team cookie
+  sessions with tenant API tokens.
 - **License:** Apache 2.0 ([LICENSE](LICENSE)).
 
-![Muster root-cause access chain](docs/screenshots/root-cause-flow.png)
-
 <details>
-<summary>More screenshots</summary>
+<summary>More screenshots (Root-cause detail, A4 PDF export, Baselines, Proof Strength)</summary>
 
-**Tests** — continuous access and configuration checks across connected tools:
+**Root-cause detail (`/tests/rc/345`)** — exact remediation steps, SLA age, and per-user evidence:
 
-![Muster Tests overview](docs/screenshots/tests.png)
+![Muster root-cause detail](docs/screenshots/root-cause-flow.png)
 
-**Baselines** — declare who gets what access, preview changes, and publish versions:
+**Print-ready A4 PDF Executive Brief & Findings** — generated directly from `muster scan` via Print / Save PDF:
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/pdf-brief.png" alt="Muster A4 PDF Executive Brief" width="420" /></td>
+    <td><img src="docs/screenshots/pdf-findings.png" alt="Muster A4 PDF Findings and Chain Trace" width="420" /></td>
+  </tr>
+</table>
+
+**Baselines (`/settings/baselines`)** — declare who gets what access, preview changes, and publish versions:
 
 ![Muster Baselines settings](docs/screenshots/baselines.png)
 
-**Reports** — proof strength by app and actionable coverage improvements:
+**Reports (`/reports`)** — proof strength by app and actionable coverage improvements:
 
 ![Muster Reports proof strength](docs/screenshots/reports.png)
 
@@ -62,7 +95,24 @@ writes to a vendor and never needs a premium vendor plan.
 | Contributing and local development | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Security policy and vulnerability reporting | [SECURITY.md](SECURITY.md) |
 
-## Quick start (demo data, no credentials)
+## Ephemeral one-shot CLI scan
+
+Run a single read-only audit without cloning the repository or running a server:
+
+```bash
+# Synthetic demo tenant (no credentials required)
+uvx --from git+https://github.com/Zaxounette/muster muster scan --once --demo --open
+
+# Live read-only scan against your configured connectors
+uvx --from git+https://github.com/Zaxounette/muster muster scan --once --connectors okta,workspace,gcp,slack --open
+```
+
+The scan creates an isolated temporary SQLite database, executes one full
+reconcile pass, writes a self-contained interactive HTML report (with built-in
+A4 PDF print layout) — or `--format md` / `--format json` — and deletes all
+temporary database files before exiting.
+
+## Quick start (full self-hosted server, demo data)
 
 Requires Python 3.12+ and Node 24+.
 
@@ -78,11 +128,12 @@ MUSTER_ENV=dev MUSTER_CONNECTORS=demo_data MUSTER_ALLOW_OPEN_API=true uvicorn mu
 # $env:MUSTER_ENV='dev'; $env:MUSTER_CONNECTORS='demo_data'; $env:MUSTER_ALLOW_OPEN_API='true'; uvicorn muster.main:app --port 8080
 ```
 
-Open http://localhost:8080/ui/. `MUSTER_CONNECTORS=demo_data` loads a synthetic
-tenant with scripted breaks, movers, leavers, and history; without it Muster
-starts with no integrations configured. SQLite is the default local store, and
-Alembic applies the schema at startup. Python dependencies are installed from
-the hashed lockfiles in `requirements/` (see [requirements/README.md](requirements/README.md)).
+Open http://localhost:8080/tests. `MUSTER_CONNECTORS=demo_data` loads a
+synthetic tenant with scripted breaks, movers, leavers, and history; without it
+Muster starts with no integrations configured. SQLite is the default local
+store, and Alembic applies the schema at startup. Python dependencies are
+installed from the hashed lockfiles in `requirements/` (see
+[requirements/README.md](requirements/README.md)).
 
 For frontend development, run Vite alongside the API; it proxies `/api` to port 8080:
 
@@ -145,7 +196,10 @@ To run the backend suite against PostgreSQL, set
 ```
 src/muster/
   main.py, api.py, api_queries.py      FastAPI app, read/write API, manual reconcile
+  scan.py, scan_report.py, scan_pdf.py ephemeral CLI scan, self-contained HTML & A4 PDF dossier
+  test_ids.py                          permanent 6-digit numeric Test IDs across API, UI & CLI
   spec.py, specstore.py, spec_api.py   baselines: parsing, CEL `when` evaluator, versions, publish
+  rego/                                custom Rego policy engine and metadata loader
   evaluate/                            chain walking: result, phase, proof level, lifecycles
   service/                             reconcile engine: grants, risks, findings, history, watermarks
   groups/                              root-cause grouping and group actions
@@ -158,6 +212,7 @@ src/muster/
 migrations/                            Alembic schema revisions
 frontend/                              React + Vite dashboard; Playwright E2E tests in frontend/e2e
 deploy/                                production Docker Compose and GitHub Actions spec CI examples
+docs/                                  architecture docs and screenshots
 specs/acme.yaml                        example baselines; specs/acme.tests.yaml persona unit tests
 scripts/                               lock check, CI smoke test, Slack capability check, local verify script
 ```
