@@ -22,8 +22,8 @@ test('a push failure reported by the IdP is the root cause, with its reason', as
   const cause = page.locator('tbody tr').getByRole('link', { name: 'Push failed' }).first()
   await expect(cause).toBeVisible()
   await cause.click()
-  // Okta's own reason is part of what happened, not hidden evidence.
-  await expect(page.locator('.rcp-summary')).toContainText('Okta says:')
+  // Generic summary in What happened; resource-specific details live in Evaluated users.
+  await expect(page.locator('.rcp-summary')).toContainText(/failed to push this group|did not push this group/)
   await expectEnglishTimes(page)
 })
 
@@ -35,7 +35,8 @@ test('old baseline access opens the add-to-baseline disclosure', async ({ page }
   await expect(page.getByText('Nora Becker').first()).toBeVisible()
 
   await nav(page, 'Findings')
-  const cause = page.locator('tbody tr', { hasText: 'previous baseline' }).getByRole('link', { name: 'Access not removed' }).first()
+  await page.getByRole('searchbox', { name: 'Search tests' }).fill('Nora')
+  const cause = page.locator('tbody tr').getByRole('link', { name: 'Access not removed' }).first()
   await cause.click()
   // Add to baseline is in the More menu of the root cause page.
   await page.getByRole('button', { name: 'More' }).click()

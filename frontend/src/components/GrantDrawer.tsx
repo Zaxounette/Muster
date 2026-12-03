@@ -242,7 +242,7 @@ export function GrantDrawer({ grantId, onClose, canWrite = false, onNotify, onMu
         {data && finding && (
           <div className="drawer-foot">
             <a className="btn primary gd-primary" href={rcHref} onClick={openRootCause}>
-              Open the issue
+              Open test
             </a>
             {canWrite && (
               <div className="gd-actions">

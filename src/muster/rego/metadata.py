@@ -56,6 +56,7 @@ class RegoCheckMeta:
     kind: str = "type"  # "type" or "access_kind"
     app: str = ""  # default integration/app for custom Rego checks
     executable: bool = False
+    test_id: int | None = None
 
 
 def has_deny_rule(text: str) -> bool:
@@ -142,6 +143,12 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
     group = str(custom.get("group") or "").strip()
     app = str(custom.get("app") or "").strip()
     updated = custom.get("updated")
+    raw_code = custom.get("test_id") if custom.get("test_id") is not None else custom.get("code")
+    test_id: int | None = None
+    if raw_code is not None:
+        if isinstance(raw_code, bool) or not isinstance(raw_code, int) or not (1 <= raw_code <= 999_999):
+            raise RegoMetadataError(f"{where}: custom.test_id/code must be an integer in 1..999999")
+        test_id = raw_code
 
     return RegoCheckMeta(
         id=check_id,
@@ -158,6 +165,7 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
         kind=kind,
         app=app,
         executable=has_deny_rule(text),
+        test_id=test_id,
     )
 
 

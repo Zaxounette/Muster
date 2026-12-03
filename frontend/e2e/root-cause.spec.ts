@@ -9,14 +9,14 @@ test('a root cause row opens its page: what happened, the fix, the people', asyn
   await product(page, 'Baseline Watch')
   await nav(page, 'Findings')
   await page.getByRole('link', { name: 'Push failed' }).first().click()
-  await expect(page).toHaveURL(/\/tests\/rc\/rc-[0-9a-f]+$/)
+  await expect(page).toHaveURL(/\/tests\/rc\/\d{3}(-\d{3})?$/)
 
   await expect(page.getByRole('heading', { name: 'Push failed' })).toBeVisible()
   // M4: one H1 (the issue), one card: what happened (3 sentences at most), one fix list.
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
   await expect(page.getByRole('heading', { name: 'What happened', exact: true })).toBeVisible()
   const card = page.locator('.rcp-issue')
-  await expect(card.locator('.rcp-summary')).toContainText('did not push this group')
+  await expect(card.locator('.rcp-summary')).toContainText(/failed to push this group|did not push this group/)
   await expect(card.locator('.rcp-summary')).not.toContainText('healthy since')
   // The steps for this issue come from the plugin; the core adds the last step. One list, 5 at most.
   const fix = card.locator('.rcp-fix ol li')

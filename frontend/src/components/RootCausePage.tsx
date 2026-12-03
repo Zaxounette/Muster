@@ -364,6 +364,7 @@ export function RootCausePage({
         </div>
 
         <div className="rcp-meta">
+          {group.display_id && <span className="test-id">{group.display_id}</span>}
           <TestStatusPill
             phase={group.phase}
             status={group.status}
@@ -679,6 +680,9 @@ export function RootCausePage({
                                   )}
                                 </div>
                                 <div className="list-sub">{resourceType}</div>
+                                {m.detail && m.detail !== resourceLabel && m.detail !== resourceType && (
+                                  <div className="list-sub">{m.detail}</div>
+                                )}
                               </td>
                               <td>
                                 <TestStatusPill
@@ -809,7 +813,7 @@ export function RootCausePage({
               <div>
                 <dt>Test ID</dt>
                 <dd>
-                  <code>{ruleTypeId}</code>
+                  <code>{group.display_id ?? ruleTypeId}</code>
                 </dd>
               </div>
             </dl>

@@ -96,3 +96,12 @@ export function formatTenantName(tenant: string | null | undefined, tenantName?:
   if (!raw || UUID_RE.test(raw)) return 'Default workspace'
   return raw
 }
+
+/** Format a permanent numeric Test ID (`1..999999`) as `001` or `DDD-DDD` (ASCII hyphen). */
+export function formatTestId(n: number): string {
+  if (!Number.isInteger(n) || n < 1 || n > 999999) {
+    throw new RangeError(`Test ID must be an integer in 1..999999, got ${n}`)
+  }
+  const padded = String(n).padStart(6, '0')
+  return n < 1000 ? padded.slice(3) : `${padded.slice(0, 3)}-${padded.slice(3)}`
+}

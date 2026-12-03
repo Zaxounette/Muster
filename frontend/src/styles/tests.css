@@ -211,3 +211,24 @@ table.rc-people {
 .signin-note { margin: 0 0 14px; font-size: var(--text-sm); color: var(--muted); }
 .mine-filter { display: inline-flex; gap: var(--space-2); align-items: center; font-size: var(--text-sm); font-weight: 600; }
 .team-choices { margin-bottom: var(--space-3); }
+
+.test-title-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.test-id {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--ink-2);
+  background: var(--neutral-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 1px 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

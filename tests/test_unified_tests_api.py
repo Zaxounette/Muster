@@ -64,7 +64,7 @@ def test_unified_tests_demo_data_filters_and_sorting(client, monkeypatch) -> Non
         assert any(it["id"].startswith("type:") for it in all_rows)
         assert any(it["status"] == "deactivated" for it in all_rows)
         for it in all_rows:
-            assert it["detail_route"] == f"/rc/{it['id']}"
+            assert it["detail_route"] == f"/rc/{it['display_id']}"
             detail_resp = client.get(f"/api/v1/finding-groups/{it['id']}")
             assert detail_resp.status_code == 200, f"failed for {it['id']}"
             detail = detail_resp.json()

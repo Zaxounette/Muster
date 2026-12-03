@@ -31,7 +31,6 @@ from ..models import (
 from ..security import Principal, require_permission
 from ..status import incident_context
 from ..subjects import Subject
-from ..wording import the_idp
 from .grouping import (
     ISSUES_PATTERN,
     SEVERITY_RANK,
@@ -204,51 +203,28 @@ def remedy_for(db: Session, group: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
-def _summary(group: dict[str, Any]) -> str:
-    """One paragraph about this root cause only (v0.60.0): the root step, what it
-    says, and who is affected. The type's own words are shown apart."""
-    root = group["root"]
-    if group["kind"] in ("directory_config", "unexplained_member"):
-        members = list(group.get("members") or [])
-        user_members = [
-            m for m in members
-            if not str((m.get("person") or {}).get("id", "")).startswith(("config:", "connector:"))
-        ]
-        n = group["blast_radius"]["affected"]
-        if user_members:
-            u_cnt = len({(m.get("person") or {}).get("id") for m in user_members})
-            return "1 user is affected." if u_cnt == 1 else f"{u_cnt} users are affected."
-        if n == 1 and members:
-            primary = str(members[0].get("resource") or "").strip()
-            if primary:
-                return f"Affects {primary}."
-        return "1 resource is affected." if n == 1 else f"{n} resources are affected."
-    parts = [f"{root['name']}: {root['detail']}." if root.get("detail") else f"{root['name']} fails."]
-    if root.get("upstream") and group["impacted"]:
-        parts.append("This stops the " + ", ".join(h["name"] for h in group["impacted"]) + " step.")
-    if root.get("note"):
-        note = root["note"].rstrip(".")
-        parts.append(f"{note}.")
-    br = group["blast_radius"]
-    n = br["affected"]
-    kind = group["kind"]
-    if kind == "connector_stale":
-        pass  # a blind spot: no people sentence
-    elif kind == "unexplained_member":
-        parts.append(f"{'1 person is' if n == 1 else f'{n} people are'} affected.")
-    elif kind == "directory_config":
-        parts.append(f"{'1 item is' if n == 1 else f'{n} items are'} affected.")
-    elif kind == "unmanaged_account":
-        parts.append("1 account is" if n == 1 else f"{n} accounts are")
-        parts[-1] += f" not in {the_idp()}."
-    elif kind == "retained_access":
-        parts.append(f"{'1 user retains' if n == 1 else f'{n} users retain'} access after exit.")
-    elif kind == "stale_access":
-        parts.append(f"{'1 user retains' if n == 1 else f'{n} users retain'} access from a previous baseline.")
-    else:
-        who = "1 user lacks" if n == 1 else f"{n} users lack"
-        parts.append(f"{who} expected baseline access.")
-    return " ".join(parts)
+def _generic_summary(
+    group: dict[str, Any],
+    *,
+    description: str | None = None,
+    title: str | None = None,
+) -> str:
+    """Generic, resource-free, count-free test descriptor for /tests and detail views."""
+    import re
+
+    from ..connectors.plugin import idp_label
+    from ..titles import _wrong_now
+
+    idp_name = idp_label()
+
+    def _clean(text: str) -> str:
+        out = text.replace("{idp}", idp_name).strip()
+        out = re.sub(r"\bidp\b", idp_name, out)
+        return out if out.endswith(".") else f"{out}."
+
+    if description and description.strip():
+        return _clean(description)
+    return _clean(_wrong_now(group, check_title=title, check_description=description))
 
 
 def _related(db: Session, group: dict[str, Any], incidents: dict[str, Any]) -> list[dict[str, Any]]:
@@ -340,6 +316,13 @@ def list_unified_tests(
     from ..connectors.plugin import app_label as plugin_app_label
     from ..connectors.plugin import discover_plugins, idp_label, selected_ids
     from ..finding_types import CORE_USES, catalog, disabled_checks
+    from ..test_ids import (
+        format_test_id,
+        parse_test_number,
+        test_id_search_tokens,
+        test_number_for_passing_access,
+        test_number_for_type,
+    )
 
     def _disp_label(app_id: str) -> str:
         if app_id == "core":
@@ -391,6 +374,8 @@ def list_unified_tests(
     items: list[dict[str, Any]] = []
     open_access_apps: set[str] = set()
 
+    off = disabled_checks(db)
+    all_types = catalog()
     for g in group_dicts:
         if g["issue"] != "break":
             continue
@@ -404,11 +389,14 @@ def list_unified_tests(
             else "failing"
         )
         t_id = str(g.get("type_id") or g["kind"])
+        ftype_a = all_types.get(t_id)
         app_conf_lcs = set(conformant_by_app_lc.get(g["app"], {}).keys())
         item_lcs = sorted(set(g.get("lifecycles") or []) | app_conf_lcs)
         app_pass_cnt = sum(conformant_by_app_lc.get(g["app"], {}).values())
         items.append({
             "id": g["id"],
+            "test_number": g["test_number"],
+            "display_id": g["display_id"],
             "type_id": t_id,
             "title": g["title"],
             "category": "access",
@@ -425,14 +413,23 @@ def list_unified_tests(
             "sla_minutes": g["sla_minutes"],
             "can_toggle": False,
             "enabled": True,
-            "detail_route": f"/rc/{g['id']}",
+            "detail_route": f"/rc/{g['display_id']}",
             "owners": sorted(g.get("assignees") or []),
-            "summary": _summary(g),
+            "summary": _generic_summary(
+                g,
+                description=None
+                if t_id in ("stuck", "transient", "systemic", "config")
+                else (ftype_a.description if ftype_a else None),
+                title=g["title"],
+            ),
             "group": g.get("group") or "",
             "_members_text": " ".join(
-                f"{(m.get('person') or {}).get('name', '')} {(m.get('person') or {}).get('email', '')} {(m.get('person') or {}).get('id', '')} {m.get('baseline_id', '')}"
+                f"{(m.get('person') or {}).get('name', '')} {(m.get('person') or {}).get('email', '')} "
+                f"{(m.get('person') or {}).get('id', '')} {m.get('baseline_id', '')} "
+                f"{m.get('resource', '')} {m.get('detail', '')}"
                 for m in (g.get("members") or [])
-            ),
+            )
+            + f" {g.get('group') or ''} {test_id_search_tokens(g['test_number'])}",
         })
 
     for g_app, lc_counts in sorted(conformant_by_app_lc.items()):
@@ -441,15 +438,20 @@ def list_unified_tests(
         cnt = sum(lc_counts.values())
         if cnt <= 0:
             continue
+        app_lbl = plugin_app_label(g_app)
+        t_num = test_number_for_passing_access(g_app)
+        disp_id = format_test_id(t_num)
         items.append({
             "id": f"access:all:{g_app}",
+            "test_number": t_num,
+            "display_id": disp_id,
             "type_id": "baseline_access",
             "title": "Baseline access",
             "category": "access",
             "lifecycle": "all",
             "lifecycles": sorted(lc_counts.keys()),
             "app": g_app,
-            "app_label": plugin_app_label(g_app),
+            "app_label": app_lbl,
             "status": "passing",
             "phase": "no_sla",
             "affected_count": 0,
@@ -459,14 +461,13 @@ def list_unified_tests(
             "sla_minutes": None,
             "can_toggle": False,
             "enabled": True,
-            "detail_route": f"/rc/access:all:{g_app}",
+            "detail_route": f"/rc/{disp_id}",
             "owners": [],
-            "summary": f"All {cnt} evaluated users conformant in {plugin_app_label(g_app)}",
+            "summary": f"Verifies that users hold expected baseline access and departed users lose access in {app_lbl}.",
             "group": "",
+            "_members_text": test_id_search_tokens(t_num),
         })
 
-    off = disabled_checks(db)
-    all_types = catalog()
     risk_by_type_app: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for g in group_dicts:
         if g["issue"] != "risk":
@@ -497,6 +498,8 @@ def list_unified_tests(
                 risk_lcs.add("active")
             items.append({
                 "id": g["id"],
+                "test_number": g["test_number"],
+                "display_id": g["display_id"],
                 "type_id": t_id,
                 "title": ftype.title if ftype else g["title"],
                 "category": "risk",
@@ -514,14 +517,28 @@ def list_unified_tests(
                 "sla_minutes": g["sla_minutes"],
                 "can_toggle": bool(ftype and ftype.kind == "type"),
                 "enabled": enabled,
-                "detail_route": f"/rc/{g['id']}",
+                "detail_route": f"/rc/{g['display_id']}",
                 "owners": sorted(g.get("assignees") or []),
-                "summary": _summary(g),
+                "summary": _generic_summary(
+                    g,
+                    description=ftype.description if ftype else None,
+                    title=ftype.title if ftype else g["title"],
+                ),
                 "group": g.get("group") or "",
+                "_members_text": " ".join(
+                    f"{(m.get('person') or {}).get('name', '')} {(m.get('person') or {}).get('email', '')} "
+                    f"{m.get('resource', '')} {m.get('detail', '')}"
+                    for m in (g.get("members") or [])
+                )
+                + f" {g.get('group') or ''} {test_id_search_tokens(g['test_number'])}",
             })
 
     for t_id, ftype in sorted(all_types.items()):
         if ftype.kind != "type":
+            continue
+        # Never synthesize a phantom Passing row on IdP when a core check already has
+        # a Root Cause attached to its owning downstream tool (#102).
+        if ftype.source == "core" and any(rt == t_id for rt, _ in risk_by_type_app):
             continue
         target_apps: list[str] = []
         if ftype.source == "core":
@@ -535,6 +552,8 @@ def list_unified_tests(
                 target_apps = [ftype.source]
 
         enabled = t_id not in off
+        t_num = test_number_for_type(t_id, custom_code=ftype.test_id)
+        disp_id = format_test_id(t_num)
         for t_app in target_apps:
             if (t_id, t_app) in risk_by_type_app:
                 continue
@@ -546,6 +565,8 @@ def list_unified_tests(
             evaluated = eval_by_app.get(t_app, 0) if is_user_check else 0
             items.append({
                 "id": f"type:{t_id}:{t_app}",
+                "test_number": t_num,
+                "display_id": disp_id,
                 "type_id": t_id,
                 "title": ftype.title,
                 "category": "risk",
@@ -563,10 +584,15 @@ def list_unified_tests(
                 "sla_minutes": None,
                 "can_toggle": True,
                 "enabled": enabled,
-                "detail_route": f"/rc/type:{t_id}:{t_app}",
+                "detail_route": f"/rc/{disp_id}",
                 "owners": [],
-                "summary": "Deactivated" if not enabled else "Passing",
+                "summary": _generic_summary(
+                    {"issue": "risk", "kind": t_id, "app": t_app, "root": {"name": ftype.title}},
+                    description=ftype.description,
+                    title=ftype.title,
+                ),
                 "group": "",
+                "_members_text": test_id_search_tokens(t_num),
             })
 
     if lifecycle != "all":
@@ -582,16 +608,30 @@ def list_unified_tests(
             items = [it for it in items if it["app"].lower() in wanted_apps]
     if q and q.strip():
         needle = q.strip().lower()
-        items = [
-            it for it in items
-            if needle in it["title"].lower()
-            or needle in it["app"].lower()
-            or needle in it["app_label"].lower()
-            or needle in it["type_id"].lower()
-            or needle in it["summary"].lower()
-            or needle in it.get("group", "").lower()
-            or needle in it.get("_members_text", "").lower()
-        ]
+        q_num = parse_test_number(needle)
+        id_matches = (
+            [
+                it for it in items
+                if it.get("test_number") == q_num
+                or str(it.get("display_id") or "").lower().startswith(needle)
+            ]
+            if q_num is not None
+            else []
+        )
+        if id_matches:
+            items = id_matches
+        else:
+            items = [
+                it for it in items
+                if needle in str(it.get("display_id") or "").lower()
+                or needle in it["title"].lower()
+                or needle in it["app"].lower()
+                or needle in it["app_label"].lower()
+                or needle in it["type_id"].lower()
+                or needle in it["summary"].lower()
+                or needle in it.get("group", "").lower()
+                or needle in it.get("_members_text", "").lower()
+            ]
 
     summary = {
         "total": len(items),
@@ -640,13 +680,17 @@ def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
     if lc not in _ACCESS_TITLES or not g_app:
         return None
     from ..connectors.plugin import app_label as plugin_app_label
+    from ..test_ids import format_test_id, test_number_for_passing_access
     from .detail import evidence_runs_for, logic_for, passing_members_for, sla_history_for
 
     app_lbl = plugin_app_label(g_app)
     title = _ACCESS_TITLES[lc]
     t_id = _ACCESS_TYPE_IDS[lc]
+    t_num = test_number_for_passing_access(g_app)
     group: dict[str, Any] = {
         "id": gid,
+        "test_number": t_num,
+        "display_id": format_test_id(t_num),
         "title": title,
         "line": f"All evaluated {app_lbl} grants match expected baselines.",
         "root": {
@@ -697,9 +741,7 @@ def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
     group["passing_count"] = len(passing)
     group["blast_radius"] = {"affected": 0, "expected": len(passing)}
     group["summary"] = (
-        f"All {len(passing)} evaluated users conformant in {app_lbl}."
-        if passing
-        else f"No failing grants in {app_lbl}."
+        f"Verifies that users hold expected baseline access and departed users lose access in {app_lbl}."
     )
     group["what_happened"] = [f"All evaluated access checks in {app_lbl} are passing."]
     group["fix"] = []
@@ -720,6 +762,7 @@ def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
     from ..connectors.plugin import idp_label
     from ..finding_types import disabled_checks
     from ..finding_types import get as finding_type
+    from ..test_ids import format_test_id, test_number_for_type
     from .detail import evidence_runs_for, logic_for, sla_history_for
 
     ftype = finding_type(t_id)
@@ -728,8 +771,11 @@ def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
     enabled = t_id not in disabled_checks(db)
     app_lbl = "Core" if t_app == "core" else idp_label() if t_app == "idp" else plugin_app_label(t_app)
     status = "passing" if enabled else "deactivated"
+    t_num = test_number_for_type(t_id, custom_code=ftype.test_id)
     group: dict[str, Any] = {
         "id": gid,
+        "test_number": t_num,
+        "display_id": format_test_id(t_num),
         "title": ftype.title,
         "line": ftype.description,
         "root": {
@@ -774,11 +820,7 @@ def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
         "passing_count": 0,
     }
     group["finding_type"] = _type_words(group)
-    group["summary"] = (
-        f"{ftype.title} is deactivated."
-        if not enabled
-        else f"{ftype.title} has no open findings in {app_lbl}."
-    )
+    group["summary"] = _generic_summary(group, description=ftype.description, title=ftype.title)
     group["what_happened"] = (
         [f"No open issues found in {app_lbl}. {ftype.title} passed on the latest sync."]
         if enabled
@@ -791,12 +833,47 @@ def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
     return group
 
 
+def _resolve_numeric_gid(db: Session, test_number: int, principal: Principal) -> str | None:
+    """Resolve a canonical numeric test ID (`001`, `125-698`, `000001`) to its internal group ID."""
+    from ..finding_types import catalog
+    from ..test_ids import test_number_for_type
+
+    all_tests = list_unified_tests(
+        db=db,
+        lifecycle="all",
+        status="all",
+        phase=None,
+        app=None,
+        kind="all",
+        q=None,
+        principal=principal,
+    )
+    for item in all_tests.get("items") or []:
+        if item.get("test_number") == test_number:
+            return str(item["id"])
+    # Fallback for catalog checks not currently emitted in active connectors.
+    for t_id, ftype in sorted(catalog().items()):
+        if ftype.kind == "type" and test_number_for_type(t_id, custom_code=ftype.test_id) == test_number:
+            app_fallback = "idp" if ftype.source == "core" else ftype.source
+            return f"type:{t_id}:{app_fallback}"
+    return None
+
+
 @router.get("/finding-groups/{gid}")
 def get_group(
     gid: str,
     db: Session = Depends(get_db),
-    _: Principal = Depends(require_permission("findings:read")),
+    principal: Principal = Depends(require_permission("findings:read")),
 ) -> dict[str, Any]:
+    from ..test_ids import parse_test_number
+
+    parsed_num = parse_test_number(gid)
+    if parsed_num is not None:
+        resolved_num_gid = _resolve_numeric_gid(db, parsed_num, principal)
+        if resolved_num_gid is None:
+            raise HTTPException(status_code=404, detail="root-cause group not found")
+        gid = resolved_num_gid
+
     if gid.startswith("access:"):
         synthetic = _synthetic_access_group(db, gid)
         if synthetic is None:
@@ -828,11 +905,17 @@ def get_group(
         group["enabled"] = True
 
     # The root cause page (design critique, Next 10).
-    group["summary"] = _summary(group)
     group["remedy"] = remedy_for(db, group)
     group["finding_type"] = _type_words(group)
     # M4: "What happened" (3 sentences at most) and one fix list (5 steps at most).
     ftype = group["finding_type"]
+    g_tid = str(group.get("type_id") or group.get("kind") or "")
+    use_hop_summary = group.get("issue") == "break" and g_tid in ("stuck", "transient", "systemic", "config")
+    group["summary"] = _generic_summary(
+        group,
+        description=None if use_hop_summary else (ftype["description"] if ftype else None),
+        title=ftype["title"] if ftype else group["title"],
+    )
     group["what_happened"] = what_happened(
         group,
         ftype["title"] if ftype else None,
@@ -855,6 +938,6 @@ def get_unified_test_detail(
     db: Session = Depends(get_db),
     principal: Principal = Depends(require_permission("findings:read")),
 ) -> dict[str, Any]:
-    return get_group(gid=test_id, db=db, _=principal)
+    return get_group(gid=test_id, db=db, principal=principal)
 
 

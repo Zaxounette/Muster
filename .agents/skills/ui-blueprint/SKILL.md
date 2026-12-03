@@ -31,6 +31,13 @@ Always map every screen or feature to one of the **4 canonical blueprints** belo
 </span>
 ```
 
+### Permanent 6-Digit Numeric Test IDs (`001` / `DDD-DDD`)
+- Every test has a permanent, deterministic integer ID (`1..999999`) rendered inside `<span className="test-id">` (never prefixed with `#`):
+  - `1..999`: 3 digits only (`001`, `042`, `999` — never `000-001`).
+  - `1000..999999`: two 3-digit blocks joined by ASCII hyphen-minus `-` (`001-000`, `125-698` — never em-dash or en-dash).
+- Canonical test URLs use `/tests/rc/001` and `/tests/rc/125-698`, while `/tests` search matches all variants (`001`, `000001`, `000-001`, `000 001`, `125-698`, `125 698`, `125698`).
+- Test descriptions (`summary` / `what_happened`) must always stay generic (resource-free and count-free); resource-specific observations belong strictly inside each test's affected list.
+
 ### Two-Line `Resource` Cell (Consistent Across Failing, Pending, and Passing Rows)
 ```tsx
 <td>
