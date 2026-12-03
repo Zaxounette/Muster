@@ -1,0 +1,11 @@
+{
+  "design-governance-gate": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/stop-gate.mjs",
+        "timeout": 30
+      }
+    ]
+  }
+}

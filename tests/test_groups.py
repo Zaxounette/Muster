@@ -56,18 +56,18 @@ def test_blast_radius_counts_people_not_grants(client):
 
 
 def test_rename_without_caused_by_groups_on_the_failing_hop(client):
-    rename = next(g for g in groups(client) if g["group"] == "fin-analysts")
+    rename = next(g for g in groups(client) if g["root"]["kind"] == "iam_binding")
     assert rename["root"]["kind"] == "iam_binding"
     assert rename["root"]["upstream"] is False
-    assert {m["person"]["name"] for m in rename["members"]} == {"Tom Okafor", "Ines Moreau"}
+    fin_members = {m["person"]["name"] for m in rename["members"] if m["group"] == "fin-analysts"}
+    assert fin_members == {"Tom Okafor", "Ines Moreau"}
 
 
 def test_groups_are_sorted_and_counted(client):
     body = client.get("/api/v1/finding-groups").json()
-    # S1 and S2: Ines unexplained, Yui's user type, the Slack mapping, eng-platform's
-    # external member, emea-oncall's open join (5 root causes).
-    assert body["findings"] == 20
-    assert body["total"] == 12
+    # Baseline- and lifecycle-agnostic tests (#82) + non-cloned tenant ConfigIssues (#87): 17 open findings across 9 tests.
+    assert body["findings"] == 17
+    assert body["total"] == 9
     assert body["groups"][0]["root"]["kind"] == "push"  # critical and widest first
     findings = client.get("/api/v1/findings", params={"group_id": body["groups"][0]["id"]}).json()
     assert findings["total"] == 5

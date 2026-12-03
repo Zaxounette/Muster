@@ -1,6 +1,6 @@
 import { idpName } from './idp'
 
-export type Tool = 'workday' | 'okta' | 'workspace' | 'gcp' | 'slack' | 'idp' | 'generic'
+export type Tool = 'workday' | 'okta' | 'workspace' | 'gcp' | 'slack' | 'github' | 'idp' | 'generic'
 
 export const TOOL_NAMES: Record<Tool, string> = {
   workday: 'Workday',
@@ -8,6 +8,7 @@ export const TOOL_NAMES: Record<Tool, string> = {
   workspace: 'Google Workspace',
   gcp: 'Google Cloud (GCP)',
   slack: 'Slack',
+  github: 'GitHub',
   // M5: the connected identity provider's own name.
   get idp() {
     return idpName() || 'Identity provider'
@@ -21,7 +22,7 @@ export function toolForHop(kind: string, app: string): Tool {
   if (['idp_profile', 'rule', 'idp_group', 'push'].includes(kind)) return 'okta'
   // C4: the last use is read from the app, like its state.
   if (kind === 'app_state' || kind === 'usage') {
-    if (app === 'workspace' || app === 'gcp' || app === 'slack') return app
+    if (app === 'workspace' || app === 'gcp' || app === 'slack' || app === 'github') return app
     return 'generic'
   }
   if (['scim', 'app_presence', 'usergroup'].includes(kind)) return 'slack'
@@ -32,6 +33,7 @@ export function toolForHop(kind: string, app: string): Tool {
 
 /** Icons for a chain label, e.g. "Okta → group → GCP IAM". */
 export function chainTools(chain: string): Tool[] {
+  if (chain.includes('GitHub')) return ['okta', 'github']
   if (chain.includes('Slack')) return ['okta', 'slack']
   if (chain.includes('federation')) return ['okta', 'gcp']
   if (chain.includes('GCP IAM')) return ['okta', 'workspace', 'gcp']
@@ -41,7 +43,7 @@ export function chainTools(chain: string): Tool[] {
 
 /** Tool for an app name used in tables and the vendor status card. */
 export function toolForApp(app: string): Tool {
-  if (app === 'workspace' || app === 'gcp' || app === 'slack' || app === 'okta') return app
+  if (app === 'workspace' || app === 'gcp' || app === 'slack' || app === 'okta' || app === 'github') return app
   if (app === 'idp') {
     return idpName().toLowerCase() === 'okta' ? 'okta' : 'idp'
   }

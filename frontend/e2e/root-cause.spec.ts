@@ -5,11 +5,11 @@ import { nav, product } from './helpers'
 
 test('a root cause row opens its page: what happened, the fix, the people', async ({ page, request }) => {
   await request.post('/api/v1/reconcile')
-  await page.goto('/ui/')
+  await page.goto('/')
   await product(page, 'Baseline Watch')
   await nav(page, 'Findings')
   await page.getByRole('link', { name: 'Push failed' }).first().click()
-  await expect(page).toHaveURL(/\/ui\/tests\/rc\/rc-[0-9a-f]+$/)
+  await expect(page).toHaveURL(/\/tests\/rc\/rc-[0-9a-f]+$/)
 
   await expect(page.getByRole('heading', { name: 'Push failed' })).toBeVisible()
   // M4: one H1 (the issue), one card: what happened (3 sentences at most), one fix list.
@@ -24,12 +24,9 @@ test('a root cause row opens its page: what happened, the fix, the people', asyn
   await expect(fix.last()).toHaveText(/Select Retest now, or wait for the next sync/)
   expect(await fix.count()).toBeLessThanOrEqual(5)
   await expect(page.locator('.rcp-fix')).toHaveCount(1)
-  // The step's own status line is evidence, on request.
-  await expect(card.locator('details.rcp-evidence-box')).not.toHaveAttribute('open', /.*/)
-  // A console link is a link only, to an https admin page, in a new tab.
-  const consoleLink = page.getByRole('link', { name: /Open the applications in Okta/ })
-  await expect(consoleLink).toHaveAttribute('href', /^https:\/\/.+\/admin\/apps\/active$/)
-  await expect(consoleLink).toHaveAttribute('target', '_blank')
+  // #84: Observed state / raw payloads moved to Evidence tab, and overarching console button removed from header.
+  await expect(card.locator('details.rcp-evidence-box')).toHaveCount(0)
+  await expect(page.locator('.rcp-rail')).toHaveCount(0)
 
   // People: a row opens the grant drawer; the page stays.
   await page.locator('.rcp-person').first().click()
@@ -42,16 +39,16 @@ test('a root cause row opens its page: what happened, the fix, the people', asyn
 
   // Back returns to the list.
   await page.goBack()
-  await expect(page).toHaveURL(/\/ui\/tests$/)
+  await expect(page).toHaveURL(/\/tests$/)
   await expect(page.getByRole('link', { name: 'Push failed' }).first()).toBeVisible()
 })
 
 test('the breadcrumb returns to Tests', async ({ page, request }) => {
   const groups = (await (await request.get('/api/v1/finding-groups')).json()).groups as { id: string }[]
-  await page.goto(`/ui/issues/rc/${groups[0].id}`)
+  await page.goto(`/tests/rc/${groups[0].id}`)
   await expect(page.locator('.rcp-related')).toHaveCount(0)
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Tests' }).click()
-  await expect(page).toHaveURL(/\/ui\/tests$/)
+  await expect(page).toHaveURL(/\/tests$/)
 })
 
 test('a root cause carries its tickets and messages (S3)', async ({ page, request }) => {
@@ -62,8 +59,8 @@ test('a root cause carries its tickets and messages (S3)', async ({ page, reques
   const before = await (await request.get(`/api/v1/finding-groups/${target.id}`)).json()
   for (const link of before.links ?? []) await request.delete(`/api/v1/finding-groups/${target.id}/links/${link.id}`)
 
-  await page.goto(`/ui/issues/rc/${target.id}`)
-  await page.getByRole('button', { name: 'Add a link' }).click()
+  await page.goto(`/tests/rc/${target.id}`)
+  await page.getByRole('button', { name: '+ Add link' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Address').fill('http://jira.example.com/browse/IT-42')
   await expect(dialog.getByRole('button', { name: 'Add the link' })).toBeDisabled()
@@ -77,6 +74,6 @@ test('a root cause carries its tickets and messages (S3)', async ({ page, reques
   await expect(link).toHaveAttribute('target', '_blank')
   await expect(link).toHaveAttribute('rel', 'noreferrer noopener')
 
-  await page.getByRole('button', { name: 'Remove the link IT-42' }).click()
+  await page.getByRole('button', { name: 'Remove link IT-42' }).click()
   await expect(page.getByRole('link', { name: /IT-42/ })).toHaveCount(0)
 })

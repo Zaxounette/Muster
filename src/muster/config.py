@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -9,6 +10,10 @@ from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_DEV_TENANT = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e"
+_UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
 
 # Secrets are usually mounted as files in container deployments. Every core
 # field listed here accepts MUSTER_<FIELD>_FILE as a path in addition to
@@ -47,6 +52,7 @@ class Settings(BaseSettings):
     spec_path: str = "specs/acme.yaml"
     custom_checks_dir: str = ""
     tenant: str = DEFAULT_DEV_TENANT
+    tenant_name: str = ""
 
     @field_validator("tenant")
     @classmethod
@@ -165,8 +171,8 @@ class Settings(BaseSettings):
     # for another site that must call the API from a browser.
     cors_origins: str = ""
 
-    # Built dashboard. When the directory exists it is served at /ui/ and /
-    # redirects there; otherwise / keeps the JSON service descriptor. The
+    # Built dashboard. When the directory exists it is served at / and /
+    # redirects to /tests; otherwise / keeps the JSON service descriptor. The
     # container sets this explicitly; `npm run build` produces frontend/dist.
     frontend_dir: str = "frontend/dist"
 
@@ -228,3 +234,16 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def tenant_display_name(tenant_id: str | None = None) -> str:
+    """Human-readable workspace name for UI display (never a raw UUID)."""
+    explicit = settings.tenant_name.strip()
+    if explicit and not _UUID_RE.match(explicit):
+        return explicit
+    tid = (tenant_id or settings.tenant or "").strip()
+    if tid.lower() == DEFAULT_DEV_TENANT:
+        return "Acme Corp"
+    if not tid or _UUID_RE.match(tid):
+        return "Default workspace"
+    return tid

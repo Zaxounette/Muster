@@ -40,6 +40,7 @@ from ..models import (
     ReconcileRun,
     Risk,
     RiskStep,
+    sla_minutes_for,
     utcnow,
 )
 from ..outages import attribute_outages
@@ -178,13 +179,27 @@ def _reconcile_locked(
             log.exception("change ingestion failed")
         if apps is not None:
             try:
-                extra = recheck_apps(session, spec.tenant, _watermark_time(session, f"reconcile:{scope}")
-                                     or _watermark_time(session, "reconcile:full"), utcnow()) - set(apps)
+                pending_apps = {
+                    a
+                    for (a,) in session.execute(
+                        select(Grant.app).where(Grant.tenant == spec.tenant, Grant.phase == "transient").distinct()
+                    ).all()
+                    if a
+                }
+                extra = (
+                    recheck_apps(
+                        session,
+                        spec.tenant,
+                        _watermark_time(session, f"reconcile:{scope}") or _watermark_time(session, "reconcile:full"),
+                        utcnow(),
+                    )
+                    | pending_apps
+                ) - set(apps)
             except Exception:
                 log.exception("recheck selection failed")
                 extra = set()
             if extra:
-                log.info("pass %s also checks %s again after recent changes", scope, ", ".join(sorted(extra)))
+                log.info("pass %s also checks %s again after recent changes or pending SLAs", scope, ", ".join(sorted(extra)))
                 apps = set(apps) | extra
         skip_targets: set[tuple[str, str, str]] | None = None
         if apps is not None:
@@ -431,11 +446,18 @@ def _reconcile_locked(
                     age = max(result.age_minutes, int((now - first_seen).total_seconds() // 60))
 
                 leaver = result.lifecycle == "leaver"
-                mover = result.lifecycle == "mover"
+                mover = result.lifecycle == "mover" or (
+                    result.lifecycle == "active" and result.expected == "removed"
+                )
                 if result.result == "drifted" and result.lifecycle not in (UNEXPLAINED, CONFIG):
-                    window = (spec.leaver_sla_minutes if leaver
-                              else spec.mover_overlap_minutes if mover else spec.sla_minutes)
-                    phase = _phase_for(age, window)
+                    root_step = culprit.caused_by or culprit.kind
+                    window = sla_minutes_for(
+                        result.lifecycle,
+                        spec,
+                        app=result.app,
+                        step=root_step,
+                    )
+                    phase = _phase_for(age, window) if window is not None else "stuck"
 
                 if finding is None:
                     finding = Finding(id=fid, tenant=spec.tenant, grant_id=None if is_risk else result.id,
@@ -494,7 +516,11 @@ def _reconcile_locked(
             grant.actual = result.actual
             grant.updated_at = now
             grant.last_run_id = run_id
-            if grant.lifecycle != result.lifecycle or grant.lifecycle_since is None:
+            if (
+                grant.lifecycle != result.lifecycle
+                or (grant.expected == "removed") != (result.expected == "removed")
+                or grant.lifecycle_since is None
+            ):
                 grant.lifecycle_since = now
             grant.lifecycle = result.lifecycle
             history.observe(grant, result.hops)
@@ -540,6 +566,14 @@ def _reconcile_locked(
                 attribute_outages(session, spec.tenant, now)
         except Exception:
             log.exception("outage attribution failed")
+
+        try:
+            from ..groups.detail import record_run_evidence_snapshots
+
+            with session.begin_nested():
+                record_run_evidence_snapshots(session, spec, run_id, scope, run.finished_at)
+        except Exception:
+            log.exception("run evidence snapshot failed")
 
         _advance_watermark(session, f"reconcile:{scope}", now)
         if scope == "full":

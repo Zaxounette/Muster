@@ -11,7 +11,7 @@
 #   step: app_state
 #   updated: '2026-11-29'
 #   fix:
-#   - '{''Replace the domain'': ''member with a Google group managed by the identity provider.''}'
+#   - "Replace the domain member with a Google group managed by the identity provider."
 #   - If domain-wide access is required, accept the row with a waiver (an owner, a reason, and an end date).
 package muster.checks.gcp_domain_wide_iam_binding
 

@@ -13,11 +13,10 @@ def test_overview_matches_evaluated_tenant(client):
     # M1: access only. The 5 S1 and S2 items are risks, not access.
     assert body["grants"]["total"] == 26
     assert body["grants"]["by_result"]["conformant"] > 0
-    assert body["findings"]["open"] == 20
-    assert body["findings"]["by_status"]["open"] == 20
-    # Four new hires behind one push and two analysts behind one rename collapse;
-    # the 5 S1 and S2 items are 5 more root causes.
-    assert body["findings"]["open_groups"] == 12
+    assert body["findings"]["open"] == 17
+    assert body["findings"]["by_status"]["open"] == 17
+    # Baseline- and lifecycle-agnostic tests (#82) collapse per-lifecycle/region splits.
+    assert body["findings"]["open_groups"] == 9
     # Yui's Slack plan has no SCIM: a coverage gap, not a finding.
     assert body["coverage_gaps"] == {"grants": 1, "kinds": 1}
     assert body["findings"]["by_status"]["muted"] == 0

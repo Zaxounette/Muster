@@ -8,19 +8,18 @@ test.beforeAll(async ({ request }) => {
   expect(response.ok()).toBeTruthy()
 })
 
-test('overview loads, in English with a French browser', async ({ page }) => {
-  await page.goto('/ui/')
+test('landing page loads at /tests, in English with a French browser', async ({ page }) => {
+  await page.goto('/')
   await product(page, 'Baseline Watch')
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+  await expect(page).toHaveURL(/\/tests$/)
+  await expect(page.getByRole('heading', { name: 'Tests', level: 1 })).toBeVisible()
   await expect(page.getByText('No integration is set up.')).toHaveCount(0)
   await expectEnglishTimes(page)
 })
 
 test('a push failure reported by the IdP is the root cause, with its reason', async ({ page }) => {
-  await page.goto('/ui/')
-  await product(page, 'Baseline Watch')
-  await nav(page, 'Findings')
-  const cause = page.locator('.rc-item').getByRole('link', { name: 'Push failed' }).first()
+  await page.goto('/tests')
+  const cause = page.locator('tbody tr').getByRole('link', { name: 'Push failed' }).first()
   await expect(cause).toBeVisible()
   await cause.click()
   // Okta's own reason is part of what happened, not hidden evidence.
@@ -28,15 +27,15 @@ test('a push failure reported by the IdP is the root cause, with its reason', as
   await expectEnglishTimes(page)
 })
 
-test('a mover: old access, and the add-to-baseline disclosure', async ({ page }) => {
-  await page.goto('/ui/')
-  await product(page, 'Baseline Watch')
-  await nav(page, 'People')
-  await page.getByRole('button', { name: 'Moved recently' }).click()
+test('old baseline access opens the add-to-baseline disclosure', async ({ page }) => {
+  await page.goto('/people')
+  // EPIC #99: Moved recently button and Mover tags are retired.
+  await expect(page.getByRole('button', { name: 'Moved recently' })).toHaveCount(0)
+  await page.getByRole('searchbox', { name: 'Search users' }).fill('Nora Becker')
   await expect(page.getByText('Nora Becker').first()).toBeVisible()
 
-  await nav(page, 'Mover issues')
-  const cause = page.locator('.rc-item', { hasText: 'Old access' }).getByRole('link', { name: 'Access not removed' }).first()
+  await nav(page, 'Findings')
+  const cause = page.locator('tbody tr', { hasText: 'previous baseline' }).getByRole('link', { name: 'Access not removed' }).first()
   await cause.click()
   // Add to baseline is in the More menu of the root cause page.
   await page.getByRole('button', { name: 'More' }).click()
@@ -51,25 +50,33 @@ test('a mover: old access, and the add-to-baseline disclosure', async ({ page })
   await expect(dialog).toHaveCount(0)
 })
 
-test('the people directory, the person pane and Open findings', async ({ page }) => {
+test('the people directory, the person pane (2-col Access table) and per-row test navigation', async ({ page }) => {
   await reconcile(page)
-  await page.goto('/ui/')
-  await product(page, 'Baseline Watch')
-  await nav(page, 'People')
+  await page.goto('/people')
+  // EPIC #99: 3-column table (User | Accounts | Status)
+  await expect(page.getByRole('columnheader', { name: 'User' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Accounts' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible()
+
   await page.getByRole('searchbox', { name: 'Search users' }).fill('dan')
   await page.getByRole('button', { name: /Dan Reyes/ }).click()
 
   const pane = page.getByRole('dialog')
   await expect(pane.getByText('dan.reyes@acme.test')).toBeVisible()
-  // M8 (P5): access first; accounts, attributes and groups are folded.
+  // EPIC #99: top "Open issues" button is removed; 2-col Access table (Resource | Status).
+  await expect(pane.getByRole('button', { name: /Open issues/ })).toHaveCount(0)
   await expect(pane.getByRole('heading', { name: /^Access · \d+/ })).toBeVisible()
+  await expect(pane.locator('table.person-access thead th')).toHaveText(['Resource', 'Status'])
+
   await pane.getByText('Accounts, attributes and groups').click()
   await pane.getByRole('radio', { name: 'Slack' }).click()
   await expect(pane.getByText('Time zone')).toBeVisible()
   await expect(pane.getByText('@emea-oncall')).toBeVisible()
-  await pane.getByRole('button', { name: /Open issues/ }).click()
 
-  await expect(page.getByText(/Findings for\s*Dan Reyes/)).toBeVisible()
-  await page.getByRole('button', { name: 'Show everyone' }).click()
-  await expect(page.getByText(/Findings for\s*Dan Reyes/)).toHaveCount(0)
+  // Clicking a failing/issue status pill in the Access table navigates directly to /tests/rc/<id>.
+  const statusLink = pane.locator('table.person-access tbody td:nth-child(2) button').first()
+  if ((await statusLink.count()) > 0) {
+    await statusLink.click()
+    await expect(page).toHaveURL(/\/tests\/rc\//)
+  }
 })

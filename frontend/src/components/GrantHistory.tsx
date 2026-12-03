@@ -1,6 +1,7 @@
 import { formatDateTime } from '../format'
 import type { GrantPeriod } from '../types'
 import { StatusChip } from './StatusChip'
+import { StatusPill } from './StatusPill'
 import { label } from '../labels'
 import { safeHttpUrl } from '../url'
 
@@ -9,6 +10,20 @@ const RESULT_CLASS: Record<string, string> = {
   drifted: 'bad',
   unverifiable: 'unk',
   outage: 'outage',
+}
+
+const VALUE_LABELS: Record<string, string> = {
+  conformant: 'Passing',
+  drifted: 'Failing',
+  unverifiable: 'Not provable',
+  transient: 'Pending',
+  stuck: 'Past SLA',
+  no_sla: 'No SLA',
+  ok: 'Passing',
+  drift: 'Failing',
+  warn: 'Warning',
+  unk: 'Unknown',
+  none: 'None',
 }
 
 function outcomeLabel(period: GrantPeriod): string {
@@ -49,14 +64,23 @@ function OutageNote({ period }: { period: GrantPeriod }) {
 }
 
 function fieldLabel(field: string): string {
+  if (field === 'result') return 'Status'
+  if (field === 'phase') return 'SLA state'
+  if (field === 'verification') return 'Proof'
   if (field.startsWith('hop:')) return `${label('step', field.slice(4))} step`
   return label('step', field)
+}
+
+function humanizeValue(field: string, value: string | null): string {
+  if (!value) return 'None'
+  if (field === 'verification') return label('verification', value)
+  return VALUE_LABELS[value] ?? value
 }
 
 function changeText(period: GrantPeriod): string | null {
   if (period.changes.length === 0) return null
   return period.changes
-    .map((change) => `${fieldLabel(change.field)}: ${change.from ?? 'none'} → ${change.to ?? 'none'}`)
+    .map((change) => `${fieldLabel(change.field)}: ${humanizeValue(change.field, change.from)} → ${humanizeValue(change.field, change.to)}`)
     .join(' · ')
 }
 
@@ -92,11 +116,6 @@ export function GrantHistory({ history, total, since }: GrantHistoryProps) {
         A new period starts only when the state changes.
         {since ? ` History started ${formatDateTime(since)}.` : ''}
       </p>
-      {history.some((period) => period.synthetic) && (
-        <p className="synthetic-note">
-          This access has demo history. It is not real evidence.
-        </p>
-      )}
 
       <div className="history-strip" aria-hidden="true">
         {oldestFirst.map((period) => (
@@ -118,16 +137,11 @@ export function GrantHistory({ history, total, since }: GrantHistoryProps) {
             <li key={period.id} className="history-row">
               <div className="history-head">
                 {period.outcome === 'outage' ? (
-                  <span className="chip neutral">Vendor outage</span>
+                  <StatusPill tone="neutral" label="Vendor outage" />
                 ) : (
                   <StatusChip kind="result" value={period.result} />
                 )}
                 {period.phase && <StatusChip kind="phase" value={period.phase} />}
-                {period.synthetic && (
-                  <span className="synthetic-tag" title="Demo data. Not real evidence.">
-                    demo
-                  </span>
-                )}
                 <strong className="history-duration">
                   {period.duration}
                   {period.ongoing ? ' so far' : ''}
@@ -143,7 +157,7 @@ export function GrantHistory({ history, total, since }: GrantHistoryProps) {
               <OutageNote period={period} />
               {change && <p className="history-change">Change: {change}</p>}
               {period.end_reason === 'withdrawn' && (
-                <p className="history-change">The baseline did not expect this grant after this period.</p>
+                <p className="history-change">The baseline did not expect this access after this period.</p>
               )}
             </li>
           )

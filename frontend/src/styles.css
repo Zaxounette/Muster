@@ -8,4 +8,7 @@
 @import './styles/grants.css';
 @import './styles/settings.css';
 @import './styles/coverage.css';
-@import './styles/pages.css';
+@import './styles/people.css';
+@import './styles/root-cause.css';
+@import './styles/baselines.css';
+@import './styles/posture-hero.css';

@@ -14,7 +14,7 @@ Select an authentication mode with `MUSTER_AUTH_MODE`:
 CSRF checks apply only to cookie-authenticated writes (`X-CSRF-Token`). The following endpoints remain unauthenticated so health probes, the dashboard bundle, API docs, and sign-in work:
 
 - `GET /healthz`, `GET /readyz`
-- `GET /`, `GET /ui/*` (static frontend assets)
+- `GET /`, `GET /tests`, `GET /assets/*` (static frontend assets; legacy `/ui/*` redirects `308`)
 - `GET /docs`, `GET /redoc`, `GET /openapi.json`
 - `GET /api/v1/auth/config`, `POST /api/v1/auth/login`
 

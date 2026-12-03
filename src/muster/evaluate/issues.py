@@ -82,81 +82,76 @@ def unexplained_results(spec: Spec, world: World) -> list[GrantResult]:
     return results
 
 
+def _humanize_issue_item(text: str) -> str:
+    """Clean raw vendor enums, diffs, and ISO timestamps in ConfigIssue.item for human readability (#88)."""
+    import re
+
+    from ..timeutil import parse_instant
+
+    s = text.strip()
+    if not s:
+        return ""
+    # Humanize common raw vendor enums & API diffs.
+    s = s.replace("whoCanJoin ALL_IN_DOMAIN_CAN_JOIN", "Anyone in the domain can join without approval")
+    s = s.replace("ALL_IN_DOMAIN_CAN_JOIN", "anyone in the domain can join without approval")
+    s = re.sub(
+        r"orgUnitPath\s+([^\s·]+)\s*!=\s*expected\s+([^\s·]+)",
+        r"Placed in \1 instead of \2",
+        s,
+    )
+    s = re.sub(r"\bOUT_OF_SYNC\s*:", "Sync error:", s)
+    s = re.sub(r"\bOUT_OF_SYNC\b", "Sync error", s)
+    s = re.sub(
+        r"direct\s*\(scope=USER\)\s*assignment\s+on\s+Okta\s+app\s+\S+",
+        "Assigned directly to the user instead of via a group",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(r"\(scope=USER\)", "(assigned directly to user)", s)
+
+    # Humanize ISO timestamps like 2026-11-30T04:21:14+00:00 or 2026-11-30T04:21:14Z -> Nov 30, 2026.
+    def _fmt_iso(match: re.Match[str]) -> str:
+        dt = parse_instant(match.group(0))
+        if dt is None:
+            return match.group(0)
+        return dt.strftime("%b %d, %Y").replace(" 0", " ")
+
+    s = re.sub(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})\b", _fmt_iso, s)
+    if s.startswith("in "):
+        s = "In " + s[3:]
+    return s
+
+
 def _resolve_config_people(
     spec: Spec,
     world: World,
     issue: ConfigIssue,
     by_id: dict[str, Person],
 ) -> list[Person]:
-    """Resolve affected users for a config issue (group, rule, binding, app-wide, or tenant-wide)."""
-    if issue.people:
-        return [by_id[p] for p in issue.people if p in by_id]
+    """Attach Person rows ONLY when issue.people names users or issue.subject directly identifies a directory person (#87)."""
+    del spec, world
     if issue.code == "config_not_read":
         return []
+    if issue.people:
+        return [by_id[p] for p in issue.people if p in by_id]
 
     subj = issue.subject.strip()
-    candidates = {subj} if subj else set()
-    if "@" in subj:
-        candidates.add(subj.split("@", 1)[0])
-    for prefix in ("group ", "rule ", "binding ", "app "):
-        if subj.lower().startswith(prefix):
-            candidates.add(subj[len(prefix):].strip())
-
-    active = [p for p in by_id.values() if p.status in STILL_ACTIVE_STATUSES]
-
-    # 1. Group / rule / binding match: check IdP group membership and matching baseline grants.
-    matched_group_or_baseline = False
-    resolved: dict[str, Person] = {}
-    for candidate in sorted(candidates):
-        try:
-            members = world.idp_group(candidate)
-        except Exception:  # noqa: BLE001 - best-effort group member resolution
-            members = set()
-        if members:
-            matched_group_or_baseline = True
-            for pid in members:
-                if pid in by_id and by_id[pid].status in STILL_ACTIVE_STATUSES:
-                    resolved[pid] = by_id[pid]
-
-    for baseline in spec.baselines:
-        matched_target = baseline.id in candidates or any(
-            t.group in candidates
-            or (t.binding and t.binding in candidates)
-            or (t.scope and t.scope in candidates)
-            for t in baseline.grants
-        )
-        if not matched_target:
-            continue
-        matched_group_or_baseline = True
-        for person in active:
-            if evaluate_when(baseline.when, person.attributes):
-                resolved[person.id] = person
-
-    if resolved:
-        return sorted(resolved.values(), key=lambda p: (p.name, p.id))
-    # True 0-user group/binding object (e.g. empty group): do not expand to the whole tenant.
-    if matched_group_or_baseline or "@" in subj or issue.code.startswith("group_"):
+    if not subj:
         return []
-
-    # 2. App-wide config risk: active users covered by baselines targeting that app.
-    target_app = issue.app if issue.app and issue.app != "idp" else ""
-    if not target_app and subj.lower().startswith("app "):
-        target_app = subj[4:].strip().lower()
-    if target_app:
-        for baseline in spec.baselines:
-            if any(t.app.lower() == target_app.lower() for t in baseline.grants):
-                for person in active:
-                    if evaluate_when(baseline.when, person.attributes):
-                        resolved[person.id] = person
-        if resolved:
-            return sorted(resolved.values(), key=lambda p: (p.name, p.id))
-
-    # 3. Tenant-wide config risk: emit a single tenant-level row rather than expanding to N users.
+    if subj in by_id:
+        return [by_id[subj]]
+    subj_key = email_key(subj)
+    if "@" in subj_key:
+        for p in by_id.values():
+            if p.email and email_key(p.email) == subj_key:
+                return [p]
     return []
 
 
 def config_results(spec: Spec, world: World, issues: list[tuple[str, ConfigIssue]]) -> list[GrantResult]:
-    """Findings for configuration issues: one per affected person, or one for the subject."""
+    """Findings for configuration issues: one per affected person, or one for the inspected resource."""
+    from ..connectors.plugin import app_label as plugin_app_label
+    from ..connectors.plugin import idp_label
     from ..finding_types import get as finding_type
     from ..models import NO_BASELINE
 
@@ -173,10 +168,13 @@ def config_results(spec: Spec, world: World, issues: list[tuple[str, ConfigIssue
             continue
         severity = issue.severity or ftype.severity
         key = f"{spec.tenant}:config:{plugin_id}:{issue.code}:{issue.subject}"
+        target_app = issue.app or "idp"
+        source_lbl = idp_label() if target_app == "idp" else plugin_app_label(target_app)
         step = HopResult(step_kind, ftype.title[:80],
                          "drift" if severity in ("critical", "high") else "warn",
-                         ftype.description[:400], f"{plugin_id} configuration read", ftype.note, raw=issue.raw)
-        item = issue.item or ""
+                         ftype.description[:400], f"{source_lbl} configuration read", ftype.note, raw=issue.raw)
+        clean_item = _humanize_issue_item(issue.item or "")
+        entity_label = (issue.shown or issue.subject or "").strip()
         people: list[Person | None] = list(_resolve_config_people(spec, world, issue, by_id)) or [None]
         for person in people:
             if person:
@@ -191,13 +189,13 @@ def config_results(spec: Spec, world: World, issues: list[tuple[str, ConfigIssue
                 id=rid,
                 baseline_id=NO_BASELINE,
                 person_id=person.id if person else f"config:{plugin_id}:{issue.code}:{issue.subject}"[:80],
-                person_name=person.name if person else issue.subject,
+                person_name=person.name if person else entity_label[:120],
                 person_email=person.email if person else "",
-                app=issue.app or "idp", group=issue.subject[:120], chain="Configuration",
+                app=target_app, group=issue.subject[:120], chain="Configuration",
                 result="drifted", phase=None, region="config", verification="idp_signals_only",
                 expected="a configuration that grants as declared",
-                actual=(f"{issue.shown or issue.subject} · {item}" if person and item
-                        else item or issue.shown or issue.subject)[:200],
+                actual=(f"{entity_label} · {clean_item}" if person and clean_item and entity_label != person.email and entity_label != person.name
+                        else clean_item or entity_label)[:200],
                 age_minutes=0, hops=(step,), lifecycle=CONFIG, severity=severity,
                 type_key=f"config|{plugin_id}|{issue.code}",
             ))

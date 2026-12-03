@@ -75,7 +75,7 @@ See `deploy/github/spec-preview.yml` for a GitHub Actions example that posts a P
 
 ## User pages
 
-Each user's page (`/ui/people/<id>`, backed by `GET /api/v1/people/detail`) gives you a single view of their identity and access:
+Each user's page (`/people/<id>`, backed by `GET /api/v1/people/detail`) gives you a single view of their identity and access:
 
 - **Lifecycle state:** Current IdP status and *"Moved on"* or *"Left on"* dates.
 - **Access:** Every expected grant with its result (*Arrived*, *Removed*, *Missing*, *Not removed*, or *Not provable*), SLA status, and time to arrive or revoke from their hire date (`MUSTER_HIRE_DATE_ATTRIBUTE`), move, or exit. Grants that already existed before Muster began tracking show *"There at the first check"*.

@@ -182,8 +182,11 @@ def collect_movers(session: Session, spec: Spec, world: World, now: datetime,
             continue
         if person_key in current:
             continue  # another baseline still grants the same access
-        since = grant.lifecycle_since if grant.lifecycle == "mover" and grant.lifecycle_since else now
-        if grant.lifecycle == "mover" and grant.result == "conformant" and now - since > watch:
+        is_revocation = grant.lifecycle == "mover" or (
+            grant.lifecycle == "active" and grant.expected == "removed"
+        )
+        since = grant.lifecycle_since if is_revocation and grant.lifecycle_since else now
+        if is_revocation and grant.result == "conformant" and now - since > watch:
             continue  # removal proven long ago: stop watching (withdrawn)
         out.append(MoverInput(
             person=person, baseline_id=grant.baseline_id, old_when=baseline.when, target=target,
@@ -207,19 +210,50 @@ def _state(grants: list[Grant]) -> str:
 def list_leavers(db: Session = Depends(get_db),
                  _: Principal = Depends(require_permission("findings:read"))) -> dict[str, Any]:
     """Each watched leaver, the exit state of each access, and the overall state."""
-    from .models import utcnow
+    from .models import Finding, Risk, utcnow
 
     now = utcnow()
     window = timedelta(days=settings.leaver_watch_days)
     grants: dict[str, list[Grant]] = {}
     for grant in db.scalars(select(Grant).where(Grant.tenant == settings.tenant, Grant.lifecycle == "leaver")):
         grants.setdefault(grant.person_id, []).append(grant)
+    # Cross-check open post-exit OAuth token risks so residual items never contradict active risk findings.
+    oauth_risks: dict[tuple[str, str], int] = {}
+    for finding, risk in db.execute(
+        select(Finding, Risk)
+        .join(Risk, Risk.id == Finding.risk_id)
+        .where(
+            Risk.tenant == settings.tenant,
+            Finding.status.in_(("open", "acknowledged")),
+        )
+    ).all():
+        if "oauth" in (finding.kind or "").lower() or "oauth" in (risk.label or "").lower():
+            key = (risk.person_id, risk.app)
+            oauth_risks[key] = oauth_risks.get(key, 0) + 1
     items: list[dict[str, Any]] = []
     for row in db.scalars(select(Leaver).where(Leaver.tenant == settings.tenant).order_by(Leaver.left_at.desc())):
         if now - row.left_at > window:
             continue
         mine = sorted(grants.get(row.person_id, []), key=lambda g: (g.app, g.group_name))
         minutes = int((now - row.left_at).total_seconds() // 60)
+        residual_items: list[dict[str, Any]] = []
+        for g in mine:
+            for h in g.hops:
+                if h.kind != "residual":
+                    continue
+                status = h.status
+                detail = h.detail
+                note = h.note
+                oauth_count = oauth_risks.get((row.person_id, g.app), 0)
+                if status == "ok" and oauth_count > 0 and "oauth" in (h.name or "").lower():
+                    status = "warn"
+                    token_word = "active OAuth token remains" if oauth_count == 1 else "active OAuth tokens remain"
+                    detail = f"{oauth_count} {token_word}"
+                    note = "Revoke active OAuth token grants in the app admin console."
+                residual_items.append({
+                    "app": g.app, "grant_id": g.id, "name": h.name, "status": status,
+                    "detail": detail, "note": note, "proof_limit": h.proof_limit,
+                })
         items.append({
             "person": {"id": row.person_id, "name": row.name, "email": row.email},
             "status": row.status,
@@ -229,10 +263,7 @@ def list_leavers(db: Session = Depends(get_db),
             "state": _state(mine),
             # Other ways in after the exit (tokens, app passwords). Never part
             # of the exit verdict; shown so someone revokes them.
-            "residual": [{
-                "app": g.app, "grant_id": g.id, "name": h.name, "status": h.status,
-                "detail": h.detail, "note": h.note, "proof_limit": h.proof_limit,
-            } for g in mine for h in g.hops if h.kind == "residual"],
+            "residual": residual_items,
             "grants": [{
                 "id": g.id, "app": g.app, "group": g.group_name, "baseline_id": g.baseline_id,
                 "chain": g.chain, "result": g.result, "phase": g.phase, "actual": g.actual,
@@ -252,12 +283,25 @@ def list_movers(db: Session = Depends(get_db),
     from .models import utcnow
 
     now = utcnow()
+    from sqlalchemy import or_
+
     by_person: dict[str, list[Grant]] = {}
-    for grant in db.scalars(select(Grant).where(Grant.tenant == settings.tenant, Grant.lifecycle == "mover")):
+    for grant in db.scalars(
+        select(Grant).where(
+            Grant.tenant == settings.tenant,
+            or_(
+                Grant.lifecycle == "mover",
+                (Grant.lifecycle == "active") & (Grant.expected == "removed"),
+            ),
+        )
+    ):
         by_person.setdefault(grant.person_id, []).append(grant)
     current: dict[str, list[str]] = {}
     for grant in db.scalars(select(Grant).where(
-        Grant.tenant == settings.tenant, Grant.lifecycle == "active", Grant.person_id.in_(list(by_person)),
+        Grant.tenant == settings.tenant,
+        Grant.lifecycle == "active",
+        Grant.expected != "removed",
+        Grant.person_id.in_(list(by_person)),
     )):
         if grant.baseline_id not in current.setdefault(grant.person_id, []):
             current[grant.person_id].append(grant.baseline_id)

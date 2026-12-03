@@ -16,13 +16,11 @@ export async function product(_page: Page, _name: 'Baseline Watch' | 'Leavers Wa
  * page and view that replaced them, so the tests read the same.
  */
 const VIEWS: Record<string, [page: string, view?: string]> = {
-  Overview: ['Home'],
-  Findings: ['Tests', 'Active'],
-  'Mover issues': ['Tests', 'Movers'],
-  'Retained access': ['Tests', 'Leavers'],
+  Overview: ['Tests'],
+  Findings: ['Tests'],
+  'Mover issues': ['Tests'],
+  'Retained access': ['Tests'],
   Grants: ['Access'],
-  Movers: ['People', 'Moved'],
-  Exits: ['People', 'Left'],
   Coverage: ['Reports'],
   Connectors: ['Integrations'],
   Integrations: ['Integrations'],
@@ -39,7 +37,7 @@ export async function nav(page: Page, name: string) {
     const backBtn = page.getByRole('button', { name: 'Back to Muster' })
     if ((await backBtn.count()) > 0) await backBtn.click()
   }
-  await page.getByRole('tab', { name: new RegExp(`^${target}`) }).click()
+  await page.locator('aside.sidebar nav').getByRole('link', { name: new RegExp(`^${target}`) }).click()
   if (view) await page.getByRole('radio', { name: new RegExp(`^${view}`) }).click()
 }
 

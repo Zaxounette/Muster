@@ -6,10 +6,12 @@ import type {
   BaselineOptions,
   BaselinesResponse,
   Connector,
+  ConnectorBootstrap,
   ConnectorMapping,
   ConnectorSaveRequest,
   ConnectorSaveResult,
   ConnectorsResponse,
+  DiscoverBaselinesResponse,
   LiveSpec,
   PublishResult,
   SetupState,
@@ -20,6 +22,11 @@ import { request } from './client'
 
 export const settingsApi = {
   connectors: () => request<ConnectorsResponse>('/connectors'),
+
+  connectorBootstrap: (pluginId: string) =>
+    request<{ plugin_id: string; bootstrap: ConnectorBootstrap | null }>(
+      `/connectors/${encodeURIComponent(pluginId)}/bootstrap`,
+    ),
 
   connectorMapping: (id: string) =>
     request<ConnectorMapping>(`/connectors/${encodeURIComponent(id)}/mapping`),
@@ -40,6 +47,13 @@ export const settingsApi = {
   specLive: () => request<LiveSpec>('/spec'),
 
   baselines: () => request<BaselinesResponse>('/baselines'),
+  discoverBaselines: (minConfidence?: number, minCohortSize?: number) => {
+    const qs = new URLSearchParams()
+    if (minConfidence !== undefined) qs.set('min_confidence', String(minConfidence))
+    if (minCohortSize !== undefined) qs.set('min_cohort_size', String(minCohortSize))
+    const suffix = qs.toString()
+    return request<DiscoverBaselinesResponse>(`/baselines/discover${suffix ? `?${suffix}` : ''}`)
+  },
   setup: (signal?: AbortSignal) => request<SetupState>('/setup', { signal }),
   setupBaselinesReviewed: () => request<SetupState>('/setup/baselines-reviewed', { method: 'POST' }),
   baselineAttributes: () => request<AttributeList>('/baselines/attributes'),

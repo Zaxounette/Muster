@@ -1,71 +1,163 @@
 :root {
-  --bg: #f5f6f8;
-  --panel: #fff;
-  --line: #e4e7ec;
-  --line-soft: #f0f1f4;
-  --ink: #101828;
-  --ink-2: #344054;
-  --muted: #667085;
-  /* Decoration only (2.6:1 on white): never text. Text uses --muted (5.0:1). */
-  --faint: #98a2b3;
-  --brand: #4f46e5;
-  --brand-ink: #3730a3;
-  --brand-soft: #eef2ff;
-  --ok: #067647;
-  --ok-bg: #ecfdf3;
-  --drift: #b42318;
-  --drift-bg: #fef3f2;
-  --warn: #b54708;
-  --warn-bg: #fffaeb;
-  --unk: #6941c6;
-  --unk-bg: #f4f3ff;
-  --neutral-bg: #f2f4f7;
+  /* Tier 1: Primitive palette ramps */
+  --white: #ffffff;
+  --black: #000000;
+  --gray-25: #fcfcfd;
+  --gray-50: #f9fafb;
+  --gray-100: #f5f6f8;
+  --gray-200: #f2f4f7;
+  --gray-250: #f0f1f4;
+  --gray-300: #e4e7ec;
+  --gray-350: #c7cdd8;
+  --gray-400: #b9c0cc;
+  --gray-450: #98a2b3;
+  --gray-500: #667085;
+  --gray-600: #475467;
+  --gray-700: #344054;
+  --gray-800: #1e293b;
+  --gray-850: #1a2234;
+  --gray-900: #101828;
+  --gray-950: #0b1120;
+
+  --indigo-50: #eef2ff;
+  --indigo-100: #e0e4fd;
+  --indigo-200: #b4bdfb;
+  --indigo-300: #a5b4fc;
+  --indigo-400: #818cf8;
+  --indigo-500: #6366f1;
+  --indigo-600: #4f46e5;
+  --indigo-700: #4338ca;
+  --indigo-800: #3730a3;
+  --indigo-900: #312e81;
+  --violet-400: #a78bfa;
+
+  --green-50: #ecfdf3;
+  --green-200: #a6f4c5;
+  --green-300: #6ce9a6;
+  --green-400: #32d583;
+  --green-500: #12b76a;
+  --green-700: #067647;
+
+  --red-50: #fef3f2;
+  --red-200: #fecdca;
+  --red-300: #fda29b;
+  --red-500: #f04438;
+  --red-700: #b42318;
+
+  --amber-50: #fffaeb;
+  --amber-200: #fedf89;
+  --amber-300: #fec84b;
+  --amber-400: #f7c948;
+  --amber-500: #f79009;
+  --amber-700: #b54708;
+  --amber-800: #93370d;
+
+  --purple-50: #f4f3ff;
+  --purple-200: #d9d6fe;
+  --purple-300: #c4b5fd;
+  --purple-400: #9e77ed;
+  --purple-700: #6941c6;
+  --purple-800: #4a1fb8;
+
+  --blue-50: #eff8ff;
+  --blue-200: #b2ddff;
+  --blue-300: #93c5fd;
+  --blue-400: #60a5fa;
+  --blue-500: #2e90fa;
+  --blue-700: #175cd3;
+
   --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
   --sans: -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --shadow-lg: -12px 0 40px rgba(16, 24, 40, 0.16);
 
   /* Type scale (design critique, board 4): six sizes. */
-  --text-xs: 11px; /* uppercase labels only */
-  --text-sm: 12px; /* secondary text, pills, meta */
-  --text-base: 14px; /* body text, table cells */
-  --text-md: 16px; /* card titles */
-  --text-lg: 20px; /* key sentences */
-  --text-xl: 28px; /* page titles, KPI values */
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+
+  /* 7-step spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
   /* Radius: controls, buttons, cards, pills. */
   --radius-control: 6px;
   --radius-btn: 8px;
   --radius-card: 12px;
   --radius-pill: 999px;
-  /* Role colors: every color outside :root is one of these. */
-  --on-brand: #fff;
-  --brand-strong: #4338ca;
-  --brand-line: #a5b4fc;
-  --brand-2: #a78bfa;
-  --brand-ring: rgba(79, 70, 229, 0.12);
-  --surface-2: #fcfcfd;
-  --line-strong: #c7cdd8;
-  --line-heavy: #b9c0cc;
-  --ok-line: #a6f4c5;
-  --ok-bar: #12b76a;
-  --drift-line: #fecdca;
-  --warn-line: #fedf89;
-  --warn-ink: #93370d;
-  --cause-line: #f7c948;
-  --unk-line: #d9d6fe;
-  --unk-ink: #4a1fb8;
-  --unk-bar: #9e77ed;
-  --info: #175cd3;
-  --info-bg: #eff8ff;
-  --info-line: #b2ddff;
-  --info-bar: #2e90fa;
+}
+
+/* Tier 2: Semantic role tokens — Light */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: var(--gray-100);
+  --panel: var(--white);
+  --surface-2: var(--gray-25);
+  --line: var(--gray-300);
+  --line-soft: var(--gray-250);
+  --line-strong: var(--gray-350);
+  --line-heavy: var(--gray-400);
+  --ink: var(--gray-900);
+  --ink-2: var(--gray-700);
+  --muted: var(--gray-500);
+  --faint: var(--gray-450);
+
+  --brand: var(--indigo-600);
+  --brand-ink: var(--indigo-800);
+  --brand-soft: var(--indigo-50);
+  --brand-strong: var(--indigo-700);
+  --brand-line: var(--indigo-300);
+  --brand-2: var(--violet-400);
+  --on-brand: var(--white);
+  --brand-ring: color-mix(in srgb, var(--brand) 16%, transparent);
+
+  --ok: var(--green-700);
+  --ok-bg: var(--green-50);
+  --ok-line: var(--green-200);
+  --ok-bar: var(--green-500);
+
+  --drift: var(--red-700);
+  --drift-bg: var(--red-50);
+  --drift-line: var(--red-200);
+
+  --warn: var(--amber-700);
+  --warn-bg: var(--amber-50);
+  --warn-line: var(--amber-200);
+  --warn-ink: var(--amber-800);
+  --cause-line: var(--amber-400);
+
+  --unk: var(--purple-700);
+  --unk-bg: var(--purple-50);
+  --unk-line: var(--purple-200);
+  --unk-ink: var(--purple-800);
+  --unk-bar: var(--purple-400);
+
+  --info: var(--blue-700);
+  --info-bg: var(--blue-50);
+  --info-line: var(--blue-200);
+  --info-bar: var(--blue-500);
+
+  --neutral-bg: var(--gray-200);
+  --surface-tooltip: var(--gray-900);
+  --text-on-tooltip: var(--white);
+  --cov-weaker: var(--blue-300);
+
   /* Sequential scale for proof levels (light to dark, one hue). */
-  --seq-1: #e0e4fd;
-  --seq-2: #b4bdfb;
-  --seq-3: #818cf8;
-  --seq-4: #4f46e5;
-  --seq-5: #312e81;
-  /* Shades for shadows and overlays, and glows on dark marks. */
+  --seq-1: var(--indigo-100);
+  --seq-2: var(--indigo-200);
+  --seq-3: var(--indigo-400);
+  --seq-4: var(--indigo-600);
+  --seq-5: var(--indigo-900);
+
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-lg: -12px 0 40px rgba(16, 24, 40, 0.16);
   --shade-06: rgba(16, 24, 40, 0.06);
   --shade-10: rgba(16, 24, 40, 0.1);
   --shade-12: rgba(16, 24, 40, 0.12);
@@ -78,6 +170,84 @@
   --glow-18: rgba(255, 255, 255, 0.18);
   --glow-35: rgba(255, 255, 255, 0.35);
   --glow-55: rgba(255, 255, 255, 0.55);
+}
+
+/* Tier 2: Semantic role tokens — Dark (WCAG 2.1 AA contrast verified) */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--gray-950);
+  --panel: var(--gray-900);
+  --surface-2: var(--gray-850);
+  --line: #273244;
+  --line-soft: var(--gray-800);
+  --line-strong: #374151;
+  --line-heavy: #4b5563;
+  --ink: var(--gray-50);
+  --ink-2: var(--gray-200);
+  --muted: var(--gray-450);
+  --faint: var(--gray-500);
+
+  --brand: var(--indigo-400);
+  --brand-ink: var(--indigo-200);
+  --brand-soft: rgba(99, 102, 241, 0.18);
+  --brand-strong: var(--indigo-300);
+  --brand-line: var(--indigo-600);
+  --brand-2: var(--violet-400);
+  --on-brand: var(--gray-950);
+  --brand-ring: color-mix(in srgb, var(--brand) 24%, transparent);
+
+  --ok: var(--green-300);
+  --ok-bg: rgba(18, 183, 106, 0.16);
+  --ok-line: rgba(108, 233, 166, 0.35);
+  --ok-bar: var(--green-400);
+
+  --drift: var(--red-300);
+  --drift-bg: rgba(240, 68, 56, 0.16);
+  --drift-line: rgba(253, 162, 155, 0.35);
+
+  --warn: var(--amber-300);
+  --warn-bg: rgba(247, 144, 9, 0.16);
+  --warn-line: rgba(254, 200, 75, 0.35);
+  --warn-ink: var(--amber-200);
+  --cause-line: var(--amber-400);
+
+  --unk: var(--purple-300);
+  --unk-bg: rgba(158, 119, 237, 0.16);
+  --unk-line: rgba(196, 181, 253, 0.35);
+  --unk-ink: var(--purple-200);
+  --unk-bar: var(--purple-400);
+
+  --info: var(--blue-300);
+  --info-bg: rgba(46, 144, 250, 0.16);
+  --info-line: rgba(147, 197, 253, 0.35);
+  --info-bar: var(--blue-400);
+
+  --neutral-bg: var(--gray-800);
+  --surface-tooltip: var(--gray-50);
+  --text-on-tooltip: var(--gray-900);
+  --cov-weaker: var(--blue-400);
+
+  /* Dark-safe sequential scale */
+  --seq-1: var(--gray-800);
+  --seq-2: var(--indigo-900);
+  --seq-3: var(--indigo-600);
+  --seq-4: var(--indigo-400);
+  --seq-5: var(--indigo-200);
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-lg: -12px 0 40px rgba(0, 0, 0, 0.6);
+  --shade-06: rgba(0, 0, 0, 0.18);
+  --shade-10: rgba(0, 0, 0, 0.25);
+  --shade-12: rgba(0, 0, 0, 0.3);
+  --shade-14: rgba(0, 0, 0, 0.35);
+  --shade-16: rgba(0, 0, 0, 0.4);
+  --shade-20: rgba(0, 0, 0, 0.45);
+  --shade-24: rgba(0, 0, 0, 0.52);
+  --shade-35: rgba(0, 0, 0, 0.65);
+  --shade-40: rgba(0, 0, 0, 0.72);
+  --glow-18: rgba(255, 255, 255, 0.12);
+  --glow-35: rgba(255, 255, 255, 0.22);
+  --glow-55: rgba(255, 255, 255, 0.35);
 }
 
 * {
@@ -115,4 +285,3 @@ textarea {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
-

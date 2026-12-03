@@ -32,7 +32,8 @@ def test_what_happened_and_one_fix_on_every_issue(client):
     push = next(p for p in pages if p["kind"] == "systemic")
     assert push["app"] == "idp"
     assert push["what_happened"][0] == "Okta failed to push this group."
-    assert push["group"] not in " ".join(push["what_happened"])
+    if push["group"]:
+        assert push["group"] not in " ".join(push["what_happened"])
     assert all(m["detail"] for m in push["members"])
     assert any("Push Groups" in step for step in push["fix"])
     # Plugin steps for this issue win; the check's general steps are not added (D4).

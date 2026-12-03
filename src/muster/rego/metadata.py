@@ -118,11 +118,17 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
 
     title = str(meta.get("title") or "").strip()
     description = " ".join(str(meta.get("description") or "").split())
+    def _fmt_fix_item(item: Any) -> str:
+        if isinstance(item, dict):
+            return "; ".join(f"{k}: {v}" for k, v in item.items()).strip()
+        return str(item).strip()
+
     raw_fix = custom.get("fix")
     if isinstance(raw_fix, list):
-        fix = tuple(str(s).strip() for s in raw_fix if str(s).strip())
+        fix = tuple(s for item in raw_fix if (s := _fmt_fix_item(item)))
     elif raw_fix:
-        fix = (str(raw_fix).strip(),)
+        formatted = _fmt_fix_item(raw_fix)
+        fix = (formatted,) if formatted else ()
     else:
         fix = ()
 

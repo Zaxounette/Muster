@@ -467,14 +467,31 @@ def save_config(plugin_id: str, body: ConfigRequest, request: Request, db: Sessi
                 principal: Principal = Depends(require_write("connectors:write"))) -> dict[str, Any]:
     """Test, then save, a connector's config. Secrets are write-only."""
     from .api import get_spec
+    from .capabilities import features_dict
+    from .connectors.plugin import DIRECTORY
     from .inventory import get_connector, run_test
 
-    spec = discover_plugins().get(plugin_id)
+    plugins = discover_plugins()
+    spec = plugins.get(plugin_id)
     if spec is None:
         raise HTTPException(status_code=404, detail="unknown connector")
     now = utcnow()
     row, changes = _candidate(db, spec, body, principal.email or "api", now)
     rows = _rows(db, settings.tenant)
+    if body.enabled and DIRECTORY in spec.provides and not features_dict().get("multi_idp", False):
+        current_enabled = selected_ids(_apply(settings, rows))
+        other_dir = next(
+            (
+                pid for pid in current_enabled
+                if pid != plugin_id and pid in plugins and DIRECTORY in plugins[pid].provides
+            ),
+            None,
+        )
+        if other_dir is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Multiple IdP integrations require Muster Team. Disable '{other_dir}' first to switch IdPs.",
+            )
     rows[plugin_id] = row
     try:
         candidate = _apply(settings, rows, strict=True)

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 // Visual system (design critique, Next 9): one Select, tokens.
 
 test('form selects are the UI SDK Select, named, and they work', async ({ page }) => {
-  await page.goto('/ui/settings/api-tokens')
+  await page.goto('/settings/api-tokens')
   await page.getByRole('button', { name: 'Create a token' }).click()
   const expires = page.getByRole('combobox', { name: /Expires in/ })
   await expect(expires).toBeVisible()
@@ -15,7 +15,7 @@ test('form selects are the UI SDK Select, named, and they work', async ({ page }
 })
 
 test('text uses the six sizes, and KPI labels are sentence case', async ({ page }) => {
-  await page.goto('/ui/baseline/overview')
+  await page.goto('/reports')
   await expect(page.locator('.kpi-label').first()).toBeVisible()
   const sizes = await page.evaluate(() => {
     const seen = new Set<string>()
@@ -33,11 +33,11 @@ test('text uses the six sizes, and KPI labels are sentence case', async ({ page 
 
 test('at 1024 px the sidebar is a 64 px icon rail, and the page starts at the top', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 })
-  await page.goto('/ui/baseline/findings')
+  await page.goto('/tests')
   const rail = await page.locator('.sidebar').boundingBox()
   expect(Math.round(rail!.width)).toBe(64)
   // Labels are hidden but stay the accessible names, with a tooltip.
-  const findings = page.getByRole('tab', { name: /^Tests/ })
+  const findings = page.getByRole('link', { name: /^Tests/ })
   await expect(findings).toBeVisible()
   await expect(findings).toHaveAttribute('title', 'Tests')
   const head = await page.locator('.page-head').boundingBox()

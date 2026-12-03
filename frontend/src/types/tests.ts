@@ -2,6 +2,44 @@ import type { FindingStatus, HopStatus, IssueTab, Product, Severity, VendorIncid
 import type { GrantSummary } from './access'
 import type { ChangeRecord } from './settings'
 
+export interface UnifiedTestRow {
+  id: string
+  type_id: string
+  title: string
+  category: 'access' | 'risk'
+  lifecycle: 'active' | 'mover' | 'leaver' | 'config' | 'all'
+  lifecycles?: string[]
+  app: string
+  app_label: string
+  status: 'failing' | 'pending' | 'passing' | 'deactivated' | 'not_provable'
+  phase: 'stuck' | 'transient' | 'no_sla'
+  affected_count: number
+  evaluated_count: number
+  evaluated_unit?: 'users' | 'resources'
+  oldest_age_minutes: number | null
+  overdue_minutes?: number
+  sla_minutes: number | null
+  can_toggle: boolean
+  enabled: boolean
+  detail_route: string
+  owners: string[]
+  summary: string
+}
+
+export interface UnifiedTestsResponse {
+  items: UnifiedTestRow[]
+  summary: {
+    total: number
+    failing: number
+    pending?: number
+    stuck: number
+    transient: number
+    passing: number
+    deactivated: number
+    not_provable: number
+  }
+}
+
 export interface Finding {
   phase?: TriagePhase
   id: string
@@ -14,7 +52,7 @@ export interface Finding {
   group_id: string
   kind: string
   severity: Severity
-  status: FindingStatus
+  status: FindingStatus | 'passing' | 'deactivated'
   assignee: string | null
   note: string | null
   age_minutes: number | null
@@ -59,19 +97,108 @@ export interface FindingGroupMember {
   grant_id: string | null
   risk_id?: string | null
   person: { id: string; name: string; email?: string | null }
+  lifecycle?: string
+  baseline_id?: string | null
+  group?: string | null
+  resource?: string | null
+  resource_url?: string | null
+  resource_type?: string | null
   /** A finding type's row: what is specific to this affected item (v0.55.0). */
   detail?: string | null
   hop: { kind: string; name: string }
   kind: string
   severity: Severity
-  status: FindingStatus
+  status: FindingStatus | 'pending' | 'passing' | 'deactivated'
   age_minutes: number
+  sla_minutes?: number | null
+  overdue_minutes?: number
+  pending?: boolean
   assignee: string | null
   note: string | null
   muted_until: string | null
+  sla_met?: boolean | null
 }
 
 export type TriagePhase = 'stuck' | 'transient' | 'no_sla'
+
+export interface PassingMember {
+  grant_id: string
+  person: { id: string; name: string; email?: string | null }
+  lifecycle?: string
+  baseline_id: string
+  group: string
+  resource?: string
+  resource_url?: string | null
+  resource_type?: string | null
+  app: string
+  verification: string
+  result: string
+}
+
+export interface TestSlaPolicy {
+  zero_sla: boolean
+  floor_minutes: number
+  active_minutes: number | null
+  mover_minutes: number | null
+  leaver_minutes: number | null
+}
+
+export interface TestLogic {
+  kind: 'access' | 'risk'
+  summary: string
+  sla_policy?: TestSlaPolicy
+  baselines?: Array<{
+    id: string
+    when: string
+    grants: Array<{ app: string; group?: string; role?: string; binding?: string; scope?: string }>
+  }>
+  check?: {
+    type_id: string
+    title: string
+    source?: string
+    defined_in?: string
+    reported_by?: string[]
+    step?: string | null
+    updated?: string
+    description?: string
+    fix?: string[] | string
+  }
+}
+
+export interface TestRunObservation {
+  resource?: string
+  resource_url?: string | null
+  resource_type?: string | null
+  baseline_id?: string
+  step_name?: string
+  detail?: string | null
+  evidence?: string | null
+  note?: string | null
+  raw?: string | null
+}
+
+export interface TestEvidenceRun {
+  run_id: string
+  ran_at: string
+  scope: string
+  status: 'failing' | 'pending' | 'passing' | 'not_provable' | 'deactivated'
+  evaluated_count: number
+  failing_count: number
+  pending_count: number
+  summary: string
+  observations: TestRunObservation[]
+  audit_events: ChangeRecord[]
+}
+
+export interface SlaHistory {
+  days: Array<{ date: string; status: 'met' | 'missed' | 'unmonitored' }>
+  summary: {
+    monitored_days: number
+    met_days: number
+    missed_days: number
+    unmonitored_days: number
+  }
+}
 
 export interface FindingGroup {
   /** M4, the issue page: at most 3 sentences (what is wrong, who, since when). */
@@ -88,13 +215,26 @@ export interface FindingGroup {
   type_id?: string | null
   /** S3 (v0.61.0): tickets and messages where the team handles this root cause. */
   links?: RemediationLinkView[]
-  /** The finding type's own words, as on its page (v0.60.0). */
-  finding_type?: { id: string; title: string; description: string; fix: string[]; severity: string | null } | null
+  /** The finding type's own words and catalog metadata. */
+  finding_type?: {
+    id: string
+    kind?: 'type' | 'access_kind'
+    title: string
+    description: string
+    fix: string[]
+    severity: string | null
+    step?: string | null
+    updated?: string
+    defined_in?: string
+    used_by?: string[]
+  } | null
   id: string
   /** Worst phase among the people it affects. */
   phase: TriagePhase
   /** The SLA window that applies (joiner, leaver or mover); null with no SLA. */
   sla_minutes: number | null
+  overdue_minutes?: number
+  lifecycles?: string[]
   root: {
     kind: string
     name: string
@@ -111,7 +251,7 @@ export interface FindingGroup {
   chain: string
   kind: string
   severity: Severity
-  status: FindingStatus
+  status: FindingStatus | 'passing' | 'deactivated'
   by_status: Record<string, number>
   assignees: string[]
   blast_radius: { affected: number; expected: number }
@@ -125,6 +265,13 @@ export interface FindingGroup {
   summary?: string
   remedy?: { steps: string[]; console_url: string | null; console_label: string | null; plugin: string } | null
   related?: { id: string; root: { kind: string; name: string }; phase: TriagePhase; people: string[] }[]
+  passing_members?: PassingMember[]
+  passing_count?: number
+  logic?: TestLogic
+  evidence_runs?: TestEvidenceRun[]
+  sla_history?: SlaHistory
+  can_toggle?: boolean
+  enabled?: boolean
 }
 
 export interface FindingGroupsResponse {

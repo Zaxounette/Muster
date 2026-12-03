@@ -42,8 +42,8 @@ npm run lint       # oxlint && node scripts/check-css.mjs
 npm run build      # tsc -b && vite build -> dist/
 ```
 
-The production build uses `/ui/` as its base path because FastAPI serves it from
-that mount (`MUSTER_FRONTEND_DIR`, default `frontend/dist`). If the directory is
+The production build uses `/` as its base path (`MUSTER_FRONTEND_DIR`, default
+`frontend/dist`); legacy `/ui/*` URLs return `308` redirects. If the directory is
 absent, the API still runs and `/` returns a JSON service descriptor.
 
 ## Auth and Timestamps

@@ -1,11 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { api, errorMessage } from '../api'
+import { getSlot } from '../extensions'
+import { ErrorBox } from './ErrorBox'
 import { formatDateTime } from '../format'
+import { BaselineEditor } from './BaselineEditor'
 import { BaselinesTable } from './BaselinesTable'
 import { useUrlParam } from '../router'
 import { toolForApp } from '../tools'
-import type { LiveSpec, SpecAccessRow, SpecDiff, SpecVersionInfo } from '../types'
+import type {
+  BaselinesResponse,
+  DiscoverBaselinesResponse,
+  DiscoveredBaseline,
+  LiveSpec,
+  SpecAccessRow,
+  SpecDiff,
+  SpecVersionInfo,
+} from '../types'
+import { StatusPill } from './StatusPill'
 import { ToolIcon } from './ToolIcon'
 import { appLabel as appName, label } from '../labels'
 
@@ -21,20 +33,37 @@ const SOURCE_LABEL: Record<SpecVersionInfo['source'], string> = {
 
 interface BaselinesPanelProps {
   canWrite: boolean
+  hasFeature?: (feature: string) => boolean
   onNotify: (kind: 'ok' | 'error', text: string) => void
   /** A new version is live: refresh the data that depends on the spec. */
   onPublished: () => void
+  /** Optional URL-driven editor target ('new' or baseline id). */
+  editingId?: string | 'new' | null
+  /** Optional callback to sync editor target with the URL. */
+  onEditChange?: (id: string | 'new' | null) => void
 }
 
 /**
  * Edit the baselines, see who gains and loses access, then publish a new
  * version.
  */
-export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPanelProps) {
+export function BaselinesPanel({
+  canWrite,
+  hasFeature = () => false,
+  onNotify,
+  onPublished,
+  editingId,
+  onEditChange,
+}: BaselinesPanelProps) {
   const [live, setLive] = useState<LiveSpec | null>(null)
   const [versions, setVersions] = useState<SpecVersionInfo[]>([])
+  const [baselinesData, setBaselinesData] = useState<BaselinesResponse | null>(null)
+  const [baselinesError, setBaselinesError] = useState<string | null>(null)
+  const [connectorApps, setConnectorApps] = useState<string[]>([])
+  const [internalEditing, setInternalEditing] = useState<string | 'new' | null>(null)
   const [draft, setDraft] = useState('')
   const [diff, setDiff] = useState<SpecDiff | null>(null)
+  const [diffDirty, setDiffDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [reason, setReason] = useState('')
@@ -46,7 +75,17 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
   const [mode, setMode] = useUrlParam('mode', 'list')
   // What the structured editor drafted, for the preview's heading.
   const [drafted, setDrafted] = useState<string | null>(null)
+  const [discovered, setDiscovered] = useState<DiscoverBaselinesResponse | null>(null)
+  const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [discovering, setDiscovering] = useState(false)
+  const [addingId, setAddingId] = useState<string | null>(null)
   const previewTop = useRef<HTMLDivElement>(null)
+
+  const activeEditing = editingId !== undefined ? editingId : internalEditing
+  const setEditing = (next: string | 'new' | null) => {
+    if (editingId === undefined) setInternalEditing(next)
+    onEditChange?.(next)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -60,6 +99,22 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
       .catch((err) => {
         if (!cancelled) setError(errorMessage(err))
       })
+    api
+      .baselines()
+      .then((body) => {
+        if (cancelled) return
+        setBaselinesData(body)
+        setBaselinesError(null)
+      })
+      .catch((err) => {
+        if (!cancelled) setBaselinesError(errorMessage(err))
+      })
+    api
+      .connectors()
+      .then((body) => {
+        if (!cancelled) setConnectorApps(body.connectors.filter((c) => c.enabled).flatMap((c) => c.apps))
+      })
+      .catch(() => undefined)
     return () => {
       cancelled = true
     }
@@ -75,6 +130,7 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
     setError(null)
     try {
       setDiff(await api.specPreview(text))
+      setDiffDirty(false)
     } catch (err) {
       setDiff(null)
       setError(errorMessage(err))
@@ -100,9 +156,11 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
           : 'No spec changes — skipped creating a new version.',
       )
       setDiff(null)
+      setDiffDirty(false)
       setReason('')
       setRestoreFrom(null)
       setDrafted(null)
+      setEditing(null)
       setReload((n) => n + 1)
       onPublished()
     } catch (err) {
@@ -147,23 +205,129 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
     }
   }
 
+  const runDiscovery = async () => {
+    setDiscoverOpen(true)
+    setDiscovering(true)
+    setError(null)
+    try {
+      setDiscovered(await api.discoverBaselines())
+    } catch (err) {
+      onNotify('error', errorMessage(err))
+    } finally {
+      setDiscovering(false)
+    }
+  }
+
+  const addDiscoveredToDraft = async (candidate: DiscoveredBaseline) => {
+    setAddingId(candidate.id)
+    setError(null)
+    try {
+      const res = await api.baselineDraft(candidate.id, {
+        when: candidate.when,
+        grant: candidate.grants.map((g) => ({ app: g.app, group: g.group, role: g.role })),
+      })
+      setRestoreFrom(null)
+      setDrafted(`Added discovered baseline ${candidate.id}`)
+      setDraft(res.yaml)
+      setDiff(null)
+      await preview(res.yaml)
+      previewTop.current?.scrollIntoView({ block: 'start' })
+    } catch (err) {
+      onNotify('error', errorMessage(err))
+    } finally {
+      setAddingId(null)
+    }
+  }
+
   if (!live) {
     return error ? (
-      <div className="error-box">
-        <span>{error}</span>
-      </div>
+      <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />
     ) : (
       <div className="panel-state">Loading baselines…</div>
     )
   }
 
   const edited = draft !== live.yaml
-  const writable = canWrite
+  const isLocked = Boolean((live as LiveSpec & { locked?: boolean }).locked)
+  const specLockSlot = hasFeature('team_mode') ? getSlot('baselines_spec_lock') : null
+  const writable = canWrite && !isLocked
   const current = live.version
   const gate = diff?.publish
   const reasonOk = !gate?.needs_reason || reason.trim().length >= 5
   const canPublish =
     writable && edited && diff !== null && diff.summary.changed && gate !== undefined && gate.blocked.length === 0
+  const allApps = [
+    ...new Set([...connectorApps, ...(baselinesData?.baselines.flatMap((b) => b.grant.map((g) => g.app)) ?? [])]),
+  ].sort()
+  const editingRow =
+    activeEditing && activeEditing !== 'new'
+      ? baselinesData?.baselines.find((b) => b.id === activeEditing) ?? null
+      : null
+
+  if (activeEditing !== null && mode !== 'yaml') {
+    if (activeEditing !== 'new' && !baselinesData) {
+      return baselinesError ? (
+        <ErrorBox error={baselinesError} onRetry={() => setReload((n) => n + 1)} />
+      ) : (
+        <div className="panel-state">Loading baseline…</div>
+      )
+    }
+    if (activeEditing !== 'new' && baselinesData && !editingRow) {
+      return (
+        <div className="rcp">
+          <nav className="rcp-crumb" aria-label="Breadcrumb">
+            <button type="button" className="link-btn" onClick={() => setEditing(null)}>
+              ← Baselines
+            </button>
+          </nav>
+          <div className="error-box">
+            <span>Baseline "{activeEditing}" was not found.</span>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div className="baselines">
+        <BaselineEditor
+          key={activeEditing}
+          row={editingRow}
+          apps={allApps}
+          names={baselinesData?.baselines.map((b) => b.id) ?? []}
+          writable={writable}
+          nextVersion={(current?.version ?? 0) + 1}
+          diff={diff}
+          diffDirty={diffDirty}
+          reason={reason}
+          publishing={pending}
+          error={error}
+          onReasonChange={setReason}
+          onEdited={() => setDiffDirty(true)}
+          onDraft={async (yaml, what) => {
+            setRestoreFrom(null)
+            setDrafted(what)
+            setDraft(yaml)
+            setDiff(null)
+            await preview(yaml)
+          }}
+          onPublish={() => publish()}
+          onClose={() => {
+            setEditing(null)
+            setDrafted(null)
+            setDiffDirty(false)
+            setError(null)
+            setReason('')
+            changeDraft(live.yaml)
+          }}
+          onOpenYaml={() => {
+            setEditing(null)
+            setMode('yaml')
+          }}
+          onNotify={onNotify}
+        />
+        {diff && !diffDirty && <DiffView diff={diff} onCopy={() => void copyMarkdown()} />}
+      </div>
+    )
+  }
 
   return (
     <div className="baselines">
@@ -171,6 +335,15 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
         Edit baselines below, preview the impact, and publish a new version. Changes take effect on the next test run.
         {!canWrite && ' Your role can preview changes, but cannot publish.'}
       </p>
+
+      {specLockSlot &&
+        specLockSlot({
+          live,
+          canWrite,
+          canAdmin: canWrite,
+          onChanged: () => setReload((n) => n + 1),
+          onNotify,
+        })}
 
       {live.file_differs && (
         <div className="notice-box">
@@ -186,23 +359,106 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
       {mode !== 'yaml' && (
         <>
           <BaselinesTable
-            key={reload}
-            version={reload}
+            data={baselinesData}
+            error={baselinesError}
             writable={writable}
-            onDraft={(yaml, what) => {
-              setRestoreFrom(null)
-              setDrafted(what)
-              setDraft(yaml)
+            onEdit={(id) => {
               setDiff(null)
-              void preview(yaml).then(() => previewTop.current?.scrollIntoView({ block: 'start' }))
-            }}
-            onCancel={() => {
-              setDrafted(null)
-              changeDraft(live.yaml)
+              setDiffDirty(false)
+              setError(null)
+              setReason('')
+              setEditing(id)
             }}
             onOpenYaml={() => setMode('yaml')}
-            onNotify={onNotify}
+            onDiscover={() => void runDiscovery()}
+            discoverLoading={discovering}
           />
+          {discoverOpen && (
+            <section className="card" aria-label="Discovered baselines">
+              <div className="card-head">
+                <h2 className="card-title">Discovered baselines</h2>
+                <span className="card-sub">
+                  {discovered
+                    ? `${discovered.summary.total_candidates} candidate(s) from ${discovered.summary.active_people} active users · ${discovered.summary.uncovered_candidates} uncovered`
+                    : 'Analyzing active directory cohorts and app memberships…'}
+                </span>
+                <span className="bl-head-actions">
+                  <button type="button" className="btn small ghost" onClick={() => setDiscoverOpen(false)}>
+                    Close
+                  </button>
+                </span>
+              </div>
+              {discovering && !discovered && <div className="panel-state">Discovering baselines…</div>}
+              {discovered && discovered.candidates.length === 0 && (
+                <p className="hint">No cohorts met the minimum size and confidence threshold.</p>
+              )}
+              {discovered && discovered.candidates.length > 0 && (
+                <ul className="pane-list">
+                  {discovered.candidates.map((candidate) => (
+                    <li key={candidate.id} className="pane-row">
+                      <div className="pane-row-head">
+                        <strong>{candidate.id}</strong>
+                        <span className="pill ok">
+                          {Math.round(candidate.confidence * 100)}% · {candidate.cohort_size} users
+                        </span>
+                        {candidate.already_covered && <span className="tag">Already covered</span>}
+                        {writable && (
+                          <button
+                            type="button"
+                            className="btn small primary"
+                            disabled={addingId === candidate.id}
+                            onClick={() => void addDiscoveredToDraft(candidate)}
+                          >
+                            {addingId === candidate.id ? 'Adding…' : 'Add to draft'}
+                          </button>
+                        )}
+                      </div>
+                      <p className="mono">{candidate.when}</p>
+                      <div className="person-tags">
+                        {candidate.grants.map((g) => (
+                          <span key={`${g.app}/${g.group}`} className="tag">
+                            {appName(g.app)}/{g.group} ({Math.round(g.confidence * 100)}% · {g.matched_count}/{g.cohort_size})
+                          </span>
+                        ))}
+                      </div>
+                      {candidate.grants.map((g) => (
+                        <div key={`details-${g.app}-${g.group}`}>
+                          {g.missing_users.length > 0 && (
+                            <details>
+                              <summary className="warn-text">
+                                {g.missing_users.length} missing from {appName(g.app)}/{g.group} — likely broken onboarding
+                              </summary>
+                              <ul className="hint">
+                                {g.missing_users.map((u) => (
+                                  <li key={u.email}>
+                                    {u.name} ({u.email})
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
+                          {g.outlier_users.length > 0 && (
+                            <details>
+                              <summary className="hint">
+                                {g.outlier_users.length} outside rule in {appName(g.app)}/{g.group} — likely stale access after a role change
+                              </summary>
+                              <ul className="hint">
+                                {g.outlier_users.map((u) => (
+                                  <li key={u.email}>
+                                    {u.name} ({u.email})
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
+                        </div>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
           {error && (
             <div className="error-box">
               <span>{error}</span>
@@ -328,7 +584,7 @@ export function BaselinesPanel({ canWrite, onNotify, onPublished }: BaselinesPan
                 <div className="version-main">
                   <div className="version-title">
                     <strong>Version {v.version}</strong>
-                    {v.version === current?.version && <span className="chip ok">Live</span>}
+                    {v.version === current?.version && <StatusPill tone="ok" label="Live" />}
                     <span className="tag">{SOURCE_LABEL[v.source]}</span>
                     {v.restored_from !== null && <span className="tag">From version {v.restored_from}</span>}
                   </div>
@@ -369,12 +625,12 @@ function DiffView({ diff, onCopy }: { diff: SpecDiff; onCopy: () => void }) {
         <div className="stat-card">
           <span className="stat-label">People who lose access</span>
           <span className={`stat-value ${s.people_losing ? 'bad-text' : ''}`}>{s.people_losing}</span>
-          <span className="stat-meta muted">{s.losses} {s.losses === 1 ? 'grant' : 'grants'}</span>
+          <span className="stat-meta muted">{s.losses} {s.losses === 1 ? 'access item' : 'access items'}</span>
         </div>
         <div className="stat-card">
           <span className="stat-label">People who get access</span>
           <span className="stat-value ok">{s.people_gaining}</span>
-          <span className="stat-meta muted">{s.gains} {s.gains === 1 ? 'grant' : 'grants'}</span>
+          <span className="stat-meta muted">{s.gains} {s.gains === 1 ? 'access item' : 'access items'}</span>
         </div>
         <div className="stat-card">
           <span className="stat-label">Moves between baselines</span>

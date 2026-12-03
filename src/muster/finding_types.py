@@ -244,7 +244,13 @@ def get(type_id: str) -> FindingType | None:
 
 
 def used_by(type_id: str, plugins: dict[str, Any]) -> list[str]:
-    return sorted(spec.label or pid for pid, spec in plugins.items() if type_id in getattr(spec, "finding_types", ()))
+    return sorted(
+        spec.label or pid
+        for pid, spec in plugins.items()
+        if pid != "demo_data"
+        and getattr(spec, "dev_seed", None) is None
+        and type_id in getattr(spec, "finding_types", ())
+    )
 
 
 def access_kinds() -> list[str]:

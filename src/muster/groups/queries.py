@@ -16,13 +16,17 @@ from collections import Counter
 from typing import Any
 
 from fastapi import Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import get_db
 from ..models import (
     PHASE_RANK,
     PRODUCT_PATTERN,
+    DirectoryAccount,
     Finding,
+    Grant,
 )
 from ..security import Principal, require_permission
 from ..status import incident_context
@@ -64,10 +68,12 @@ def list_groups(
         groups = [g for g in groups if g["status"] == status]
     # M8: open breaks for each lifecycle (the lifecycle filter's counts); a
     # lifecycle filter narrows breaks only (risks have no lifecycle).
-    lifecycles = {c: sum(1 for g in groups if g["issue"] == "break" and g["lifecycle"] == c)
-                  for c in ("active", "mover", "leaver")}
+    lifecycles = {
+        c: sum(1 for g in groups if g["issue"] == "break" and c in (g.get("lifecycles") or [g["lifecycle"]]))
+        for c in ("active", "mover", "leaver")
+    }
     if lifecycle != "all":
-        groups = [g for g in groups if g["issue"] == "risk" or g["lifecycle"] == lifecycle]
+        groups = [g for g in groups if g["issue"] == "risk" or lifecycle in (g.get("lifecycles") or [g["lifecycle"]])]
     # M2: the count of each tab, then the tab's own list.
     tabs = {"breaks": sum(g["issue"] == "break" for g in groups), "risks": sum(g["issue"] == "risk" for g in groups)}
     groups = [g for g in groups if issue_matches(g["issue"], issues)]
@@ -96,25 +102,65 @@ def list_groups(
     }
 
 
+def _resolve_group(db: Session, gid: str) -> tuple[str, list[tuple[Finding, Subject]]]:
+    all_groups = _grouped(db)
+    if gid in all_groups:
+        return gid, all_groups[gid]
+    if gid.startswith("rc-"):
+        from ..service.helpers import IDP_ROOT_HOPS, legacy_group_id_candidates
+
+        for cand_gid, members in all_groups.items():
+            f0, g0 = members[0]
+            root_k = f0.root_kind or f0.hop_kind
+            disp_app = "idp" if root_k in IDP_ROOT_HOPS else g0.app
+            no_base = "no-baseline" if g0.baseline_id == "no-baseline" else ""
+            type_k = f"{g0.app}|{f0.type_id}" if f0.type_id and g0.lifecycle in ("config", "unexplained") else None
+            if gid in legacy_group_id_candidates(
+                settings.tenant,
+                disp_app,
+                root_k,
+                region=getattr(g0, "region", None),
+                type_key=type_k,
+                no_baseline=no_base,
+            ):
+                return cand_gid, members
+    raise HTTPException(status_code=404, detail="root-cause group not found")
+
+
 def _group_or_404(db: Session, gid: str) -> list[tuple[Finding, Subject]]:
-    members = _grouped(db).get(gid)
-    if not members:
-        raise HTTPException(status_code=404, detail="root-cause group not found")
-    return members
+    return _resolve_group(db, gid)[1]
 
 
-LAST_STEP = "Select Retest now, or wait for the next sync. The page updates when the access arrives."
+LAST_STEP = "Select Retest now, or wait for the next sync to verify the change."
 
 
 def _type_words(group: dict[str, Any]) -> dict[str, Any] | None:
-    """The finding type's own words, exactly as on its page (v0.60.0)."""
+    """The finding type's own words and catalog metadata."""
+    from ..connectors.plugin import discover_plugins
+    from ..finding_types import CORE_USES, used_by
     from ..finding_types import get as finding_type
 
     ftype = finding_type(group.get("type_id") or "") or finding_type(group.get("kind") or "")
     if ftype is None:
         return None
-    return {"id": ftype.id, "title": ftype.title, "description": ftype.description, "fix": list(ftype.fix),
-            "severity": ftype.severity}
+    plugins = discover_plugins()
+    defined_in = "core"
+    if ftype.source != "core":
+        spec_p = plugins.get(ftype.source)
+        defined_in = (spec_p.label or ftype.source) if spec_p is not None else ftype.source
+    core_list = ["Muster"] if ftype.id in CORE_USES or ftype.kind == "access_kind" else []
+    return {
+        "id": ftype.id,
+        "kind": ftype.kind,
+        "title": ftype.title,
+        "description": ftype.description,
+        "fix": list(ftype.fix),
+        "severity": ftype.severity,
+        "step": ftype.step,
+        "updated": ftype.updated,
+        "defined_in": defined_in,
+        "used_by": core_list + used_by(ftype.id, plugins),
+    }
 
 
 def remedy_for(db: Session, group: dict[str, Any]) -> dict[str, Any] | None:
@@ -163,9 +209,20 @@ def _summary(group: dict[str, Any]) -> str:
     says, and who is affected. The type's own words are shown apart."""
     root = group["root"]
     if group["kind"] in ("directory_config", "unexplained_member"):
+        members = list(group.get("members") or [])
+        user_members = [
+            m for m in members
+            if not str((m.get("person") or {}).get("id", "")).startswith(("config:", "connector:"))
+        ]
         n = group["blast_radius"]["affected"]
-        one, many = ("person", "people") if group["kind"] == "unexplained_member" else ("item", "items")
-        return f"1 {one} is affected." if n == 1 else f"{n} {many} are affected."
+        if user_members:
+            u_cnt = len({(m.get("person") or {}).get("id") for m in user_members})
+            return "1 user is affected." if u_cnt == 1 else f"{u_cnt} users are affected."
+        if n == 1 and members:
+            primary = str(members[0].get("resource") or "").strip()
+            if primary:
+                return f"Affects {primary}."
+        return "1 resource is affected." if n == 1 else f"{n} resources are affected."
     parts = [f"{root['name']}: {root['detail']}." if root.get("detail") else f"{root['name']} fails."]
     if root.get("upstream") and group["impacted"]:
         parts.append("This stops the " + ", ".join(h["name"] for h in group["impacted"]) + " step.")
@@ -185,13 +242,12 @@ def _summary(group: dict[str, Any]) -> str:
         parts.append("1 account is" if n == 1 else f"{n} accounts are")
         parts[-1] += f" not in {the_idp()}."
     elif kind == "retained_access":
-        parts.append(f"{'1 person keeps' if n == 1 else f'{n} people keep'} {group['group']} after the exit.")
+        parts.append(f"{'1 user retains' if n == 1 else f'{n} users retain'} access after exit.")
     elif kind == "stale_access":
-        parts.append(f"{'1 person keeps' if n == 1 else f'{n} people keep'} {group['group']} "
-                     "from a baseline that no longer applies to them.")
+        parts.append(f"{'1 user retains' if n == 1 else f'{n} users retain'} access from a previous baseline.")
     else:
-        who = "1 person does" if n == 1 else f"{n} people do"
-        parts.append(f"{who} not have {group['group']}, of the {br['expected']} that the baseline expects.")
+        who = "1 user lacks" if n == 1 else f"{n} users lack"
+        parts.append(f"{who} expected baseline access.")
     return " ".join(parts)
 
 
@@ -218,25 +274,587 @@ def _related(db: Session, group: dict[str, Any], incidents: dict[str, Any]) -> l
     return out
 
 
+_STATUS_ORDER = {"failing": 0, "pending": 1, "not_provable": 2, "passing": 3, "deactivated": 4}
+_ACCESS_TITLES = {
+    "all": "Baseline access",
+    "active": "Baseline access",
+    "mover": "Baseline access",
+    "leaver": "Baseline access",
+}
+_ACCESS_TYPE_IDS = {
+    "all": "baseline_access",
+    "active": "baseline_access",
+    "mover": "baseline_access",
+    "leaver": "baseline_access",
+}
+_NOT_PROVABLE_TYPES = frozenset({"config_not_read", "admin_role_not_read", "connector_stale"})
+_LEAVER_RISK_TYPES = frozenset({
+    "termination_lag",
+    "oauth_token_on_leaver",
+    "sa_key_creator_left",
+    "api_key_creator_left",
+    "app_owner_left",
+    "orphaned_api_token",
+    "slack_guest_orphaned_sponsor",
+    "gcp_deleted_iam_tombstone",
+    "slack_inactive_admin_role",
+    "subaddress_leaver_shadow",
+    "rehire_inherited_access",
+})
+_ACTIVE_RISK_TYPES = frozenset({
+    "missing_app_license",
+    "attribute_missing",
+    "unprovisioned_account",
+    "workspace_ou_mismatch",
+    "direct_app_assignment",
+    "admin_waiver_stale_after_move",
+    "dormant_active_account",
+    "duplicate_people",
+    "duplicate_app_accounts",
+    "email_mismatch",
+    "placeholder_email",
+    "unexplained_member",
+    "extra_app_member",
+    "unused_grant",
+})
+
+
+@router.get("/tests")
+def list_unified_tests(
+    db: Session = Depends(get_db),
+    lifecycle: str = Query("all", pattern="^(active|mover|movers|leaver|leavers|all)$"),
+    status: str | None = None,
+    phase: str | None = Query(None),
+    app: str | None = None,
+    kind: str = Query("all", pattern="^(access|risk|all)$"),
+    q: str | None = None,
+    principal: Principal = Depends(require_permission("findings:read")),
+) -> dict[str, Any]:
+    """Unified per-app tests table combining lifecycle access tests and risk/config checks (#62)."""
+    del principal
+    if lifecycle in ("mover", "movers"):
+        lifecycle = "active"
+    elif lifecycle == "leavers":
+        lifecycle = "leaver"
+    from ..connector_store import effective_settings
+    from ..connectors.plugin import app_label as plugin_app_label
+    from ..connectors.plugin import discover_plugins, idp_label, selected_ids
+    from ..finding_types import CORE_USES, catalog, disabled_checks
+
+    def _disp_label(app_id: str) -> str:
+        if app_id == "core":
+            return "Core"
+        if app_id == "idp":
+            return idp_label()
+        return plugin_app_label(app_id)
+
+    incidents = incident_context(db)
+    grouped = _grouped(db, "all")
+    ctx = _build_group_context(db, grouped)
+    group_dicts = [_group_dict(db, gid, members, incidents, ctx=ctx) for gid, members in grouped.items()]
+
+    eff = effective_settings(db)
+    plugins = discover_plugins()
+    active_plugin_ids = set(selected_ids(eff))
+    active_apps: set[str] = set()
+    for pid in active_plugin_ids:
+        spec_p = plugins.get(pid)
+        if spec_p is not None:
+            active_apps.update(spec_p.apps)
+            if "directory" in spec_p.provides:
+                active_apps.add("idp")
+
+    eval_by_app: dict[str, int] = dict(
+        db.execute(
+            select(Grant.app, func.count()).where(Grant.tenant == settings.tenant).group_by(Grant.app)
+        ).all()
+    )
+    acct_by_app: dict[str, int] = dict(
+        db.execute(
+            select(DirectoryAccount.app, func.count())
+            .where(DirectoryAccount.tenant == settings.tenant)
+            .group_by(DirectoryAccount.app)
+        ).all()
+    )
+    for app_id, cnt in acct_by_app.items():
+        eval_by_app.setdefault(app_id, cnt)
+
+    conformant_by_app_lc: dict[str, dict[str, int]] = {}
+    for g_app, g_lc, cnt in db.execute(
+        select(Grant.app, Grant.lifecycle, func.count())
+        .where(Grant.tenant == settings.tenant, Grant.result == "conformant")
+        .group_by(Grant.app, Grant.lifecycle)
+    ).all():
+        if cnt > 0:
+            conformant_by_app_lc.setdefault(g_app, {})[g_lc] = int(cnt)
+
+    items: list[dict[str, Any]] = []
+    open_access_apps: set[str] = set()
+
+    for g in group_dicts:
+        if g["issue"] != "break":
+            continue
+        open_access_apps.add(g["app"])
+        is_unprovable = g["kind"] == "unverifiable" or (g.get("root") or {}).get("status") == "unk"
+        row_status = (
+            "not_provable"
+            if is_unprovable
+            else "pending"
+            if g["phase"] == "transient"
+            else "failing"
+        )
+        t_id = str(g.get("type_id") or g["kind"])
+        app_conf_lcs = set(conformant_by_app_lc.get(g["app"], {}).keys())
+        item_lcs = sorted(set(g.get("lifecycles") or []) | app_conf_lcs)
+        app_pass_cnt = sum(conformant_by_app_lc.get(g["app"], {}).values())
+        items.append({
+            "id": g["id"],
+            "type_id": t_id,
+            "title": g["title"],
+            "category": "access",
+            "lifecycle": g["lifecycle"],
+            "lifecycles": item_lcs,
+            "app": g["app"],
+            "app_label": _disp_label(g["app"]),
+            "status": row_status,
+            "phase": g["phase"],
+            "affected_count": g["blast_radius"]["affected"],
+            "evaluated_count": max(g["blast_radius"]["affected"] + app_pass_cnt, g["blast_radius"]["expected"]),
+            "oldest_age_minutes": g["oldest_age_minutes"],
+            "overdue_minutes": g.get("overdue_minutes", 0),
+            "sla_minutes": g["sla_minutes"],
+            "can_toggle": False,
+            "enabled": True,
+            "detail_route": f"/rc/{g['id']}",
+            "owners": sorted(g.get("assignees") or []),
+            "summary": _summary(g),
+            "group": g.get("group") or "",
+            "_members_text": " ".join(
+                f"{(m.get('person') or {}).get('name', '')} {(m.get('person') or {}).get('email', '')} {(m.get('person') or {}).get('id', '')} {m.get('baseline_id', '')}"
+                for m in (g.get("members") or [])
+            ),
+        })
+
+    for g_app, lc_counts in sorted(conformant_by_app_lc.items()):
+        if g_app in open_access_apps:
+            continue
+        cnt = sum(lc_counts.values())
+        if cnt <= 0:
+            continue
+        items.append({
+            "id": f"access:all:{g_app}",
+            "type_id": "baseline_access",
+            "title": "Baseline access",
+            "category": "access",
+            "lifecycle": "all",
+            "lifecycles": sorted(lc_counts.keys()),
+            "app": g_app,
+            "app_label": plugin_app_label(g_app),
+            "status": "passing",
+            "phase": "no_sla",
+            "affected_count": 0,
+            "evaluated_count": int(cnt),
+            "oldest_age_minutes": None,
+            "overdue_minutes": 0,
+            "sla_minutes": None,
+            "can_toggle": False,
+            "enabled": True,
+            "detail_route": f"/rc/access:all:{g_app}",
+            "owners": [],
+            "summary": f"All {cnt} evaluated users conformant in {plugin_app_label(g_app)}",
+            "group": "",
+        })
+
+    off = disabled_checks(db)
+    all_types = catalog()
+    risk_by_type_app: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for g in group_dicts:
+        if g["issue"] != "risk":
+            continue
+        t_id = str(g.get("type_id") or g["kind"])
+        risk_by_type_app.setdefault((t_id, g["app"]), []).append(g)
+
+    for (t_id, r_app), r_groups in sorted(risk_by_type_app.items()):
+        ftype = all_types.get(t_id)
+        enabled = t_id not in off
+        for g in r_groups:
+            if not enabled:
+                row_status = "deactivated"
+            elif t_id in _NOT_PROVABLE_TYPES or (g.get("root") or {}).get("status") == "unk":
+                row_status = "not_provable"
+            else:
+                row_status = "failing"
+            affected = g["blast_radius"]["affected"]
+            has_user_members = any(
+                not str((m.get("person") or {}).get("id", "")).startswith(("config:", "connector:"))
+                for m in (g.get("members") or [])
+            )
+            evaluated = max(eval_by_app.get(r_app, 0), affected) if has_user_members else affected
+            risk_lcs = set(g.get("lifecycles") or [])
+            if t_id in _LEAVER_RISK_TYPES:
+                risk_lcs.add("leaver")
+            elif t_id in _ACTIVE_RISK_TYPES:
+                risk_lcs.add("active")
+            items.append({
+                "id": g["id"],
+                "type_id": t_id,
+                "title": ftype.title if ftype else g["title"],
+                "category": "risk",
+                "lifecycle": "all" if not risk_lcs else (next(iter(risk_lcs)) if len(risk_lcs) == 1 else "all"),
+                "lifecycles": sorted(risk_lcs),
+                "app": r_app,
+                "app_label": _disp_label(r_app),
+                "status": row_status,
+                "phase": g["phase"],
+                "affected_count": affected,
+                "evaluated_count": evaluated,
+                "evaluated_unit": "users" if has_user_members else "resources",
+                "oldest_age_minutes": g["oldest_age_minutes"],
+                "overdue_minutes": g.get("overdue_minutes", g["oldest_age_minutes"] or 0),
+                "sla_minutes": g["sla_minutes"],
+                "can_toggle": bool(ftype and ftype.kind == "type"),
+                "enabled": enabled,
+                "detail_route": f"/rc/{g['id']}",
+                "owners": sorted(g.get("assignees") or []),
+                "summary": _summary(g),
+                "group": g.get("group") or "",
+            })
+
+    for t_id, ftype in sorted(all_types.items()):
+        if ftype.kind != "type":
+            continue
+        target_apps: list[str] = []
+        if ftype.source == "core":
+            if t_id in CORE_USES and (active_apps or eval_by_app):
+                target_apps = ["idp" if "idp" in active_apps else "core"]
+        elif ftype.source in active_plugin_ids or ftype.source in active_apps:
+            spec_p = plugins.get(ftype.source)
+            if spec_p and spec_p.apps:
+                target_apps = sorted(spec_p.apps)
+            else:
+                target_apps = [ftype.source]
+
+        enabled = t_id not in off
+        for t_app in target_apps:
+            if (t_id, t_app) in risk_by_type_app:
+                continue
+            row_status = "passing" if enabled else "deactivated"
+            type_lcs: list[str] = (
+                ["leaver"] if t_id in _LEAVER_RISK_TYPES else ["active"] if t_id in _ACTIVE_RISK_TYPES else []
+            )
+            is_user_check = t_id in _LEAVER_RISK_TYPES or t_id in _ACTIVE_RISK_TYPES
+            evaluated = eval_by_app.get(t_app, 0) if is_user_check else 0
+            items.append({
+                "id": f"type:{t_id}:{t_app}",
+                "type_id": t_id,
+                "title": ftype.title,
+                "category": "risk",
+                "lifecycle": type_lcs[0] if len(type_lcs) == 1 else "all",
+                "lifecycles": type_lcs,
+                "app": t_app,
+                "app_label": _disp_label(t_app),
+                "status": row_status,
+                "phase": "no_sla",
+                "affected_count": 0,
+                "evaluated_count": evaluated,
+                "evaluated_unit": "users" if is_user_check else "resources",
+                "oldest_age_minutes": None,
+                "overdue_minutes": 0,
+                "sla_minutes": None,
+                "can_toggle": True,
+                "enabled": enabled,
+                "detail_route": f"/rc/type:{t_id}:{t_app}",
+                "owners": [],
+                "summary": "Deactivated" if not enabled else "Passing",
+                "group": "",
+            })
+
+    if lifecycle != "all":
+        items = [
+            it for it in items
+            if lifecycle in (it.get("lifecycles") or [])
+        ]
+    if kind != "all":
+        items = [it for it in items if it["category"] == kind]
+    if app:
+        wanted_apps = {a.strip().lower() for a in app.split(",") if a.strip()}
+        if wanted_apps and "all" not in wanted_apps:
+            items = [it for it in items if it["app"].lower() in wanted_apps]
+    if q and q.strip():
+        needle = q.strip().lower()
+        items = [
+            it for it in items
+            if needle in it["title"].lower()
+            or needle in it["app"].lower()
+            or needle in it["app_label"].lower()
+            or needle in it["type_id"].lower()
+            or needle in it["summary"].lower()
+            or needle in it.get("group", "").lower()
+            or needle in it.get("_members_text", "").lower()
+        ]
+
+    summary = {
+        "total": len(items),
+        "failing": sum(1 for it in items if it["status"] == "failing"),
+        "pending": sum(1 for it in items if it["status"] == "pending"),
+        "stuck": sum(1 for it in items if it["status"] == "failing"),
+        "transient": sum(1 for it in items if it["status"] == "pending"),
+        "passing": sum(1 for it in items if it["status"] == "passing"),
+        "deactivated": sum(1 for it in items if it["status"] == "deactivated"),
+        "not_provable": sum(1 for it in items if it["status"] == "not_provable"),
+    }
+
+    if status is None:
+        wanted_statuses = {"failing", "pending", "passing", "not_provable"}
+    else:
+        wanted_statuses = {s.strip().lower() for s in status.split(",") if s.strip()}
+    if wanted_statuses and "all" not in wanted_statuses:
+        items = [it for it in items if it["status"] in wanted_statuses]
+    if phase:
+        wanted_phases = {p.strip().lower() for p in phase.split(",") if p.strip()}
+        if wanted_phases and "all" not in wanted_phases:
+            items = [it for it in items if it["phase"] in wanted_phases]
+
+    items.sort(
+        key=lambda it: (
+            _STATUS_ORDER.get(it["status"], 9),
+            -(it.get("overdue_minutes") or 0),
+            -(it["oldest_age_minutes"] or 0),
+            -it["affected_count"],
+            it["title"].lower(),
+            it["app"].lower(),
+        )
+    )
+    for it in items:
+        it.pop("group", None)
+        it.pop("_members_text", None)
+
+    return {"items": items, "summary": summary}
+
+
+def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
+    parts = gid.split(":", 2)
+    if len(parts) != 3:
+        return None
+    _, lc, g_app = parts
+    if lc not in _ACCESS_TITLES or not g_app:
+        return None
+    from ..connectors.plugin import app_label as plugin_app_label
+    from .detail import evidence_runs_for, logic_for, passing_members_for, sla_history_for
+
+    app_lbl = plugin_app_label(g_app)
+    title = _ACCESS_TITLES[lc]
+    t_id = _ACCESS_TYPE_IDS[lc]
+    group: dict[str, Any] = {
+        "id": gid,
+        "title": title,
+        "line": f"All evaluated {app_lbl} grants match expected baselines.",
+        "root": {
+            "kind": "baseline",
+            "name": title,
+            "status": "ok",
+            "detail": None,
+            "evidence": None,
+            "note": None,
+            "upstream": False,
+        },
+        "observed_steps": [],
+        "impacted": [],
+        "app": g_app,
+        "app_label": app_lbl,
+        "group": "",
+        "baseline_id": "",
+        "lifecycles": ["active", "leaver"],
+        "chain": "",
+        "kind": t_id,
+        "issue": "break",
+        "lifecycle": "all",
+        "phase": "no_sla",
+        "sla_minutes": None,
+        "overdue_minutes": 0,
+        "severity": "low",
+        "computed_severity": "low",
+        "type_id": t_id,
+        "status": "passing",
+        "by_status": {},
+        "assignees": [],
+        "oldest_age_minutes": None,
+        "first_seen": None,
+        "last_seen": None,
+        "vendor_incident": None,
+        "likely_cause": None,
+        "likely_causes": [],
+        "links": [],
+        "members": [],
+        "related": [],
+        "can_toggle": False,
+        "enabled": True,
+        "remedy": None,
+        "finding_type": None,
+    }
+    passing = passing_members_for(db, group)
+    group["passing_members"] = passing
+    group["passing_count"] = len(passing)
+    group["blast_radius"] = {"affected": 0, "expected": len(passing)}
+    group["summary"] = (
+        f"All {len(passing)} evaluated users conformant in {app_lbl}."
+        if passing
+        else f"No failing grants in {app_lbl}."
+    )
+    group["what_happened"] = [f"All evaluated access checks in {app_lbl} are passing."]
+    group["fix"] = []
+    group["logic"] = logic_for(db, group)
+    group["evidence_runs"] = evidence_runs_for(db, group)
+    group["sla_history"] = sla_history_for(db, group)
+    return group
+
+
+def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
+    parts = gid.split(":", 2)
+    if len(parts) != 3:
+        return None
+    _, t_id, t_app = parts
+    if not t_id or not t_app:
+        return None
+    from ..connectors.plugin import app_label as plugin_app_label
+    from ..connectors.plugin import idp_label
+    from ..finding_types import disabled_checks
+    from ..finding_types import get as finding_type
+    from .detail import evidence_runs_for, logic_for, sla_history_for
+
+    ftype = finding_type(t_id)
+    if ftype is None:
+        return None
+    enabled = t_id not in disabled_checks(db)
+    app_lbl = "Core" if t_app == "core" else idp_label() if t_app == "idp" else plugin_app_label(t_app)
+    status = "passing" if enabled else "deactivated"
+    group: dict[str, Any] = {
+        "id": gid,
+        "title": ftype.title,
+        "line": ftype.description,
+        "root": {
+            "kind": t_id,
+            "name": ftype.title,
+            "status": "ok" if enabled else "deactivated",
+            "detail": None,
+            "evidence": None,
+            "note": None,
+            "upstream": False,
+        },
+        "impacted": [],
+        "app": t_app,
+        "app_label": app_lbl,
+        "group": "",
+        "baseline_id": "",
+        "chain": [],
+        "kind": "directory_config",
+        "issue": "risk",
+        "lifecycle": "config",
+        "phase": "no_sla",
+        "sla_minutes": None,
+        "severity": ftype.severity,
+        "computed_severity": ftype.severity,
+        "type_id": t_id,
+        "status": status,
+        "by_status": {},
+        "assignees": [],
+        "blast_radius": {"affected": 0, "expected": 0},
+        "oldest_age_minutes": None,
+        "first_seen": None,
+        "last_seen": None,
+        "vendor_incident": None,
+        "likely_cause": None,
+        "links": [],
+        "members": [],
+        "related": [],
+        "can_toggle": bool(ftype.kind == "type"),
+        "enabled": enabled,
+        "remedy": None,
+        "passing_members": [],
+        "passing_count": 0,
+    }
+    group["finding_type"] = _type_words(group)
+    group["summary"] = (
+        f"{ftype.title} is deactivated."
+        if not enabled
+        else f"{ftype.title} has no open findings in {app_lbl}."
+    )
+    group["what_happened"] = (
+        [f"No open issues found in {app_lbl}. {ftype.title} passed on the latest sync."]
+        if enabled
+        else [f"{ftype.title} is deactivated and did not run on the latest sync."]
+    )
+    group["fix"] = list(ftype.fix)
+    group["logic"] = logic_for(db, group)
+    group["evidence_runs"] = evidence_runs_for(db, group)
+    group["sla_history"] = sla_history_for(db, group)
+    return group
+
+
 @router.get("/finding-groups/{gid}")
 def get_group(
     gid: str,
     db: Session = Depends(get_db),
     _: Principal = Depends(require_permission("findings:read")),
 ) -> dict[str, Any]:
+    if gid.startswith("access:"):
+        synthetic = _synthetic_access_group(db, gid)
+        if synthetic is None:
+            raise HTTPException(status_code=404, detail="root-cause group not found")
+        return synthetic
+    if gid.startswith("type:"):
+        synthetic = _synthetic_type_group(db, gid)
+        if synthetic is None:
+            raise HTTPException(status_code=404, detail="root-cause group not found")
+        return synthetic
+
     incidents = incident_context(db)
-    group = _group_dict(db, gid, _group_or_404(db, gid), incidents)
+    resolved_gid, members = _resolve_group(db, gid)
+    group = _group_dict(db, resolved_gid, members, incidents)
+    from ..connectors.plugin import app_label as plugin_app_label
+    from ..finding_types import disabled_checks
+    from ..finding_types import get as finding_type
+    from ..titles import one_fix, what_happened
+    from .detail import evidence_runs_for, logic_for, passing_members_for, sla_history_for
+
+    group["app_label"] = "Core" if group["app"] == "core" else plugin_app_label(group["app"])
+    if group.get("issue") == "risk":
+        t_id = str(group.get("type_id") or group["kind"])
+        ftype_obj = finding_type(t_id)
+        group["can_toggle"] = bool(ftype_obj and ftype_obj.kind == "type")
+        group["enabled"] = t_id not in disabled_checks(db)
+    else:
+        group["can_toggle"] = False
+        group["enabled"] = True
+
     # The root cause page (design critique, Next 10).
     group["summary"] = _summary(group)
     group["remedy"] = remedy_for(db, group)
     group["finding_type"] = _type_words(group)
     # M4: "What happened" (3 sentences at most) and one fix list (5 steps at most).
-    from ..titles import one_fix, what_happened
-
     ftype = group["finding_type"]
-    group["what_happened"] = what_happened(group, ftype["title"] if ftype else None)
+    group["what_happened"] = what_happened(
+        group,
+        ftype["title"] if ftype else None,
+        ftype["description"] if ftype else None,
+    )
     group["fix"] = one_fix(group["remedy"], ftype["fix"] if ftype else None, LAST_STEP)
     group["related"] = _related(db, group, incidents)
+    passing = passing_members_for(db, group)
+    group["passing_members"] = passing
+    group["passing_count"] = len(passing)
+    group["logic"] = logic_for(db, group)
+    group["evidence_runs"] = evidence_runs_for(db, group)
+    group["sla_history"] = sla_history_for(db, group)
     return group
+
+
+@router.get("/tests/{test_id}")
+def get_unified_test_detail(
+    test_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_permission("findings:read")),
+) -> dict[str, Any]:
+    return get_group(gid=test_id, db=db, _=principal)
 
 

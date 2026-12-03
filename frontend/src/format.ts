@@ -85,3 +85,14 @@ export function initials(name: string): string {
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Human-readable workspace name: never displays a raw internal tenant UUID. */
+export function formatTenantName(tenant: string | null | undefined, tenantName?: string | null): string {
+  const explicit = tenantName?.trim()
+  if (explicit && !UUID_RE.test(explicit)) return explicit
+  const raw = tenant?.trim()
+  if (!raw || UUID_RE.test(raw)) return 'Default workspace'
+  return raw
+}

@@ -1,15 +1,11 @@
 import { setIdpName } from './idp'
 import { subjectFromQuery, subjectParam } from './subject'
 import { useCallback, useEffect, useState, useRef } from 'react'
-import { NAVIGATE_EVENT, VIEW_KEYS, buildPath, normalizeLegacyUrl, parseRoute, viewQuery } from './router'
+import { NAVIGATE_EVENT, VIEW_KEYS, buildCommercialPath, buildPath, normalizeLegacyUrl, parseRoute, viewQuery } from './router'
 import type { RoutePage } from './router'
-import { Tabs } from '@ui-sdk/react/tabs'
+import { getSettingsTabs } from './extensions'
+import type { CommercialSettingsTab } from './extensions'
 import { createToaster } from '@ui-sdk/react/toast'
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
 import {
   ApiError,
   UNAUTHORIZED_EVENT,
@@ -37,29 +33,36 @@ import { CapabilitiesContext } from './capabilitiesContext'
 import { SetupContext } from './setupContext'
 import { PersonDrawer } from './components/PersonDrawer'
 import { AppToast } from './components/Toast'
-import { formatRelative } from './format'
-import { useOverview, useSetup } from './hooks'
+import { formatRelative, formatTenantName } from './format'
+import { useOverview, useSetup, useTestsSummary } from './hooks'
 import { label } from './labels'
+import { useTheme } from './theme'
 import type { Capabilities, Me, PersonEntry, PersonFilter, Product } from './types'
 
 export default function App() {
-  // M8: an old URL becomes its new form once on mount.
+  // Normalize legacy /ui/*, /, /home URLs to root paths once on mount.
   useEffect(() => {
     normalizeLegacyUrl()
   }, [])
-  // The URL is the source of the page: /ui/<product>/<page>, see router.ts.
+  // The URL is the source of the page: /tests, /people, /access, /reports, /settings/*.
   const [tab, setTab] = useState<Tab>(() => {
     const route = parseRoute(window.location.pathname)
     if (route.page) return route.page as Tab
-    return 'overview'
+    return 'findings'
   })
-  const [urlSearch, setUrlSearch] = useState(() => window.location.search)
+  const [commercialTabId, setCommercialTabId] = useState<string | null>(
+    () => parseRoute(window.location.pathname).commercialTab ?? null,
+  )
   const product: Product = 'baseline'
-  // An open root cause (/findings/rc/<id>) and a person waiting for the pane (/people/<id>).
+  // An open test detail (/tests/rc/<id>), baseline editor (/settings/baselines/<new|id>), and person drawer (/people/<id>).
   const [rcFocus, setRcFocus] = useState<string | null>(() => parseRoute(window.location.pathname).rc)
   const [typeFocus, setTypeFocus] = useState<string | null>(() => parseRoute(window.location.pathname).typeId ?? null)
+  const [baselineEditId, setBaselineEditId] = useState<string | null>(
+    () => parseRoute(window.location.pathname).baselineEditId ?? null,
+  )
   // A finding type's page belongs to Settings > Finding types: leaving it ignores the type.
   const activeTypeFocus = tab === 'finding-types' ? typeFocus : null
+  const activeBaselineEditId = tab === 'baselines' ? baselineEditId : null
   const [paneId, setPaneId] = useState<string | null>(() => parseRoute(window.location.pathname).personId)
   // The product page to return to when the viewer leaves the settings menu.
   const [returnTab, setReturnTab] = useState<Tab | null>(null)
@@ -89,25 +92,12 @@ export default function App() {
   const [grantId, setGrantId] = useState<string | null>(() => subjectFromQuery(new URLSearchParams(window.location.search)))
   const [reconciling, setReconciling] = useState(false)
   const [toaster] = useState(() => createToaster())
+  const [theme, setTheme] = useTheme()
 
   const authReady = !authLoading && !needsAuth
 
-  const [lifecycleCounts, setLifecycleCounts] = useState<Record<string, number> | null>(null)
   const overview = useOverview(version, 'baseline', authReady)
-  useEffect(() => {
-    if (!authReady) return
-    const controller = new AbortController()
-    api
-      .findingGroups({ status: 'open', product: 'all' as Product, issues: 'breaks' }, controller.signal)
-      .then((body) => {
-        if (!controller.signal.aborted) setLifecycleCounts(body.lifecycles ?? null)
-      })
-      .catch(() => undefined)
-    return () => {
-      controller.abort()
-    }
-  }, [version, authReady])
-  // M12: leaver counts come with the lifecycle counts (one fetch); no second overview.
+  const testsSummary = useTestsSummary(version, authReady)
   // First-run setup (design critique, Later 13).
   const setup = useSetup(version, authReady)
   useEffect(() => {
@@ -210,8 +200,13 @@ export default function App() {
   // the page's own filters stay in the query string when the page stays.
   const urlPage: RoutePage = tab as RoutePage
   const urlPerson = paneFor?.person_id ?? paneId
+  const matchedCommercialTab = commercialTabId
+    ? (getSettingsTabs().find((t) => t.id === commercialTabId) ?? null)
+    : null
   useEffect(() => {
-    const [path] = buildPath(product, urlPage, rcFocus, urlPerson, activeTypeFocus).split('?')
+    const [path] = matchedCommercialTab
+      ? [buildCommercialPath(matchedCommercialTab.path)]
+      : buildPath(product, urlPage, rcFocus, urlPerson, activeTypeFocus, activeBaselineEditId).split('?')
     const samePage = window.location.pathname === path
     const params = new URLSearchParams(samePage ? window.location.search : (pendingSearch.current ?? ''))
     pendingSearch.current = null
@@ -250,17 +245,18 @@ export default function App() {
     if (newEntry) window.history.pushState(grantId ? { bwDrawer: true } : null, '', url)
     else window.history.replaceState(window.history.state, '', url)
     if (!samePage) window.dispatchEvent(new Event(NAVIGATE_EVENT))
-  }, [product, urlPage, rcFocus, urlPerson, grantId, personFilter, activeTypeFocus])
+  }, [product, urlPage, rcFocus, urlPerson, grantId, personFilter, activeTypeFocus, activeBaselineEditId, matchedCommercialTab])
 
   // URL -> state: Back, Forward, and in-app URL parameter updates.
   useEffect(() => {
     const syncFromUrl = () => {
-      setUrlSearch(window.location.search)
       const route = parseRoute(window.location.pathname, window.location.search)
       const query = new URLSearchParams(window.location.search)
-      setTab((route.page as Tab | null) ?? 'overview')
+      setTab((route.page as Tab | null) ?? 'findings')
+      setCommercialTabId(route.commercialTab ?? null)
       setRcFocus(route.rc)
       setTypeFocus(route.typeId ?? null)
+      setBaselineEditId(route.baselineEditId ?? null)
       setPaneId(route.personId)
       if (!route.personId) setPaneFor(null)
       setGrantId(subjectFromQuery(query))
@@ -390,9 +386,12 @@ export default function App() {
     )
   }
 
-  const tenant = me.tenant || overview.data?.tenant || 'tenant'
-  // M2: the badge is the breaks past the SLA, the same number as Needs action.
-  const openFindings = overview.data?.needs_action?.stuck ?? 0
+  const tenant = formatTenantName(
+    me.tenant || overview.data?.tenant,
+    me.tenant_name || overview.data?.tenant_name,
+  )
+  // Sidebar Tests badge matches PostureHero Failing count across access + leavers + risks.
+  const openFindings = testsSummary.data?.failing ?? overview.data?.needs_action?.stuck ?? 0
   const lastRun = overview.data?.last_run ?? null
   const connectorCount = setup.data?.connectors ?? overview.data?.connectors ?? null
   const noConnector = connectorCount === 0
@@ -400,7 +399,7 @@ export default function App() {
   const hasToken = getToken() !== null
   const activeTab: Tab =
     tab === 'connectors' && !can('connectors:read')
-      ? 'overview'
+      ? 'findings'
       : tab
 
   /** Users directory: open the tests filtered to this user. */
@@ -417,7 +416,13 @@ export default function App() {
     setPaneId(null)
   }
 
-  const inSettings = SETTINGS_TABS.includes(activeTab)
+  const activeCommercialTab: CommercialSettingsTab | null =
+    matchedCommercialTab &&
+    (!matchedCommercialTab.permission || can(matchedCommercialTab.permission)) &&
+    (!matchedCommercialTab.feature || hasFeature(matchedCommercialTab.feature))
+      ? matchedCommercialTab
+      : null
+  const inSettings = SETTINGS_TABS.includes(activeTab) || activeCommercialTab !== null
   const checkedText = lastRun ? `Last tested ${formatRelative(lastRun.finished_at ?? lastRun.started_at)}` : 'Not tested yet'
   const signInOn = me?.auth_mode === 'team'
   const settingsTabs = SETTINGS_TABS.filter(
@@ -428,11 +433,13 @@ export default function App() {
   )
   const openSettings = () => {
     setReturnTab(activeTab)
+    setCommercialTabId(null)
     setTab(settingsTabs[0] ?? 'connectors')
   }
   /** A setup step's button: open the settings page that does it. */
   const openSetupTarget = (target: SetupTarget) => {
     setReturnTab(activeTab)
+    setCommercialTabId(null)
     setTab(target)
   }
   const setupInfo = {
@@ -442,77 +449,59 @@ export default function App() {
   }
 
   const closeSettings = () => {
-    const back = returnTab && !SETTINGS_TABS.includes(returnTab) ? returnTab : 'overview'
+    const back = returnTab && !SETTINGS_TABS.includes(returnTab) ? returnTab : 'findings'
+    setCommercialTabId(null)
+    setBaselineEditId(null)
     setTab(back)
   }
 
-  const page = { title: PAGES[activeTab].title, subtitle: PAGES[activeTab].subtitle }
-  /** Open a view: its tab and the query that selects it (lifecycle, view). */
-  const openView = (next: Tab, params: Record<string, string | null> = {}) => {
-    const query = new URLSearchParams(window.location.search)
-    for (const [k, v] of Object.entries(params)) {
-      if (v) query.set(k, v)
-      else query.delete(k)
-    }
-    const search = query.toString()
-    window.history.replaceState(window.history.state, '', window.location.pathname + (search ? `?${search}` : ''))
-    window.dispatchEvent(new Event(NAVIGATE_EVENT))
-    setRcFocus(null)
-    setTab(next)
-  }
-  const lifecycleParam = new URLSearchParams(urlSearch).get('lifecycle')
-  const count = (key: string) => (lifecycleCounts ? ` · ${lifecycleCounts[key] ?? 0}` : '')
-  /** M8: the view switch of a page: Issues and Access by lifecycle, People, Reports, Routing. */
-  const views: { label: string; value: string; options: { value: string; label: string; open: () => void }[] } | null =
-    ISSUES.includes(activeTab) && !rcFocus
-      ? {
-          label: 'Lifecycle',
-          value: activeTab === 'leaver-findings' ? 'leavers' : lifecycleParam === 'movers' ? 'movers' : 'active',
-          options: [
-            { value: 'active', label: `Active${count('active')}`, open: () => openView('findings', { lifecycle: null }) },
-            { value: 'movers', label: `Movers${count('mover')}`, open: () => openView('findings', { lifecycle: 'movers' }) },
-            { value: 'leavers', label: `Leavers${count('leaver')}`, open: () => openView('leaver-findings', { lifecycle: 'leavers' }) },
-          ],
-        }
-      : null
+  const page = activeCommercialTab
+    ? { title: activeCommercialTab.title ?? activeCommercialTab.label, subtitle: activeCommercialTab.subtitle ?? '' }
+    : { title: PAGES[activeTab].title, subtitle: PAGES[activeTab].subtitle }
   const rcOpen = Boolean(rcFocus) && (activeTab === 'findings' || activeTab === 'leaver-findings')
 
   return (
     <CapabilitiesContext.Provider value={{ capabilities, hasFeature }}>
     <SetupContext.Provider value={setupInfo}>
-      <Tabs
-        className="layout"
-        orientation="vertical"
-        value={activeTab}
-        onValueChange={(next) => {
-          if (!next) return
-          setPersonFilter(null)
-          setRcFocus(null)
-          setTab(next as Tab)
-        }}
-      >
+      <div className="layout">
         <AppSidebar
           product={product}
           tenant={tenant}
           inSettings={inSettings}
           activeTab={activeTab}
+          activeCommercialTab={activeCommercialTab?.id ?? null}
           can={can}
+          hasFeature={hasFeature}
           signInOn={signInOn}
           setupData={setup.data}
           openFindings={openFindings}
           displayName={displayName}
           me={me}
           hasToken={hasToken}
+          theme={theme}
+          setTheme={setTheme}
+          onNavigate={(next) => {
+            setCommercialTabId(null)
+            setPersonFilter(null)
+            setRcFocus(null)
+            setBaselineEditId(null)
+            setTab(next)
+          }}
+          onNavigateCommercial={(next) => {
+            setPersonFilter(null)
+            setRcFocus(null)
+            setBaselineEditId(null)
+            setCommercialTabId(next.id)
+          }}
           closeSettings={closeSettings}
           openSettings={openSettings}
-          setTypeFocus={setTypeFocus}
           setAccountOpen={setAccountOpen}
         />
 
         <main className="main">
           <header className="page-head">
-            {/* On an issue page the issue title is the one H1 (M4, D6). */}
-            {rcOpen ? (
+            {/* On an issue page or full-width baseline editor the detail title is the one H1 (M4, D6). */}
+            {rcOpen || activeBaselineEditId ? (
               <div />
             ) : (
               <div>
@@ -520,7 +509,7 @@ export default function App() {
                 <p className="page-sub">{page.subtitle}</p>
               </div>
             )}
-            {!rcOpen && (activeTab === 'overview' || ISSUES.includes(activeTab) || activeTab === 'grants') && (
+            {!rcOpen && (ISSUES.includes(activeTab) || activeTab === 'grants') && (
               <div className="page-actions">
                 <span className="page-sync-time" title={overview.data?.cadence ? cadenceLine(overview.data.cadence) : undefined}>
                   {checkedText}
@@ -546,7 +535,7 @@ export default function App() {
             )}
           </header>
 
-            {!inSettings && noConnector && activeTab !== 'overview' && activeTab !== 'setup' && (
+            {!inSettings && noConnector && activeTab !== 'setup' && (
               <div className="no-connector" role="status">
                 <div>
                   <strong>No integration is set up.</strong>
@@ -565,26 +554,12 @@ export default function App() {
               </div>
             )}
 
-            {views && (
-              <SegmentedControl
-                aria-label={views.label}
-                className="seg view-switch"
-                value={views.value}
-                onValueChange={(next) => {
-                  views.options.find((o) => o.value === next)?.open()
-                }}
-              >
-                <SegmentedControlIndicator className="seg-indicator" />
-                {views.options.map((o) => (
-                  <SegmentedControlItem key={o.value} value={o.value} className="seg-item">
-                    {o.label}
-                  </SegmentedControlItem>
-                ))}
-              </SegmentedControl>
-            )}
             <AppPanels
               activeTab={activeTab}
+              activeCommercialTab={activeCommercialTab}
               tenant={tenant}
+              baselineEditId={activeBaselineEditId}
+              setBaselineEditId={setBaselineEditId}
               version={version}
               me={me}
               signedIn={signedIn}
@@ -592,13 +567,12 @@ export default function App() {
               noConnector={noConnector}
               setupData={setup.data}
               overviewData={overview.data}
-              overviewLoading={overview.loading}
-              overviewError={overview.error}
               rcFocus={rcFocus}
               typeFocus={activeTypeFocus}
               personFilter={personFilter}
               pendingSearch={pendingSearch}
               can={can}
+              hasFeature={hasFeature}
               refresh={refresh}
               notify={notify}
               setTab={setTab}
@@ -612,7 +586,7 @@ export default function App() {
               openSetupTarget={openSetupTarget}
             />
         </main>
-      </Tabs>
+      </div>
 
       <GrantDrawer
         grantId={grantId}
@@ -632,6 +606,7 @@ export default function App() {
         person={paneFor}
         onClose={closePane}
         onOpenFindings={openPerson}
+        onOpenGrant={openGrant}
         onOpenIssue={(id) => {
           closePane()
           openRootCause('baseline', id)
@@ -640,6 +615,7 @@ export default function App() {
       <AccountDrawer
         me={me}
         open={accountOpen}
+        hasFeature={hasFeature}
         onClose={() => setAccountOpen(false)}
         onNotify={notify}
         onSignedOut={() => void signOut()}
