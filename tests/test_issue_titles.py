@@ -62,11 +62,12 @@ def test_every_check_has_a_short_name():
 
 
 def test_one_person_with_two_items_is_one_user():
-    """Found live: the mover added in eng-platform and in eng-all is still 1 user."""
+    """issue_title returns generic, count-free, resource-free copy."""
     members = [("u-mo", "Mo Ver", "in Google Workspace; eng-platform"),
                ("u-mo", "Mo Ver", "in Google Workspace through eng-platform; eng-all")]
     title, line = issue_title(issue="risk", kind="directory_config", root_kind="app_state", root_name="Added in the app",
-                              app="workspace", group="", short="Added in the app", members=members)
+                              app="workspace", group="", short="Added in the app", members=members,
+                              description="Users added directly in the app outside the identity provider.")
     assert title == "Added in the app"
-    assert line == "Added in the app affects 1 user."
-    assert "Mo Ver" not in line and "eng-platform" not in line
+    assert line == "Users added directly in the app outside the identity provider."
+    assert "Mo Ver" not in line and "eng-platform" not in line and "1 user" not in line

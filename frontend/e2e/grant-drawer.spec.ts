@@ -41,7 +41,7 @@ test('the drawer says what is wrong, tags the root cause, closes with ×, and op
   // Reopen and verify the footer opens the root cause by its root URL.
   await page.goto(`/access?grant=${encodeURIComponent(target.id)}`)
   await expect(drawer).toBeVisible()
-  await drawer.getByRole('link', { name: 'Open the issue' }).click()
+  await drawer.getByRole('link', { name: 'Open test' }).click()
   await expect(page).toHaveURL(new RegExp(`/tests/rc/${detail.finding.group_id}$`))
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
@@ -51,6 +51,6 @@ test('a conformant grant has no action footer and no false Root cause badge', as
   await page.goto(`/access?grant=${encodeURIComponent(grants[0].id)}`)
   const drawer = page.getByRole('dialog')
   await expect(drawer.locator('.gd-sentence')).toHaveText('The access arrived as the baseline says.')
-  await expect(drawer.getByRole('link', { name: 'Open the issue' })).toHaveCount(0)
+  await expect(drawer.getByRole('link', { name: 'Open test' })).toHaveCount(0)
   await expect(drawer.getByText('Root cause', { exact: true })).toHaveCount(0)
 })

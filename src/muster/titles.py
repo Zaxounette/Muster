@@ -48,27 +48,25 @@ def _count_label(count: int, users: bool) -> str:
 
 def issue_title(*, issue: str, kind: str, root_kind: str, root_name: str, app: str, group: str,
                 short: str | None, members: list[tuple[str, str, str | None]],
-                impacted: list[str] | None = None, baseline_id: str = "") -> tuple[str, str]:
-    """(title, line). `members` is (person id, person name, item detail) for each affected item."""
-    real_users = [pid for pid, _, _ in members if not pid.startswith(("config:", "connector:", "acct:"))]
-    distinct_users = len(set(real_users))
-    distinct_items = len({pid for pid, _, _ in members})
+                impacted: list[str] | None = None, baseline_id: str = "",
+                description: str | None = None) -> tuple[str, str]:
+    """(title, line). Generic, resource-free, count-free title and descriptor."""
+    del group, members
     if kind == "connector_stale":
         tool = tool_name(app)
         return "No successful read", f"The system cannot see changes in {tool}. Results show old state."
     if kind == "unmanaged_account":
         tool = tool_name(app)
-        count = "1 account" if distinct_items == 1 else f"{distinct_items} accounts"
         return (f"Accounts outside {idp_label()}",
-                f"{tool} has {count} that {idp_label()} does not manage.")
+                f"{tool} has accounts that {idp_label()} does not manage.")
     if issue == "risk":
         what = short or root_name
-        if real_users:
-            where = _count_label(distinct_users, True)
-            return what, f"{root_name} affects {where}."
-        if distinct_items > 1:
-            where = _count_label(distinct_items, False)
-            return what, f"{root_name} affects {where}."
+        if description and description.strip():
+            import re
+
+            idp_name = idp_label()
+            desc = re.sub(r"\bidp\b", idp_name, description.replace("{idp}", idp_name).strip())
+            return what, desc if desc.endswith(".") else f"{desc}."
         return what, f"{root_name}."
     if baseline_id == "no-baseline":
         tool = tool_name(app)
@@ -117,14 +115,6 @@ def _wrong_now(group: dict[str, Any], check_title: str | None, check_description
         return f"{tool} still grants this access, and the user must not have it now."
     if kind == "out-of-band":
         return f"Someone changed this access in {tool}, outside {idp}."
-    if root == "push":
-        # The tool's own reason for a failed push is what is wrong, not evidence (M4).
-        import re
-
-        found = re.search(r"Reason from [^:]+: (.+?)\. ", (group["root"].get("note") or "") + " ")
-        if found:
-            target = "the app" if app == "idp" else tool
-            return f"{idp} did not push this group to {target} ({idp} says: {found.group(1)})."
     return {
         "push": f"{idp} failed to push this group." if app == "idp" else f"{idp} did not push this group to {tool}.",
         "app_state": f"{tool} does not have this access for these users.",

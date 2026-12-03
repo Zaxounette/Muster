@@ -679,6 +679,9 @@ export function RootCausePage({
                                   )}
                                 </div>
                                 <div className="list-sub">{resourceType}</div>
+                                {m.detail && m.detail !== resourceLabel && m.detail !== resourceType && (
+                                  <div className="list-sub">{m.detail}</div>
+                                )}
                               </td>
                               <td>
                                 <TestStatusPill

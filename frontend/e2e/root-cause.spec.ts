@@ -16,7 +16,7 @@ test('a root cause row opens its page: what happened, the fix, the people', asyn
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
   await expect(page.getByRole('heading', { name: 'What happened', exact: true })).toBeVisible()
   const card = page.locator('.rcp-issue')
-  await expect(card.locator('.rcp-summary')).toContainText('did not push this group')
+  await expect(card.locator('.rcp-summary')).toContainText(/failed to push this group|did not push this group/)
   await expect(card.locator('.rcp-summary')).not.toContainText('healthy since')
   // The steps for this issue come from the plugin; the core adds the last step. One list, 5 at most.
   const fix = card.locator('.rcp-fix ol li')

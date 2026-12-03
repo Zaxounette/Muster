@@ -571,6 +571,12 @@ def _group_dict(
             person_email=g.person_email or "",
         )
         m_hop = ctx.steps_by_key.get((g.id, root_kind)) or ctx.steps_by_key.get((g.id, f.hop_kind))
+        if not is_scope_item and not typed and m_hop is not None and m_hop.detail:
+            import re as _re
+
+            from ..connectors.plugin import idp_label as _idp_label
+
+            row_detail = _re.sub(r"\bidp\b", _idp_label(), m_hop.detail)
         obs_key = (g.baseline_id or "", g.group_name or "", m_hop.detail if m_hop and m_hop.detail else "")
         if m_hop is not None and obs_key not in seen_obs:
             seen_obs.add(obs_key)
@@ -642,6 +648,7 @@ def _group_dict(
         members=[(g.person_id, g.person_name, g.actual if typed else None) for _, g in members],
         impacted=[n for k, n in impacted] if impacted else None,
         baseline_id=top_baseline_id,
+        description=ftype.description if ftype else None,
     )
 
     likely_causes: list[dict[str, Any]] = []
