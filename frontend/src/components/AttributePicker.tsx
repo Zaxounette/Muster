@@ -9,6 +9,8 @@ import {
 } from '@ui-sdk/react/combobox'
 
 interface AttributePickerProps {
+  /** Optional DOM id so an explicit <label htmlFor> can target the input. */
+  id?: string
   /** The accessible name, for example "Attribute 1". */
   label: string
   /** The attribute names from the identity provider's profile schema. */
@@ -21,7 +23,7 @@ interface AttributePickerProps {
  * #61: choose an attribute by typing part of its name. Only names from the
  * profile schema can be chosen: the combobox accepts no other text.
  */
-export function AttributePicker({ label, names, value, onChange }: AttributePickerProps) {
+export function AttributePicker({ id, label, names, value, onChange }: AttributePickerProps) {
   return (
     <Combobox
       value={value || null}
@@ -30,7 +32,7 @@ export function AttributePicker({ label, names, value, onChange }: AttributePick
       modal={false}
     >
       <div className="attr-picker">
-        <ComboboxInput className="attr-picker-input" placeholder="Search attributes" aria-label={label} />
+        <ComboboxInput id={id} className="attr-picker-input" placeholder="Search attributes" aria-label={label} />
         <ComboboxTrigger className="attr-picker-trigger" aria-label={`Show the attributes for ${label.toLowerCase()}`}>
           <span aria-hidden="true">▾</span>
         </ComboboxTrigger>

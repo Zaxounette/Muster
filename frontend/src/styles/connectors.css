@@ -113,6 +113,13 @@
   letter-spacing: -0.005em;
 }
 
+.connector-apps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
 .connector-desc {
   margin: 0;
   font-size: var(--text-sm);

@@ -1,45 +1,40 @@
-// URLs for the dashboard (design critique, Next 5). Small and dependency-free:
-// the app has a fixed set of pages, so the History API is enough.
+// URLs for the dashboard. Small and dependency-free: the app has a fixed set
+// of pages at root (/), so the History API is enough.
 //
-//   the pages: see "M8: six pages" below
-//   ?grant=<id>                          the access drawer, on any page
-//   ?risk=<id>                           the same drawer for a risk (M1)
-//   ?person=<id>                         findings filtered to a person
+//   /tests[?lifecycle=leavers]           Tests (default landing page)
+//   /tests/rc/<id>                       Test detail
+//   /people[?show=moved|left]            People; /people/<id> opens the drawer
+//   /access                              Access (grants)
+//   /reports[?show=proof]                Reports
+//   /setup                               Setup checklist
+//   /settings/integrations               Settings > Integrations
+//   /settings/baselines                  Settings > Baselines
+//   /settings/baselines/new              Baseline editor (new)
+//   /settings/baselines/<id>             Baseline editor (existing)
+//   /settings/api-tokens                 Settings > API tokens
+//   /settings/<commercial-tab>           Commercial Settings tabs
+//   ?grant=<id> | ?risk=<id>             Access/risk drawer on any page
 //
-// URLs hold ids only: never names or emails.
+// Legacy URLs (/ui/*, /, /home, /issues, /baseline/*, /leavers/*) normalize
+// cleanly to their root equivalents. URLs hold ids only: never names or emails.
 
 import { useCallback, useEffect, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { findSettingsTabByPath } from './extensions'
 import type { Product } from './types'
 
-export const BASE = (import.meta.env.BASE_URL ?? '/ui/').replace(/\/+$/, '')
+export const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/+$/, '')
 /** App and panels re-read the URL when this event fires (after pushState). */
 export const NAVIGATE_EVENT = 'bw:navigate'
 
-// M8: six pages. The internal page ids stay (each panel is a view), and each
-// view has one URL: a page path plus, for some views, a query parameter.
-//
-//   /ui/home                         Home (the overview, the setup steps first)
-//   /ui/issues[?lifecycle=leavers]   Issues: Breaks and Risks; Active, Movers, Leavers
-//   /ui/issues/rc/<id>               one issue
-//   /ui/people[?show=moved|left]     People; /ui/people/<id> opens the person
-//   /ui/access                       Access (grants), with its lifecycle filter
-//   /ui/reports[?show=proof]         Reports: Audit pack, Proof strength
-//   /ui/setup                        the setup steps
-//   /ui/settings/<connections|baselines|routing|checks|users>
-//
-// Old URLs (/ui/<baseline|leavers>/<page>, old settings names) still open the
-// same view: normalizeLegacyUrl() rewrites them once.
 const PAGES = [
-  'overview', 'findings', 'grants', 'coverage', 'people',
+  'findings', 'grants', 'coverage', 'people',
   'leaver-findings', 'connectors', 'baselines', 'setup', 'api-tokens', 'finding-types',
 ] as const
 export type RoutePage = (typeof PAGES)[number]
 
-/** Each view: its path segment(s) and the query that selects it. */
+/** Each view: its root path segment(s) and the query that selects it. */
 const VIEW: Record<RoutePage, { path: string; query?: Record<string, string> }> = {
-  overview: { path: 'home' },
   findings: { path: 'tests' },
   'leaver-findings': { path: 'tests', query: { lifecycle: 'leavers' } },
   grants: { path: 'access' },
@@ -59,51 +54,86 @@ export interface Route {
   /** Kept for callers; there is one product (M12). */
   product: Product | null
   page: RoutePage | null
-  /** An open issue. */
+  /** An open test detail (/tests/rc/<id>). */
   rc: string | null
-  /** The person in the pane. */
+  /** The person in the drawer (/people/<id>). */
   personId: string | null
-  /** A check's own page (Settings > Checks). */
+  /** A check's own page (legacy Settings > Checks). */
   typeId?: string | null
+  /** A dedicated full-width BaselineEditor target ('new' or baseline id). */
+  baselineEditId?: string | null
   /** A commercial Settings tab registered via extensions.ts. */
   commercialTab?: string | null
 }
 
-const EMPTY: Route = { product: null, page: null, rc: null, personId: null, typeId: null, commercialTab: null }
+const EMPTY: Route = {
+  product: null,
+  page: null,
+  rc: null,
+  personId: null,
+  typeId: null,
+  baselineEditId: null,
+  commercialTab: null,
+}
 
-function parts(pathname: string): string[] {
-  const rest =
+function stripLegacyPrefix(pathname: string): string {
+  let rest =
     BASE && (pathname === BASE || pathname.startsWith(`${BASE}/`))
       ? pathname.slice(BASE.length)
       : pathname
-  return rest.split('/').filter(Boolean).map((p) => {
-    try {
-      return decodeURIComponent(p)
-    } catch {
-      return p
-    }
-  })
+  if (rest === '/ui' || rest.startsWith('/ui/')) {
+    rest = rest.slice('/ui'.length)
+  }
+  return rest
+}
+
+function parts(pathname: string): string[] {
+  return stripLegacyPrefix(pathname)
+    .split('/')
+    .filter(Boolean)
+    .map((p) => {
+      try {
+        return decodeURIComponent(p)
+      } catch {
+        return p
+      }
+    })
 }
 
 const LEGACY_SETTINGS: Record<string, RoutePage> = {
-  integrations: 'connectors', connectors: 'connectors', connections: 'connectors', baselines: 'baselines',
-  'finding-types': 'finding-types', checks: 'finding-types', 'api-tokens': 'api-tokens',
+  integrations: 'connectors',
+  connectors: 'connectors',
+  connections: 'connectors',
+  baselines: 'baselines',
+  'finding-types': 'finding-types',
+  checks: 'finding-types',
+  'api-tokens': 'api-tokens',
 }
-const LEGACY_SEGMENT: Record<string, RoutePage> = { retained: 'leaver-findings' }
+const LEGACY_SEGMENT: Record<string, RoutePage> = {
+  retained: 'leaver-findings',
+  overview: 'findings',
+}
 
 export function parseRoute(pathname: string, search: string = window.location.search): Route {
   const p = parts(pathname)
   const q = new URLSearchParams(search)
+  if (p.length === 0) {
+    return { ...EMPTY, page: 'findings' }
+  }
   if (p[0] === 'settings') {
     const ext = p[1] ? findSettingsTabByPath(`settings/${p[1]}`) : null
     if (ext) return { ...EMPTY, page: 'connectors', commercialTab: ext.id }
     const page = LEGACY_SETTINGS[p[1] ?? ''] ?? 'connectors'
     if (page === 'finding-types' && !p[2]) return { ...EMPTY, page: 'findings' }
+    if (page === 'baselines') {
+      return { ...EMPTY, page: 'baselines', baselineEditId: p[2] ?? null }
+    }
     return { ...EMPTY, page, typeId: page === 'finding-types' ? (p[2] ?? null) : null }
   }
   switch (p[0]) {
     case 'home':
-      return { ...EMPTY, page: 'overview' }
+    case 'overview':
+      return { ...EMPTY, page: 'findings' }
     case 'tests':
     case 'issues': {
       const page: RoutePage = q.get('lifecycle') === 'leavers' ? 'leaver-findings' : 'findings'
@@ -124,36 +154,51 @@ export function parseRoute(pathname: string, search: string = window.location.se
     case 'setup':
       return { ...EMPTY, page: 'setup' }
   }
-  // Old URLs: /ui/<baseline|leavers>/<page>[/rc/<id>|/<person id>].
+  // Old URLs: /<baseline|leavers>/<page>[/rc/<id>|/<person id>].
   if (p[0] !== 'baseline' && p[0] !== 'leavers') return EMPTY
   const raw = p[1] ? (LEGACY_SEGMENT[p[1]] ?? p[1]) : null
   const page = raw && (PAGES as readonly string[]).includes(raw) ? (raw as RoutePage) : null
   return {
+    ...EMPTY,
     product: p[0],
-    page: page ?? (p[0] === 'leavers' ? 'people' : 'overview'),
+    page: page ?? (p[0] === 'leavers' ? 'people' : 'findings'),
     rc: (page === 'findings' || page === 'leaver-findings') && p[2] === 'rc' ? (p[3] ?? null) : null,
     personId: page === 'people' ? (p[2] ?? null) : null,
   }
 }
 
-/** True for a URL in the old form (it is rewritten once at start). */
+/** True for a URL in an old or retired form (rewritten once at start). */
 export function isLegacyUrl(pathname: string): boolean {
+  if (pathname === '/ui' || pathname.startsWith('/ui/')) return true
   const p = parts(pathname)
-  if (p[0] === 'baseline' || p[0] === 'leavers' || p[0] === 'movers' || p[0] === 'exits') return true
-  return p[0] === 'settings' && ['connectors', 'finding-types'].includes(p[1] ?? '')
+  if (p.length === 0) return true
+  if (
+    p[0] === 'home' ||
+    p[0] === 'overview' ||
+    p[0] === 'issues' ||
+    p[0] === 'baseline' ||
+    p[0] === 'leavers' ||
+    p[0] === 'movers' ||
+    p[0] === 'exits'
+  ) {
+    return true
+  }
+  return p[0] === 'settings' && ['connectors', 'connections', 'finding-types'].includes(p[1] ?? '')
 }
 
-/** The URL of a view. `product` is kept for callers and no longer changes the URL (M12). */
+/** The root URL of a view. `product` is kept for callers and no longer changes the URL (M12). */
 export function buildPath(
   _product: Product | null,
   page: RoutePage,
   rc?: string | null,
   personId?: string | null,
   typeId?: string | null,
+  baselineEditId?: string | null,
 ): string {
   const view = VIEW[page]
   let path = `${BASE}/${view.path}`
   if (page === 'finding-types' && typeId) path += `/${encodeURIComponent(typeId)}`
+  if (page === 'baselines' && baselineEditId) path += `/${encodeURIComponent(baselineEditId)}`
   if (rc && (page === 'findings' || page === 'leaver-findings')) path += `/rc/${encodeURIComponent(rc)}`
   if (personId && page === 'people') path += `/${encodeURIComponent(personId)}`
   const query = view.query && !rc ? new URLSearchParams(view.query).toString() : ''
@@ -170,13 +215,13 @@ export function viewQuery(page: RoutePage): Record<string, string> {
   return VIEW[page].query ?? {}
 }
 
-/** Rewrite an old URL to its new form once, keeping its other query parameters. */
+/** Rewrite an old/retired URL to its root form once, keeping its other query parameters. */
 export function normalizeLegacyUrl(): void {
   const { pathname, search } = window.location
   if (!isLegacyUrl(pathname)) return
   const route = parseRoute(pathname, search)
   if (!route.page) return
-  const target = buildPath(null, route.page, route.rc, route.personId, route.typeId)
+  const target = buildPath(null, route.page, route.rc, route.personId, route.typeId, route.baselineEditId)
   const [path, query] = target.split('?')
   const params = new URLSearchParams(search)
   const firstPart = parts(pathname)[0]

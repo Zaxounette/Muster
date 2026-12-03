@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../api'
 import { toolForApp } from '../tools'
 import type { CoverageGapsResponse } from '../types'
-import { appLabel as appName } from '../labels'
+import { appLabel as appName, plural } from '../labels'
 import { ErrorBox } from './ErrorBox'
 import { ToolIcon } from './ToolIcon'
 
@@ -64,7 +64,7 @@ export function CoverageGaps({ version, app }: CoverageGapsProps) {
                 <div className="gap-title">
                   {group.hop.name} in {appName(group.app)}
                   <span className="gap-count">
-                    {group.grants} {group.grants === 1 ? 'grant' : 'grants'}
+                    {plural(group.grants, 'access entry', 'access entries')}
                   </span>
                 </div>
                 <p className="gap-req">To read this step: {group.requirement}</p>

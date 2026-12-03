@@ -6,7 +6,6 @@ export type Tab =
   | 'finding-types'
   | 'api-tokens'
   | 'setup'
-  | 'overview'
   | 'people'
   | 'findings'
   | 'grants'
@@ -29,10 +28,6 @@ export const PAGES: Record<Tab, { title: string; subtitle: string }> = {
   setup: {
     title: 'Set up Muster',
     subtitle: 'Complete these steps once to start scheduled baseline verification.',
-  },
-  overview: {
-    title: 'Home',
-    subtitle: 'Open issues requiring action and current access health.',
   },
   findings: {
     title: 'Tests',
@@ -83,6 +78,9 @@ export type Glyph =
   | 'exceptions'
   | 'owners'
   | 'alerts'
+  | 'theme-light'
+  | 'theme-dark'
+  | 'theme-auto'
 
 /** Small line icons for the sidebar; decorative, the label carries meaning. */
 export function NavGlyph({ name }: { name: Glyph }) {
@@ -105,6 +103,9 @@ export function NavGlyph({ name }: { name: Glyph }) {
     connectors: 'M7 3v4M13 3v4M5 7h10v3a5 5 0 01-10 0V7zM10 15v3',
     evidence: 'M5 2h7l4 4v12H5zM12 2v4h4M8 11l2 2 3-4',
     baselines: 'M4 4h12v12H4zM4 8h12M8 8v8M11 11h3M11 14h2',
+    'theme-light': 'M10 6.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4',
+    'theme-dark': 'M15.5 12.2A6.5 6.5 0 017.8 4.5a6.5 6.5 0 107.7 7.7z',
+    'theme-auto': 'M10 3a7 7 0 100 14 7 7 0 000-14zM10 3v14',
   }
   return (
     <svg className="nav-glyph" viewBox="0 0 20 20" aria-hidden="true">
@@ -121,7 +122,6 @@ export const SETTINGS_TABS: Tab[] = [
   'api-tokens',
 ]
 
-export const HOME: Tab[] = ['overview', 'setup']
 export const ISSUES: Tab[] = ['findings', 'leaver-findings']
 export const PEOPLE: Tab[] = ['people']
 export const REPORTS: Tab[] = ['coverage']

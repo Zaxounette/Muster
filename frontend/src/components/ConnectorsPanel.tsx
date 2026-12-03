@@ -9,6 +9,8 @@ import {
 import { api, errorMessage } from '../api'
 import { useCapabilities } from '../capabilitiesContext'
 import { formatRelative } from '../format'
+import { appLabel } from '../labels'
+import { toolForApp } from '../tools'
 
 function isDirectoryConnector(c: Connector): boolean {
   return Boolean(c.provides_directory ?? c.provides.includes('directory'))
@@ -18,6 +20,7 @@ import { proven } from '../connectors'
 import { ConnectorLogo, ConnectorStatusPill } from './ConnectorBits'
 import { ConnectorDrawer } from './ConnectorDrawer'
 import { CoverageGaps } from './CoverageGaps'
+import { ToolIcon } from './ToolIcon'
 
 interface ConnectorsPanelProps {
   version: number
@@ -215,9 +218,21 @@ function ConnectorCard({ connector, canTest, testing, blockedByIdp, onTest, onOp
         </span>
         <div className="connector-title">
           <h3>{connector.label}</h3>
-          <span className="list-sub">
-            {connector.id === 'demo_data' ? 'Demo data' : connector.id}
-            {connector.source === 'entry_point' ? ' · third-party' : ''}
+          <span className="list-sub connector-apps">
+            {connector.apps.length > 0 ? (
+              connector.apps.map((app) => (
+                <span key={app} className="tool-cell">
+                  <ToolIcon tool={toolForApp(app)} size={13} />
+                  <span>{appLabel(app)}</span>
+                </span>
+              ))
+            ) : (
+              <span className="tool-cell">
+                <ToolIcon tool={toolForApp(connector.id)} size={13} />
+                <span>{connector.id === 'demo_data' ? 'Sample data' : appLabel(connector.id)}</span>
+              </span>
+            )}
+            {connector.source === 'entry_point' && <span>· third-party</span>}
           </span>
         </div>
         <ConnectorStatusPill status={connector.status} />

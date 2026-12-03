@@ -161,7 +161,11 @@ def _baseline_stats(db: Session) -> dict[str, dict[str, Any]]:
     """People with the baseline now, and its open findings, by baseline id."""
     people = dict(db.execute(
         select(Grant.baseline_id, func.count(func.distinct(Grant.person_id)))
-        .where(Grant.tenant == settings.tenant, Grant.lifecycle.in_(("active", "mover")))
+        .where(
+            Grant.tenant == settings.tenant,
+            Grant.lifecycle == "active",
+            Grant.expected != "removed",
+        )
         .group_by(Grant.baseline_id)
     ).all())
     findings = dict(db.execute(

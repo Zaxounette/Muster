@@ -8,7 +8,6 @@ import { ConnectorsPanel } from './ConnectorsPanel'
 import { CoveragePanel } from './CoveragePanel'
 import { FindingsPanel } from './FindingsPanel'
 import { GrantsPanel } from './GrantsPanel'
-import { OverviewPanel } from './OverviewPanel'
 import { PeoplePanel } from './PeoplePanel'
 import { SetupChecklist } from './SetupChecklist'
 import type { SetupTarget } from './SetupChecklist'
@@ -17,6 +16,8 @@ interface AppPanelsProps {
   activeTab: Tab
   activeCommercialTab: CommercialSettingsTab | null
   tenant: string
+  baselineEditId: string | null
+  setBaselineEditId: (id: string | null) => void
   version: number
   me: Me
   signedIn: boolean
@@ -24,8 +25,6 @@ interface AppPanelsProps {
   noConnector: boolean
   setupData: SetupState | null
   overviewData: Overview | null
-  overviewLoading: boolean
-  overviewError: string | null
   rcFocus: string | null
   typeFocus: string | null
   personFilter: PersonFilter | null
@@ -49,19 +48,19 @@ export function AppPanels({
   activeTab,
   activeCommercialTab,
   tenant,
+  baselineEditId,
+  setBaselineEditId,
   version,
   me,
   signedIn,
   signInOn: _signInOn,
-  noConnector,
+  noConnector: _noConnector,
   setupData,
   overviewData,
-  overviewLoading,
-  overviewError,
   rcFocus,
   typeFocus: _typeFocus,
   personFilter,
-  pendingSearch,
+  pendingSearch: _pendingSearch,
   can,
   hasFeature,
   refresh,
@@ -105,70 +104,6 @@ export function AppPanels({
         />
       ) : (
         <div className="panel-state">Loading setup steps…</div>
-      )
-
-    case 'overview':
-      return (
-        <>
-          {setupData && noConnector && (
-            <SetupChecklist
-              data={setupData}
-              canAdmin={can('settings:write')}
-              onOpen={openSetupTarget}
-              onChanged={refresh}
-              onNotify={notify}
-            />
-          )}
-          {setupData && !noConnector && setupData.necessary_open > 0 && (() => {
-            const req = setupData.steps.filter((s) => s.necessary)
-            const reqDone = req.filter((s) => s.done).length
-            const reqPct = Math.round((100 * reqDone) / (req.length || 1))
-            return (
-              <div className="banner info setup-banner">
-                <div className="setup-banner-main">
-                  <strong>
-                    Setup: {reqDone} of {req.length} required steps done
-                  </strong>
-                  <span className="setup-bar" role="img" aria-label={`${reqDone} of ${req.length} required steps done`}>
-                    <span style={{ width: `${Math.max(reqPct, 2)}%` }} />
-                  </span>
-                </div>
-                <button type="button" className="btn" onClick={() => setTab('setup')}>
-                  Continue setup →
-                </button>
-              </div>
-            )
-          })()}
-          {overviewError && (
-            <div className="error-box">
-              <span>{overviewError}</span>
-              <button type="button" className="btn small" onClick={refresh}>
-                Try again
-              </button>
-            </div>
-          )}
-          {noConnector ? null : overviewData ? (
-            <OverviewPanel
-              data={overviewData}
-              onNavigate={(next, search) => {
-                setPersonFilter(null)
-                setRcFocus(null)
-                pendingSearch.current = search ?? null
-                setTab(next)
-              }}
-              onOpenRootCause={(id) => {
-                setPersonFilter(null)
-                setRcFocus(id)
-                setTab('findings')
-              }}
-              onOpenLeavers={() => {
-                setTab('leaver-findings')
-              }}
-            />
-          ) : (
-            overviewLoading && <div className="panel-state">Loading overview…</div>
-          )}
-        </>
       )
 
     case 'findings':
@@ -241,7 +176,14 @@ export function AppPanels({
 
     case 'baselines':
       return can('spec:read') ? (
-        <BaselinesPanel canWrite={can('spec:write')} hasFeature={hasFeature} onNotify={notify} onPublished={refresh} />
+        <BaselinesPanel
+          canWrite={can('spec:write')}
+          hasFeature={hasFeature}
+          onNotify={notify}
+          onPublished={refresh}
+          editingId={baselineEditId}
+          onEditChange={setBaselineEditId}
+        />
       ) : null
 
     case 'finding-types':

@@ -1,36 +1,43 @@
 import { expect, test } from '@playwright/test'
 
-// Structured baselines editor (design critique, Later 12, board 8).
+// Structured baselines editor (dedicated full-width view at /settings/baselines/:id and /new, EPIC #99).
 
-test('baselines open as a table, and an edit previews through the same flow', async ({ page }) => {
-  await page.goto('/ui/settings/baselines')
+test('baselines open as a table, and an edit opens the dedicated full-width editor with live preview', async ({
+  page,
+}) => {
+  await page.goto('/settings/baselines')
   const table = page.getByRole('table', { name: 'Baselines' })
   await expect(table.getByText('department is Support')).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Spec YAML' })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Edit support-l1' }).click()
-  const effect = page.locator('.bl-effect')
-  await expect(effect).toContainText(/\d+ people match now · no change|1 person matches now · no change/)
+  await expect(page).toHaveURL(/\/settings\/baselines\/support-l1$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Edit support-l1' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '← Baselines' })).toBeVisible()
+
+  const aside = page.locator('.bl-sticky-panel')
+  await expect(aside).toContainText(/\d+ users match now · no change|1 user matches now · no change/)
   // Suggestions are the values the IdP sends.
-  await page.getByRole('textbox', { name: 'Value 2' }).click()
-  await expect(effect.getByRole('button', { name: 'L2' })).toBeVisible()
-  await effect.getByRole('button', { name: 'L2' }).click()
-  await expect(page.getByRole('textbox', { name: 'Value 2' })).toHaveValue('L2')
-  await expect(effect).toContainText(/match(es)? now/)
+  await page.locator('#bl-cond-val-1').click()
+  await expect(aside.getByRole('button', { name: 'L2' })).toBeVisible()
+  await aside.getByRole('button', { name: 'L2' }).click()
+  await expect(page.locator('#bl-cond-val-1')).toHaveValue('L2')
+  await expect(aside).toContainText(/match(es)? now/)
 
-  await effect.getByRole('button', { name: 'Preview the change' }).click()
-  await expect(page.getByText('Preview of the change to support-l1.')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Publish' })).toBeVisible()
+  await aside.getByRole('button', { name: 'Preview changes' }).click()
+  await expect(aside.locator('.bl-publish-box')).toBeVisible()
+  await expect(aside.getByLabel(/Reason/)).toBeVisible()
   // Removing access needs a reason before publish.
-  await expect(page.getByRole('button', { name: /^Publish version/ })).toBeDisabled()
+  await expect(aside.getByRole('button', { name: /^Publish version/ })).toBeDisabled()
 
-  // Cancel drops the draft.
-  await effect.getByRole('button', { name: 'Cancel' }).click()
-  await expect(page.getByRole('heading', { name: 'Publish' })).toHaveCount(0)
+  // Breadcrumb returns to the Baselines list and drops the draft.
+  await page.getByRole('button', { name: '← Baselines' }).click()
+  await expect(page).toHaveURL(/\/settings\/baselines$/)
+  await expect(page.getByRole('table', { name: 'Baselines' })).toBeVisible()
 })
 
 test('Edit as YAML is the second view, in the URL', async ({ page }) => {
-  await page.goto('/ui/settings/baselines')
+  await page.goto('/settings/baselines')
   await page.getByRole('button', { name: 'Edit as YAML' }).click()
   await expect(page).toHaveURL(/mode=yaml/)
   await expect(page.getByRole('textbox', { name: 'Spec YAML' })).toBeVisible()
@@ -38,20 +45,19 @@ test('Edit as YAML is the second view, in the URL', async ({ page }) => {
   await expect(page.getByRole('table', { name: 'Baselines' })).toBeVisible()
 })
 
-test('a new baseline needs a name, a condition and access', async ({ page }) => {
-  await page.goto('/ui/settings/baselines')
+test('a new baseline opens at /settings/baselines/new and needs a name, condition, and access', async ({ page }) => {
+  await page.goto('/settings/baselines')
   await page.getByRole('button', { name: 'New baseline' }).click()
-  const preview = page.locator('.bl-effect').getByRole('button', { name: 'Preview the change' })
+  await expect(page).toHaveURL(/\/settings\/baselines\/new$/)
+  const preview = page.locator('.bl-sticky-panel').getByRole('button', { name: 'Preview changes' })
   await expect(preview).toBeDisabled()
-  await page.locator('.bl-editor').getByPlaceholder('support-l1').fill('finance')
+  await page.getByLabel('Name', { exact: true }).fill('finance')
   await expect(page.getByText('A baseline named finance exists.')).toBeVisible()
 })
 
 test('#61: the attribute is chosen from the profile schema, with search; other text is not kept', async ({ page }) => {
-  await page.goto('/ui/settings/baselines')
-  await page.getByRole('button', { name: 'New baseline' }).click()
-  const editor = page.locator('.bl-editor')
-  await expect(editor.locator('.bl-attr-status')).toContainText(/Attributes from the .+ profile schema, read /)
+  await page.goto('/settings/baselines/new')
+  await expect(page.getByText(/Attributes from the .+ profile schema, read /)).toBeVisible()
 
   const attribute = page.getByRole('combobox', { name: 'Attribute 1' })
   await attribute.fill('depart')
@@ -72,6 +78,6 @@ test('#61: the attribute is chosen from the profile schema, with search; other t
   await expect(attribute).not.toHaveValue('favouriteColour')
 
   // Refresh reads the schema again.
-  await editor.getByRole('button', { name: 'Refresh attributes' }).click()
+  await page.getByRole('button', { name: 'Refresh attributes' }).click()
   await expect(page.getByText('The attribute list is up to date.').first()).toBeVisible()
 })

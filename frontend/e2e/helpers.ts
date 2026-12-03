@@ -16,13 +16,11 @@ export async function product(_page: Page, _name: 'Baseline Watch' | 'Leavers Wa
  * page and view that replaced them, so the tests read the same.
  */
 const VIEWS: Record<string, [page: string, view?: string]> = {
-  Overview: ['Home'],
+  Overview: ['Tests'],
   Findings: ['Tests'],
   'Mover issues': ['Tests'],
   'Retained access': ['Tests'],
   Grants: ['Access'],
-  Movers: ['People', 'Moved'],
-  Exits: ['People', 'Left'],
   Coverage: ['Reports'],
   Connectors: ['Integrations'],
   Integrations: ['Integrations'],

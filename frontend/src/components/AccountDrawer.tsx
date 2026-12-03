@@ -14,10 +14,9 @@ import {
 } from '@ui-sdk/react/segmented-control'
 import { api, errorMessage } from '../api'
 import { getSlot } from '../extensions'
-import { formatDateTime, formatRelative, initials } from '../format'
+import { formatDateTime, formatRelative, formatTenantName, initials } from '../format'
 import type { AccountSession, AuditEvent, Me } from '../types'
 import { label } from '../labels'
-import { useTheme, type ThemePreference } from '../theme'
 import { StatusPill } from './StatusPill'
 import { FormDialog } from './FormDialog'
 
@@ -52,9 +51,9 @@ export function AccountDrawer({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmSignOutAll, setConfirmSignOutAll] = useState(false)
-  const [theme, setTheme] = useTheme()
 
   const canManage = me.user.id !== null
+  const isOpenApi = me.kind === 'anonymous'
 
   const load = useCallback(async () => {
     if (!canManage) return
@@ -131,7 +130,9 @@ export function AccountDrawer({
         <div className="drawer-body">
           {!canManage && (
             <div className="notice">
-              This session uses a static API token. It has no personal account. To use a different credential, sign out.
+              {isOpenApi
+                ? 'Sign-in is not enabled for this workspace. Requests run with local operator access.'
+                : 'This session uses a static API token. It has no personal account. To use a different credential, sign out.'}
             </div>
           )}
 
@@ -176,8 +177,8 @@ export function AccountDrawer({
                   <dd>{label('role', me.role)}</dd>
                 </div>
                 <div>
-                  <dt>Tenant</dt>
-                  <dd>{me.tenant}</dd>
+                  <dt>Workspace</dt>
+                  <dd>{formatTenantName(me.tenant, me.tenant_name)}</dd>
                 </div>
                 <div>
                   <dt>Signed in with</dt>
@@ -192,30 +193,13 @@ export function AccountDrawer({
                   <dd>{formatDateTime(me.user.last_login_at)}</dd>
                 </div>
               </dl>
-              <div className="section-head">
-                <div>
-                  <h3>Theme</h3>
-                  <p className="list-sub">Choose Light, Dark, or follow your system preference.</p>
+              {!isOpenApi && (
+                <div className="account-actions">
+                  <button type="button" className="btn ghost" onClick={signOut}>
+                    Sign out
+                  </button>
                 </div>
-                <SegmentedControl
-                  aria-label="Theme"
-                  className="seg"
-                  value={theme}
-                  onValueChange={(next) => {
-                    if (next) setTheme(next as ThemePreference)
-                  }}
-                >
-                  <SegmentedControlIndicator className="seg-indicator" />
-                  <SegmentedControlItem value="light" className="seg-item">Light</SegmentedControlItem>
-                  <SegmentedControlItem value="dark" className="seg-item">Dark</SegmentedControlItem>
-                  <SegmentedControlItem value="system" className="seg-item">System</SegmentedControlItem>
-                </SegmentedControl>
-              </div>
-              <div className="account-actions">
-                <button type="button" className="btn ghost" onClick={signOut}>
-                  Sign out
-                </button>
-              </div>
+              )}
               {hasFeature('team_mode') &&
                 getSlot('account_owner_panel')?.({
                   open,

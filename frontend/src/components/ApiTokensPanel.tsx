@@ -8,8 +8,11 @@ import { FormDialog } from './FormDialog'
 import { FormSelect } from './FormSelect'
 import { StatusPill } from './StatusPill'
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 interface ApiTokensPanelProps {
   tenant: string
+  tenantName?: string
   onNotify: (kind: 'ok' | 'error', text: string) => void
 }
 
@@ -34,7 +37,7 @@ function creatorStatusLabel(status: ApiToken['created_by']['status']): string | 
   return null
 }
 
-export function ApiTokensPanel({ tenant, onNotify }: ApiTokensPanelProps) {
+export function ApiTokensPanel({ tenant, tenantName, onNotify }: ApiTokensPanelProps) {
   const [tokens, setTokens] = useState<ApiToken[] | null>(null)
   const [roles, setRoles] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -139,11 +142,13 @@ export function ApiTokensPanel({ tenant, onNotify }: ApiTokensPanelProps) {
   }
 
   const activeCount = tokens.filter((t) => !t.revoked).length
+  const workspaceLabel =
+    tenantName?.trim() || (tenant && !UUID_RE.test(tenant.trim()) ? tenant.trim() : 'this workspace')
 
   return (
     <div className="tokens-page">
       <p className="tokens-intro">
-        API tokens give other tools access to the Muster API for {tenant}. Tokens belong to {tenant}, not to a user.
+        API tokens give other tools access to the Muster API for {workspaceLabel}. Tokens belong to {workspaceLabel}, not to a user.
       </p>
 
       {newSecret && (

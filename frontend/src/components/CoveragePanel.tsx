@@ -118,8 +118,20 @@ export function CoveragePanel({
             }}
           >
             <SegmentedControlIndicator className="seg-indicator" />
-            <SegmentedControlItem value="coverage" className="seg-item">Proof strength</SegmentedControlItem>
-            <SegmentedControlItem value="audit-pack" className="seg-item">Audit pack</SegmentedControlItem>
+            <SegmentedControlItem
+              value="coverage"
+              className="seg-item"
+              onClick={() => setReportTab('coverage')}
+            >
+              Proof strength
+            </SegmentedControlItem>
+            <SegmentedControlItem
+              value="audit-pack"
+              className="seg-item"
+              onClick={() => setReportTab('audit-pack')}
+            >
+              Audit pack
+            </SegmentedControlItem>
           </SegmentedControl>
         </div>
         {auditPackSlot({ version, onNotify: onNotify ?? (() => undefined) })}
@@ -128,7 +140,7 @@ export function CoveragePanel({
   }
 
   if (error) return <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />
-  if (!data) return <div className="panel-state">Loading coverage…</div>
+  if (!data) return <div className="panel-state">Loading reports…</div>
 
   const { summary, trend } = data
   const weaker = summary.levels.app_presence + summary.levels.config_and_logs + summary.levels.idp_signals_only
@@ -136,7 +148,9 @@ export function CoveragePanel({
   const first = trend[0]
   const firstShare = first && first.total ? (100 * first.verified_at_app) / first.total : null
   const delta = firstShare === null ? null : Math.round(summary.verified_share - firstShare)
-  const actionable = data.backlog.filter((item) => item.actor !== 'product')
+  const actionable = data.backlog.filter(
+    (item) => item.actor !== 'product' && !/^no action now\b/i.test(item.next_step.trim()),
+  )
   const productLimits = data.backlog.filter((item) => item.actor === 'product')
   const provenPct = totalAccess ? Math.round((100 * summary.levels.verified_at_app) / totalAccess) : 0
   const weakerPct = totalAccess ? Math.round((100 * weaker) / totalAccess) : 0
@@ -154,8 +168,20 @@ export function CoveragePanel({
             }}
           >
             <SegmentedControlIndicator className="seg-indicator" />
-            <SegmentedControlItem value="coverage" className="seg-item">Proof strength</SegmentedControlItem>
-            <SegmentedControlItem value="audit-pack" className="seg-item">Audit pack</SegmentedControlItem>
+            <SegmentedControlItem
+              value="coverage"
+              className="seg-item"
+              onClick={() => setReportTab('coverage')}
+            >
+              Proof strength
+            </SegmentedControlItem>
+            <SegmentedControlItem
+              value="audit-pack"
+              className="seg-item"
+              onClick={() => setReportTab('audit-pack')}
+            >
+              Audit pack
+            </SegmentedControlItem>
           </SegmentedControl>
         </div>
       )}
@@ -199,7 +225,7 @@ export function CoveragePanel({
         </div>
         <div className="card kpi">
           <div className="kpi-label">Items to improve</div>
-          <div className="kpi-value">{data.backlog.length}</div>
+          <div className="kpi-value">{actionable.length + productLimits.length}</div>
           <div className="kpi-sub">
             {actionable.length} actionable · {productLimits.length} product limits
           </div>
@@ -215,12 +241,24 @@ export function CoveragePanel({
             className="seg"
             value={view}
             onValueChange={(next) => {
-              if (next) setView(next as 'chart' | 'table')
+              if (next === 'chart' || next === 'table') setView(next)
             }}
           >
             <SegmentedControlIndicator className="seg-indicator" />
-            <SegmentedControlItem value="chart" className="seg-item">Chart</SegmentedControlItem>
-            <SegmentedControlItem value="table" className="seg-item">Table</SegmentedControlItem>
+            <SegmentedControlItem
+              value="chart"
+              className="seg-item"
+              onClick={() => setView('chart')}
+            >
+              Chart
+            </SegmentedControlItem>
+            <SegmentedControlItem
+              value="table"
+              className="seg-item"
+              onClick={() => setView('table')}
+            >
+              Table
+            </SegmentedControlItem>
           </SegmentedControl>
         </div>
 
@@ -294,7 +332,12 @@ export function CoveragePanel({
               <tbody>
                 {data.by_app.map((row) => (
                   <tr key={row.app}>
-                    <td>{appName(row.app)}</td>
+                    <td>
+                      <span className="tool-cell">
+                        <ToolIcon tool={toolForApp(row.app)} size={16} />
+                        <span>{appName(row.app)}</span>
+                      </span>
+                    </td>
                     {LEVELS.map((l) => (
                       <td key={l.key} className="num">{row.levels[l.key]}</td>
                     ))}
@@ -368,7 +411,10 @@ function BacklogCard({ title, sub, empty, items, grants, onOpenGrant, onOpenConn
                   </span>
                   <span className="cov-item-apps">
                     {item.apps.map((a) => (
-                      <ToolIcon key={a} tool={toolForApp(a)} size={14} />
+                      <span key={a} className="tool-cell">
+                        <ToolIcon tool={toolForApp(a)} size={14} />
+                        <span>{appName(a)}</span>
+                      </span>
                     ))}
                   </span>
                   {onOpenConnections && (

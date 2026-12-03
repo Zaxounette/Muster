@@ -7,6 +7,7 @@ import {
 import { BrandMark, Wordmark } from './BrandMark'
 import type { FormEvent } from 'react'
 import { api, errorMessage } from '../api'
+import { formatTenantName } from '../format'
 import { useTheme, type ThemePreference } from '../theme'
 import type { AuthConfig } from '../types'
 
@@ -199,7 +200,7 @@ export function LoginScreen({
 
         {config && (
           <p className="gate-help">
-            {config.tenant}
+            {formatTenantName(config.tenant, config.tenant_name)}
           </p>
         )}
 
@@ -215,7 +216,7 @@ export function LoginScreen({
             <SegmentedControlIndicator className="seg-indicator" />
             <SegmentedControlItem value="light" className="seg-item">Light</SegmentedControlItem>
             <SegmentedControlItem value="dark" className="seg-item">Dark</SegmentedControlItem>
-            <SegmentedControlItem value="system" className="seg-item">System</SegmentedControlItem>
+            <SegmentedControlItem value="system" className="seg-item">Auto</SegmentedControlItem>
           </SegmentedControl>
         </div>
       </div>

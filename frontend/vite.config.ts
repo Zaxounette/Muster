@@ -1,10 +1,10 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(() => ({
   plugins: [react()],
-  // The production app is served by FastAPI at /ui/. In dev, Vite serves at /.
-  base: command === 'build' ? '/ui/' : '/',
+  // Both dev and production serve the dashboard at root (/).
+  base: '/',
   server: {
     port: 5173,
     proxy: {

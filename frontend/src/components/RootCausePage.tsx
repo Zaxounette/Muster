@@ -438,14 +438,6 @@ export function RootCausePage({
         </div>
       </header>
 
-      {group.vendor_incident && (
-        <div className="incident-banner" role="status">
-          <strong>Vendor incident:</strong>
-          <span>{group.vendor_incident.title}</span>
-          <span className="incident-caveat">Context only. Each test uses its own verification read.</span>
-        </div>
-      )}
-
       <Tabs
         value={section}
         onValueChange={(next) => {

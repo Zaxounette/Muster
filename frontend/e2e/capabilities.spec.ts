@@ -18,7 +18,7 @@ test('Core edition exposes Core Settings tabs and hides non-Core tabs', async ({
     })
   })
 
-  await page.goto('/ui/home')
+  await page.goto('/tests')
   await page.getByRole('button', { name: 'Settings' }).click()
 
   // Core Settings links stay visible.

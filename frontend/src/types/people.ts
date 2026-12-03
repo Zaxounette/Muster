@@ -58,6 +58,7 @@ export interface PersonAccess {
   lifecycle: 'active' | 'mover' | 'leaver'
   result: string
   phase: string | null
+  overdue_minutes?: number | null
   arrived_at: string | null
   minutes: number | null
   /** "12 min", "2 h", "3 days": the time from the expectation to the arrival. */

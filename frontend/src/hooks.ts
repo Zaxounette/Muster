@@ -11,6 +11,7 @@ import type {
   Overview,
   Product,
   SetupState,
+  UnifiedTestsResponse,
 } from './types'
 
 export interface QueryState<T> {
@@ -77,6 +78,20 @@ export function useOverview(
 ): QueryState<Overview> {
   const load = useCallback((signal: AbortSignal) => api.overview(product, signal), [product])
   return useQuery(load, [version, product], enabled)
+}
+
+export function useTestsSummary(
+  version: number,
+  enabled = true,
+): QueryState<UnifiedTestsResponse['summary']> {
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const response = await api.tests({ lifecycle: 'all' }, signal)
+      return response.summary
+    },
+    [],
+  )
+  return useQuery(load, [version], enabled)
 }
 
 export function useFindings(

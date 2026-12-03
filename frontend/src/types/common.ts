@@ -49,6 +49,7 @@ export interface VendorStatusRow {
 
 export interface Overview {
   tenant: string
+  tenant_name?: string
   product: Product
   sla_minutes: number
   /** Enabled connectors. Zero is a normal state (a fresh install). */

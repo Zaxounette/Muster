@@ -13,8 +13,9 @@ import { api } from '../api'
 import { formatDateTime, formatRelative } from '../format'
 import type { Connector, ConnectorBootstrap, ConnectorCapability, ConnectorCheck } from '../types'
 import { ConnectorLogo, ConnectorStatusPill } from './ConnectorBits'
-import { StatusPill } from './StatusPill'
+import { ToolIcon } from './ToolIcon'
 import { appLabel, label } from '../labels'
+import { toolForApp } from '../tools'
 
 const STATE_CLASS: Record<string, string> = {
   ok: 'ok',
@@ -157,7 +158,7 @@ export function ConnectorDrawer({
               </DrawerDescription>
             </div>
           </div>
-          <DrawerClose className="icon-btn" aria-label="Close">
+          <DrawerClose className="icon-btn" aria-label="Close" onClick={onClose}>
             ×
           </DrawerClose>
         </div>
@@ -301,7 +302,10 @@ export function ConnectorDrawer({
               <div className="meta-row">
                 <ConnectorStatusPill status={connector.status} />
                 {connector.apps.map((app) => (
-                  <StatusPill key={app} tone="neutral" label={app} dot={false} />
+                  <span key={app} className="pill neutral tool-cell">
+                    <ToolIcon tool={toolForApp(app)} size={14} />
+                    <span>{appLabel(app)}</span>
+                  </span>
                 ))}
                 {connector.enabled && canTest && (
                   <button

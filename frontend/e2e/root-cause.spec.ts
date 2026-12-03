@@ -5,11 +5,11 @@ import { nav, product } from './helpers'
 
 test('a root cause row opens its page: what happened, the fix, the people', async ({ page, request }) => {
   await request.post('/api/v1/reconcile')
-  await page.goto('/ui/')
+  await page.goto('/')
   await product(page, 'Baseline Watch')
   await nav(page, 'Findings')
   await page.getByRole('link', { name: 'Push failed' }).first().click()
-  await expect(page).toHaveURL(/\/ui\/tests\/rc\/rc-[0-9a-f]+$/)
+  await expect(page).toHaveURL(/\/tests\/rc\/rc-[0-9a-f]+$/)
 
   await expect(page.getByRole('heading', { name: 'Push failed' })).toBeVisible()
   // M4: one H1 (the issue), one card: what happened (3 sentences at most), one fix list.
@@ -39,16 +39,16 @@ test('a root cause row opens its page: what happened, the fix, the people', asyn
 
   // Back returns to the list.
   await page.goBack()
-  await expect(page).toHaveURL(/\/ui\/tests$/)
+  await expect(page).toHaveURL(/\/tests$/)
   await expect(page.getByRole('link', { name: 'Push failed' }).first()).toBeVisible()
 })
 
 test('the breadcrumb returns to Tests', async ({ page, request }) => {
   const groups = (await (await request.get('/api/v1/finding-groups')).json()).groups as { id: string }[]
-  await page.goto(`/ui/issues/rc/${groups[0].id}`)
+  await page.goto(`/tests/rc/${groups[0].id}`)
   await expect(page.locator('.rcp-related')).toHaveCount(0)
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Tests' }).click()
-  await expect(page).toHaveURL(/\/ui\/tests$/)
+  await expect(page).toHaveURL(/\/tests$/)
 })
 
 test('a root cause carries its tickets and messages (S3)', async ({ page, request }) => {
@@ -59,7 +59,7 @@ test('a root cause carries its tickets and messages (S3)', async ({ page, reques
   const before = await (await request.get(`/api/v1/finding-groups/${target.id}`)).json()
   for (const link of before.links ?? []) await request.delete(`/api/v1/finding-groups/${target.id}/links/${link.id}`)
 
-  await page.goto(`/ui/issues/rc/${target.id}`)
+  await page.goto(`/tests/rc/${target.id}`)
   await page.getByRole('button', { name: '+ Add link' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Address').fill('http://jira.example.com/browse/IT-42')

@@ -96,7 +96,8 @@
 
 .cov-item-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .cov-item-title { font-weight: 600; font-size: var(--text-base); }
-.cov-item-apps { display: inline-flex; gap: 4px; margin-left: auto; }
+.cov-item-apps { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--text-sm); color: var(--ink-2); }
+.card-pad { padding: 12px 16px 16px; margin: 0; }
 
 .cov-actor {
   font-size: var(--text-xs);

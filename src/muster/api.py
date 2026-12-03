@@ -27,7 +27,7 @@ from .api_queries import (
     grant_summary,
 )
 from .audit import record
-from .config import settings
+from .config import settings, tenant_display_name
 from .db import get_db
 from .history import history_since, period_dict, periods_for
 from .models import (
@@ -178,6 +178,7 @@ def overview(
 
     return {
         "tenant": spec.tenant,
+        "tenant_name": tenant_display_name(spec.tenant),
         "sla_minutes": spec.sla_minutes,
         # Zero is a normal state (a fresh install): the dashboard says so.
         "connectors": _enabled_connector_count(db),
@@ -259,11 +260,6 @@ def list_grants(
         stmt = stmt.where(Grant.lifecycle == lifecycle)
     if app:
         stmt = stmt.where(Grant.app == app)
-    if result == "problems":
-        # Everything that is not conformant: drifted or not verifiable.
-        stmt = stmt.where(Grant.result != "conformant")
-    elif result:
-        stmt = stmt.where(Grant.result == result)
     if q:
         like = f"%{_escape_like(q)}%"
         stmt = stmt.where(
@@ -272,6 +268,36 @@ def list_grants(
                 Grant.group_name.ilike(like, escape="\\"),
             )
         )
+    # Summary counts across all statuses for the current lifecycle/app/search scope.
+    base_sub = stmt.subquery()
+    summary_total = db.scalar(select(func.count()).select_from(base_sub)) or 0
+    summary_failing = db.scalar(
+        select(func.count()).select_from(base_sub).where(
+            base_sub.c.result == "drifted",
+            or_(base_sub.c.phase != "transient", base_sub.c.phase.is_(None)),
+        )
+    ) or 0
+    summary_pending = db.scalar(
+        select(func.count()).select_from(base_sub).where(
+            base_sub.c.result == "drifted",
+            base_sub.c.phase == "transient",
+        )
+    ) or 0
+    summary_passing = db.scalar(
+        select(func.count()).select_from(base_sub).where(base_sub.c.result == "conformant")
+    ) or 0
+    summary_not_provable = db.scalar(
+        select(func.count()).select_from(base_sub).where(base_sub.c.result == "unverifiable")
+    ) or 0
+    if result == "problems":
+        # Everything that is not conformant: drifted or not verifiable.
+        stmt = stmt.where(Grant.result != "conformant")
+    elif result == "failing":
+        stmt = stmt.where(Grant.result == "drifted", or_(Grant.phase != "transient", Grant.phase.is_(None)))
+    elif result == "pending":
+        stmt = stmt.where(Grant.result == "drifted", Grant.phase == "transient")
+    elif result:
+        stmt = stmt.where(Grant.result == result)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     # Problems first, worst phase first: stuck, then inside the SLA, then the rest.
     triage = case(
@@ -281,7 +307,41 @@ def list_grants(
         else_=3,
     )
     rows = db.scalars(stmt.order_by(triage, Grant.person_name, Grant.chain).limit(limit).offset(offset)).all()
-    return {"total": total, "limit": limit, "offset": offset, "grants": [_grant_dict(g) for g in rows]}
+    spec = get_spec(db)
+    open_ages: dict[str, int] = {}
+    grant_ids = [g.id for g in rows if g.result == "drifted"]
+    if grant_ids:
+        for f in db.scalars(
+            select(Finding).where(Finding.grant_id.in_(grant_ids), Finding.status != "closed")
+        ):
+            if f.grant_id and f.age_minutes is not None:
+                prev = open_ages.get(f.grant_id)
+                if prev is None or f.age_minutes > prev:
+                    open_ages[f.grant_id] = f.age_minutes
+    grants_out = []
+    for g in rows:
+        item = _grant_dict(g)
+        overdue = None
+        if g.result == "drifted" and g.phase == "stuck":
+            age = open_ages.get(g.id)
+            if age is not None:
+                sla = sla_minutes_for(g.lifecycle, spec)
+                overdue = max(0, age - sla) if sla else age
+        item["overdue_minutes"] = overdue
+        grants_out.append(item)
+    return {
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "summary": {
+            "total": summary_total,
+            "failing": summary_failing,
+            "pending": summary_pending,
+            "passing": summary_passing,
+            "not_provable": summary_not_provable,
+        },
+        "grants": grants_out,
+    }
 
 
 @router.get("/grants/{grant_id:path}")

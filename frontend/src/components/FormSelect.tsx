@@ -8,6 +8,8 @@ interface OptionProps {
 }
 
 interface FormSelectProps {
+  /** Optional DOM id so an explicit <label htmlFor> can target the trigger. */
+  id?: string
   /** The visible label text: the trigger's accessible name, with the value. */
   label: string
   value: string | number
@@ -29,7 +31,7 @@ function textOf(node: ReactNode): string {
  * The one Select (design critique, Next 9): the UI SDK Select, used like a
  * native `<select>` inside a form row. The `<label>` around it names it.
  */
-export function FormSelect({ label, value, onChange, children, autoFocus }: FormSelectProps) {
+export function FormSelect({ id, label, value, onChange, children, autoFocus }: FormSelectProps) {
   const options = Children.toArray(children)
     .filter((child): child is ReactElement<OptionProps> => isValidElement(child))
     .map((child) => ({ value: String(child.props.value), label: child.props.children }))
@@ -51,6 +53,7 @@ export function FormSelect({ label, value, onChange, children, autoFocus }: Form
     >
       {/* The UI SDK trigger is not named by the wrapping <label>: name it here, with the value. */}
       <SelectTrigger
+        id={id}
         className="select-trigger form-select"
         autoFocus={autoFocus}
         aria-label={`${label}: ${textOf(options.find((o) => o.value === String(value))?.label) || String(value)}`}

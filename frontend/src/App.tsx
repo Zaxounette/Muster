@@ -33,31 +33,36 @@ import { CapabilitiesContext } from './capabilitiesContext'
 import { SetupContext } from './setupContext'
 import { PersonDrawer } from './components/PersonDrawer'
 import { AppToast } from './components/Toast'
-import { formatRelative } from './format'
-import { useOverview, useSetup } from './hooks'
+import { formatRelative, formatTenantName } from './format'
+import { useOverview, useSetup, useTestsSummary } from './hooks'
 import { label } from './labels'
+import { useTheme } from './theme'
 import type { Capabilities, Me, PersonEntry, PersonFilter, Product } from './types'
 
 export default function App() {
-  // M8: an old URL becomes its new form once on mount.
+  // Normalize legacy /ui/*, /, /home URLs to root paths once on mount.
   useEffect(() => {
     normalizeLegacyUrl()
   }, [])
-  // The URL is the source of the page: /ui/<product>/<page>, see router.ts.
+  // The URL is the source of the page: /tests, /people, /access, /reports, /settings/*.
   const [tab, setTab] = useState<Tab>(() => {
     const route = parseRoute(window.location.pathname)
     if (route.page) return route.page as Tab
-    return 'overview'
+    return 'findings'
   })
   const [commercialTabId, setCommercialTabId] = useState<string | null>(
     () => parseRoute(window.location.pathname).commercialTab ?? null,
   )
   const product: Product = 'baseline'
-  // An open root cause (/findings/rc/<id>) and a person waiting for the pane (/people/<id>).
+  // An open test detail (/tests/rc/<id>), baseline editor (/settings/baselines/<new|id>), and person drawer (/people/<id>).
   const [rcFocus, setRcFocus] = useState<string | null>(() => parseRoute(window.location.pathname).rc)
   const [typeFocus, setTypeFocus] = useState<string | null>(() => parseRoute(window.location.pathname).typeId ?? null)
+  const [baselineEditId, setBaselineEditId] = useState<string | null>(
+    () => parseRoute(window.location.pathname).baselineEditId ?? null,
+  )
   // A finding type's page belongs to Settings > Finding types: leaving it ignores the type.
   const activeTypeFocus = tab === 'finding-types' ? typeFocus : null
+  const activeBaselineEditId = tab === 'baselines' ? baselineEditId : null
   const [paneId, setPaneId] = useState<string | null>(() => parseRoute(window.location.pathname).personId)
   // The product page to return to when the viewer leaves the settings menu.
   const [returnTab, setReturnTab] = useState<Tab | null>(null)
@@ -87,10 +92,12 @@ export default function App() {
   const [grantId, setGrantId] = useState<string | null>(() => subjectFromQuery(new URLSearchParams(window.location.search)))
   const [reconciling, setReconciling] = useState(false)
   const [toaster] = useState(() => createToaster())
+  const [theme, setTheme] = useTheme()
 
   const authReady = !authLoading && !needsAuth
 
   const overview = useOverview(version, 'baseline', authReady)
+  const testsSummary = useTestsSummary(version, authReady)
   // First-run setup (design critique, Later 13).
   const setup = useSetup(version, authReady)
   useEffect(() => {
@@ -199,7 +206,7 @@ export default function App() {
   useEffect(() => {
     const [path] = matchedCommercialTab
       ? [buildCommercialPath(matchedCommercialTab.path)]
-      : buildPath(product, urlPage, rcFocus, urlPerson, activeTypeFocus).split('?')
+      : buildPath(product, urlPage, rcFocus, urlPerson, activeTypeFocus, activeBaselineEditId).split('?')
     const samePage = window.location.pathname === path
     const params = new URLSearchParams(samePage ? window.location.search : (pendingSearch.current ?? ''))
     pendingSearch.current = null
@@ -238,17 +245,18 @@ export default function App() {
     if (newEntry) window.history.pushState(grantId ? { bwDrawer: true } : null, '', url)
     else window.history.replaceState(window.history.state, '', url)
     if (!samePage) window.dispatchEvent(new Event(NAVIGATE_EVENT))
-  }, [product, urlPage, rcFocus, urlPerson, grantId, personFilter, activeTypeFocus, matchedCommercialTab])
+  }, [product, urlPage, rcFocus, urlPerson, grantId, personFilter, activeTypeFocus, activeBaselineEditId, matchedCommercialTab])
 
   // URL -> state: Back, Forward, and in-app URL parameter updates.
   useEffect(() => {
     const syncFromUrl = () => {
       const route = parseRoute(window.location.pathname, window.location.search)
       const query = new URLSearchParams(window.location.search)
-      setTab((route.page as Tab | null) ?? 'overview')
+      setTab((route.page as Tab | null) ?? 'findings')
       setCommercialTabId(route.commercialTab ?? null)
       setRcFocus(route.rc)
       setTypeFocus(route.typeId ?? null)
+      setBaselineEditId(route.baselineEditId ?? null)
       setPaneId(route.personId)
       if (!route.personId) setPaneFor(null)
       setGrantId(subjectFromQuery(query))
@@ -378,9 +386,12 @@ export default function App() {
     )
   }
 
-  const tenant = me.tenant || overview.data?.tenant || 'tenant'
-  // M2: the badge is the breaks past the SLA, the same number as Needs action.
-  const openFindings = overview.data?.needs_action?.stuck ?? 0
+  const tenant = formatTenantName(
+    me.tenant || overview.data?.tenant,
+    me.tenant_name || overview.data?.tenant_name,
+  )
+  // Sidebar Tests badge matches PostureHero Failing count across access + leavers + risks.
+  const openFindings = testsSummary.data?.failing ?? overview.data?.needs_action?.stuck ?? 0
   const lastRun = overview.data?.last_run ?? null
   const connectorCount = setup.data?.connectors ?? overview.data?.connectors ?? null
   const noConnector = connectorCount === 0
@@ -388,7 +399,7 @@ export default function App() {
   const hasToken = getToken() !== null
   const activeTab: Tab =
     tab === 'connectors' && !can('connectors:read')
-      ? 'overview'
+      ? 'findings'
       : tab
 
   /** Users directory: open the tests filtered to this user. */
@@ -438,8 +449,9 @@ export default function App() {
   }
 
   const closeSettings = () => {
-    const back = returnTab && !SETTINGS_TABS.includes(returnTab) ? returnTab : 'overview'
+    const back = returnTab && !SETTINGS_TABS.includes(returnTab) ? returnTab : 'findings'
     setCommercialTabId(null)
+    setBaselineEditId(null)
     setTab(back)
   }
 
@@ -466,15 +478,19 @@ export default function App() {
           displayName={displayName}
           me={me}
           hasToken={hasToken}
+          theme={theme}
+          setTheme={setTheme}
           onNavigate={(next) => {
             setCommercialTabId(null)
             setPersonFilter(null)
             setRcFocus(null)
+            setBaselineEditId(null)
             setTab(next)
           }}
           onNavigateCommercial={(next) => {
             setPersonFilter(null)
             setRcFocus(null)
+            setBaselineEditId(null)
             setCommercialTabId(next.id)
           }}
           closeSettings={closeSettings}
@@ -484,8 +500,8 @@ export default function App() {
 
         <main className="main">
           <header className="page-head">
-            {/* On an issue page the issue title is the one H1 (M4, D6). */}
-            {rcOpen ? (
+            {/* On an issue page or full-width baseline editor the detail title is the one H1 (M4, D6). */}
+            {rcOpen || activeBaselineEditId ? (
               <div />
             ) : (
               <div>
@@ -493,7 +509,7 @@ export default function App() {
                 <p className="page-sub">{page.subtitle}</p>
               </div>
             )}
-            {!rcOpen && (activeTab === 'overview' || ISSUES.includes(activeTab) || activeTab === 'grants') && (
+            {!rcOpen && (ISSUES.includes(activeTab) || activeTab === 'grants') && (
               <div className="page-actions">
                 <span className="page-sync-time" title={overview.data?.cadence ? cadenceLine(overview.data.cadence) : undefined}>
                   {checkedText}
@@ -519,7 +535,7 @@ export default function App() {
             )}
           </header>
 
-            {!inSettings && noConnector && activeTab !== 'overview' && activeTab !== 'setup' && (
+            {!inSettings && noConnector && activeTab !== 'setup' && (
               <div className="no-connector" role="status">
                 <div>
                   <strong>No integration is set up.</strong>
@@ -542,6 +558,8 @@ export default function App() {
               activeTab={activeTab}
               activeCommercialTab={activeCommercialTab}
               tenant={tenant}
+              baselineEditId={activeBaselineEditId}
+              setBaselineEditId={setBaselineEditId}
               version={version}
               me={me}
               signedIn={signedIn}
@@ -549,8 +567,6 @@ export default function App() {
               noConnector={noConnector}
               setupData={setup.data}
               overviewData={overview.data}
-              overviewLoading={overview.loading}
-              overviewError={overview.error}
               rcFocus={rcFocus}
               typeFocus={activeTypeFocus}
               personFilter={personFilter}

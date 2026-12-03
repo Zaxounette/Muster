@@ -4,10 +4,19 @@ import { api, errorMessage } from '../api'
 import { getSlot } from '../extensions'
 import { ErrorBox } from './ErrorBox'
 import { formatDateTime } from '../format'
+import { BaselineEditor } from './BaselineEditor'
 import { BaselinesTable } from './BaselinesTable'
 import { useUrlParam } from '../router'
 import { toolForApp } from '../tools'
-import type { DiscoverBaselinesResponse, DiscoveredBaseline, LiveSpec, SpecAccessRow, SpecDiff, SpecVersionInfo } from '../types'
+import type {
+  BaselinesResponse,
+  DiscoverBaselinesResponse,
+  DiscoveredBaseline,
+  LiveSpec,
+  SpecAccessRow,
+  SpecDiff,
+  SpecVersionInfo,
+} from '../types'
 import { StatusPill } from './StatusPill'
 import { ToolIcon } from './ToolIcon'
 import { appLabel as appName, label } from '../labels'
@@ -28,17 +37,33 @@ interface BaselinesPanelProps {
   onNotify: (kind: 'ok' | 'error', text: string) => void
   /** A new version is live: refresh the data that depends on the spec. */
   onPublished: () => void
+  /** Optional URL-driven editor target ('new' or baseline id). */
+  editingId?: string | 'new' | null
+  /** Optional callback to sync editor target with the URL. */
+  onEditChange?: (id: string | 'new' | null) => void
 }
 
 /**
  * Edit the baselines, see who gains and loses access, then publish a new
  * version.
  */
-export function BaselinesPanel({ canWrite, hasFeature = () => false, onNotify, onPublished }: BaselinesPanelProps) {
+export function BaselinesPanel({
+  canWrite,
+  hasFeature = () => false,
+  onNotify,
+  onPublished,
+  editingId,
+  onEditChange,
+}: BaselinesPanelProps) {
   const [live, setLive] = useState<LiveSpec | null>(null)
   const [versions, setVersions] = useState<SpecVersionInfo[]>([])
+  const [baselinesData, setBaselinesData] = useState<BaselinesResponse | null>(null)
+  const [baselinesError, setBaselinesError] = useState<string | null>(null)
+  const [connectorApps, setConnectorApps] = useState<string[]>([])
+  const [internalEditing, setInternalEditing] = useState<string | 'new' | null>(null)
   const [draft, setDraft] = useState('')
   const [diff, setDiff] = useState<SpecDiff | null>(null)
+  const [diffDirty, setDiffDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [reason, setReason] = useState('')
@@ -56,6 +81,12 @@ export function BaselinesPanel({ canWrite, hasFeature = () => false, onNotify, o
   const [addingId, setAddingId] = useState<string | null>(null)
   const previewTop = useRef<HTMLDivElement>(null)
 
+  const activeEditing = editingId !== undefined ? editingId : internalEditing
+  const setEditing = (next: string | 'new' | null) => {
+    if (editingId === undefined) setInternalEditing(next)
+    onEditChange?.(next)
+  }
+
   useEffect(() => {
     let cancelled = false
     Promise.all([api.specLive(), api.specVersions()])
@@ -68,6 +99,22 @@ export function BaselinesPanel({ canWrite, hasFeature = () => false, onNotify, o
       .catch((err) => {
         if (!cancelled) setError(errorMessage(err))
       })
+    api
+      .baselines()
+      .then((body) => {
+        if (cancelled) return
+        setBaselinesData(body)
+        setBaselinesError(null)
+      })
+      .catch((err) => {
+        if (!cancelled) setBaselinesError(errorMessage(err))
+      })
+    api
+      .connectors()
+      .then((body) => {
+        if (!cancelled) setConnectorApps(body.connectors.filter((c) => c.enabled).flatMap((c) => c.apps))
+      })
+      .catch(() => undefined)
     return () => {
       cancelled = true
     }
@@ -83,6 +130,7 @@ export function BaselinesPanel({ canWrite, hasFeature = () => false, onNotify, o
     setError(null)
     try {
       setDiff(await api.specPreview(text))
+      setDiffDirty(false)
     } catch (err) {
       setDiff(null)
       setError(errorMessage(err))
@@ -108,9 +156,11 @@ export function BaselinesPanel({ canWrite, hasFeature = () => false, onNotify, o
           : 'No spec changes — skipped creating a new version.',
       )
       setDiff(null)
+      setDiffDirty(false)
       setReason('')
       setRestoreFrom(null)
       setDrafted(null)
+      setEditing(null)
       setReload((n) => n + 1)
       onPublished()
     } catch (err) {
@@ -206,6 +256,78 @@ export function BaselinesPanel({ canWrite, hasFeature = () => false, onNotify, o
   const reasonOk = !gate?.needs_reason || reason.trim().length >= 5
   const canPublish =
     writable && edited && diff !== null && diff.summary.changed && gate !== undefined && gate.blocked.length === 0
+  const allApps = [
+    ...new Set([...connectorApps, ...(baselinesData?.baselines.flatMap((b) => b.grant.map((g) => g.app)) ?? [])]),
+  ].sort()
+  const editingRow =
+    activeEditing && activeEditing !== 'new'
+      ? baselinesData?.baselines.find((b) => b.id === activeEditing) ?? null
+      : null
+
+  if (activeEditing !== null && mode !== 'yaml') {
+    if (activeEditing !== 'new' && !baselinesData) {
+      return baselinesError ? (
+        <ErrorBox error={baselinesError} onRetry={() => setReload((n) => n + 1)} />
+      ) : (
+        <div className="panel-state">Loading baseline…</div>
+      )
+    }
+    if (activeEditing !== 'new' && baselinesData && !editingRow) {
+      return (
+        <div className="rcp">
+          <nav className="rcp-crumb" aria-label="Breadcrumb">
+            <button type="button" className="link-btn" onClick={() => setEditing(null)}>
+              ← Baselines
+            </button>
+          </nav>
+          <div className="error-box">
+            <span>Baseline "{activeEditing}" was not found.</span>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div className="baselines">
+        <BaselineEditor
+          key={activeEditing}
+          row={editingRow}
+          apps={allApps}
+          names={baselinesData?.baselines.map((b) => b.id) ?? []}
+          writable={writable}
+          nextVersion={(current?.version ?? 0) + 1}
+          diff={diff}
+          diffDirty={diffDirty}
+          reason={reason}
+          publishing={pending}
+          error={error}
+          onReasonChange={setReason}
+          onEdited={() => setDiffDirty(true)}
+          onDraft={async (yaml, what) => {
+            setRestoreFrom(null)
+            setDrafted(what)
+            setDraft(yaml)
+            setDiff(null)
+            await preview(yaml)
+          }}
+          onPublish={() => publish()}
+          onClose={() => {
+            setEditing(null)
+            setDrafted(null)
+            setDiffDirty(false)
+            setError(null)
+            setReason('')
+            changeDraft(live.yaml)
+          }}
+          onOpenYaml={() => {
+            setEditing(null)
+            setMode('yaml')
+          }}
+          onNotify={onNotify}
+        />
+        {diff && !diffDirty && <DiffView diff={diff} onCopy={() => void copyMarkdown()} />}
+      </div>
+    )
+  }
 
   return (
     <div className="baselines">
@@ -237,24 +359,19 @@ export function BaselinesPanel({ canWrite, hasFeature = () => false, onNotify, o
       {mode !== 'yaml' && (
         <>
           <BaselinesTable
-            key={reload}
-            version={reload}
+            data={baselinesData}
+            error={baselinesError}
             writable={writable}
-            onDraft={(yaml, what) => {
-              setRestoreFrom(null)
-              setDrafted(what)
-              setDraft(yaml)
+            onEdit={(id) => {
               setDiff(null)
-              void preview(yaml).then(() => previewTop.current?.scrollIntoView({ block: 'start' }))
-            }}
-            onCancel={() => {
-              setDrafted(null)
-              changeDraft(live.yaml)
+              setDiffDirty(false)
+              setError(null)
+              setReason('')
+              setEditing(id)
             }}
             onOpenYaml={() => setMode('yaml')}
             onDiscover={() => void runDiscovery()}
             discoverLoading={discovering}
-            onNotify={onNotify}
           />
           {discoverOpen && (
             <section className="card" aria-label="Discovered baselines">

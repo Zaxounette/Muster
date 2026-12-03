@@ -151,17 +151,19 @@ export function GrantDrawer({ grantId, onClose, canWrite = false, onNotify, onMu
             <DrawerDescription className="list-sub">
               {data && data.kind === 'risk' ? (
                 <>
-                  Risk · {appDisplayName(data.app)} · {data.chain}
+                  Risk · {appDisplayName(data.app)}
                 </>
               ) : data ? (
                 <>
-                  {appDisplayName(data.app)} · <span className="mono">{data.group}</span> · baseline{' '}
-                  {baselineName(data.baseline_id)}
+                  {appDisplayName(data.app)} · <span className="mono">{data.group === 'account' ? `${appDisplayName(data.app)} account` : data.group}</span>
+                  {data.baseline_id && baselineName(data.baseline_id).toLowerCase() !== data.group.toLowerCase()
+                    ? ` · ${baselineName(data.baseline_id)}`
+                    : ''}
                 </>
               ) : null}
             </DrawerDescription>
           </div>
-          <DrawerClose className="icon-btn" aria-label="Close">
+          <DrawerClose className="icon-btn" aria-label="Close" onClick={onClose}>
             ×
           </DrawerClose>
         </div>

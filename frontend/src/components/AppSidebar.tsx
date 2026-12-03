@@ -1,10 +1,16 @@
-import { APP_NAME, HOME, ISSUES, NavGlyph, PEOPLE } from '../appMeta'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import { APP_NAME, ISSUES, NavGlyph, PEOPLE } from '../appMeta'
 import type { Glyph, Tab } from '../appMeta'
 import { getSettingsTabs } from '../extensions'
 import type { CommercialSettingsTab } from '../extensions'
 import { initials } from '../format'
 import { label } from '../labels'
 import { buildCommercialPath, buildPath, inApp } from '../router'
+import type { ThemePreference } from '../theme'
 import type { Me, Product, SetupState } from '../types'
 import { BrandMark, Wordmark } from './BrandMark'
 
@@ -22,11 +28,21 @@ interface AppSidebarProps {
   displayName: string
   me: Me
   hasToken: boolean
+  theme: ThemePreference
+  setTheme: (next: ThemePreference) => void
   onNavigate: (tab: Tab) => void
   onNavigateCommercial: (tab: CommercialSettingsTab) => void
   closeSettings: () => void
   openSettings: () => void
   setAccountOpen: (open: boolean) => void
+}
+
+const THEME_ORDER: readonly ThemePreference[] = ['light', 'dark', 'system']
+
+function themeLabel(pref: ThemePreference): string {
+  if (pref === 'light') return 'Light'
+  if (pref === 'dark') return 'Dark'
+  return 'Auto'
 }
 
 export function AppSidebar({
@@ -43,6 +59,8 @@ export function AppSidebar({
   displayName,
   me,
   hasToken,
+  theme,
+  setTheme,
   onNavigate,
   onNavigateCommercial,
   closeSettings,
@@ -53,6 +71,10 @@ export function AppSidebar({
   const commercialTabs = getSettingsTabs().filter(
     (tab) => (!tab.permission || can(tab.permission)) && (!tab.feature || hasFeature(tab.feature)),
   )
+
+  const requiredSteps = setupData?.steps.filter((s) => s.necessary) ?? []
+  const requiredDone = requiredSteps.filter((s) => s.done).length
+  const showSetupNav = (setupData?.necessary_open ?? 0) > 0
 
   const navLink = (target: Tab, title: string, isActive: boolean, children: React.ReactNode) => (
     <a
@@ -65,6 +87,11 @@ export function AppSidebar({
       {children}
     </a>
   )
+
+  const cycleTheme = () => {
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length]
+    setTheme(next)
+  }
 
   return (
     <aside className="sidebar">
@@ -138,20 +165,21 @@ export function AppSidebar({
           </>
         ) : (
           <>
-            {navLink(
-              sectionValue(HOME, 'overview'),
-              'Home',
-              HOME.includes(activeTab),
-              <>
-                <NavGlyph name="overview" />
-                <span className="nav-label">Home</span>
-                {(setupData?.necessary_open ?? 0) > 0 && (
-                  <span className="badge neutral">
-                    {setupData?.done} of {setupData?.total}
-                  </span>
-                )}
-              </>,
-            )}
+            {showSetupNav &&
+              navLink(
+                'setup',
+                `Setup (${requiredDone} of ${requiredSteps.length})`,
+                activeTab === 'setup',
+                <>
+                  <NavGlyph name="setup" />
+                  <span className="nav-label">Setup</span>
+                  {requiredSteps.length > 0 && (
+                    <span className="badge neutral">
+                      {requiredDone} of {requiredSteps.length}
+                    </span>
+                  )}
+                </>,
+              )}
             {navLink(
               sectionValue(ISSUES, 'findings'),
               'Tests',
@@ -200,6 +228,31 @@ export function AppSidebar({
             <span className="nav-label">Settings</span>
           </button>
         )}
+        <div className="sidebar-theme">
+          <SegmentedControl
+            aria-label="Theme"
+            className="seg sidebar-theme-seg"
+            value={theme}
+            onValueChange={(next) => {
+              if (next) setTheme(next as ThemePreference)
+            }}
+          >
+            <SegmentedControlIndicator className="seg-indicator" />
+            <SegmentedControlItem value="light" className="seg-item">Light</SegmentedControlItem>
+            <SegmentedControlItem value="dark" className="seg-item">Dark</SegmentedControlItem>
+            <SegmentedControlItem value="system" className="seg-item">Auto</SegmentedControlItem>
+          </SegmentedControl>
+          <button
+            type="button"
+            className="nav-item sidebar-theme-cycle"
+            title={`Theme: ${themeLabel(theme)} (click to switch)`}
+            aria-label={`Theme: ${themeLabel(theme)}. Switch theme`}
+            onClick={cycleTheme}
+          >
+            <NavGlyph name={theme === 'dark' ? 'theme-dark' : theme === 'light' ? 'theme-light' : 'theme-auto'} />
+            <span className="nav-label">Theme: {themeLabel(theme)}</span>
+          </button>
+        </div>
         <button type="button" className="account-button" onClick={() => setAccountOpen(true)}>
           {/* WCAG 2.5.3 (label in name): the visible text is the name; the hidden text adds the purpose. */}
           <span className="account-avatar small" aria-hidden="true">
