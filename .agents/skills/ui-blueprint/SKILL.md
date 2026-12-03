@@ -5,21 +5,28 @@ description: Canonical Muster UI page blueprints, component patterns, status pil
 
 # Muster UI Blueprints & Component Reference
 
-Always map every screen or feature to one of the **4 canonical blueprints** below. Never invent custom page grids, side rails, orphan sub-pages, or raw HTML controls.
+Always map every screen or feature to one of the **4 canonical blueprints** below. Never invent custom page grids, side rails, inline `<tr>` table forms, or raw HTML controls. All product URLs live at root (`/tests`, `/people`, `/access`, `/reports`, `/setup`, `/settings/*`) without `/ui`.
 
 ---
 
-## 1. Status & Integration Patterns
+## 1. Status, Posture Hero & Integration Patterns
 
 ### Unified Status Pill (`TestStatusPill`)
 - **Passing:** `<TestStatusPill status="passing" />` -> green `Passing`
 - **Within SLA (`Pending`):** `<TestStatusPill status="pending" phase="transient" />` -> amber `Pending` (no countdown)
 - **Past SLA / Immediate Risk (`Failing`):** `<TestStatusPill status="failing" phase="stuck" overdueMinutes={overdue} />` -> red `Failing for 5h 2m`
 
+### Unified Posture Hero (`<PostureHero>`)
+- Used at the top of `Tests`, `People`, and `Access`.
+- **Light theme surface (`C1`):** Soft indigo wash (`--indigo-100` / `--indigo-50` mix) with crisp `--panel` white pods.
+- **Dark theme surface (`C2`):** Neutral elevated slate deck (`--gray-700` / `--gray-800` mix, `--line-heavy` border) with recessed dark pods.
+- **Pod parity:** All three pods (`Failing`, `Pending`, `Passing`) share the exact same neutral surface by default; a pod tints (`--drift-bg`, `--warn-bg`, `--ok-bg`) **only** when selected as an active filter.
+- **Amber `Pending` accents:** `Pending` indicator dot (`--amber-500`), count (`color-mix(in srgb, var(--amber-500) 72%, var(--amber-700))` in Light; `--amber-300` in Dark), and bottom track segment (`--amber-500`) use warm golden amber.
+
 ### Integration Cell (Always With Logo)
 ```tsx
-<span className="rcp-inline-tool">
-  <ToolIcon tool={toolForApp(app)} size={15} />
+<span className="tool-cell">
+  <ToolIcon tool={toolForApp(app)} size={16} label />
   <span>{appName(app)}</span>
 </span>
 ```
@@ -47,9 +54,16 @@ Always map every screen or feature to one of the **4 canonical blueprints** belo
 ### Blueprint B: Directory / Index Table (`Tests`, `People`, `Access`)
 ```tsx
 <>
-  <div className="card summary-strip" aria-label="Summary">
-    {/* 4 or 5 .summary-cell items */}
-  </div>
+  <PostureHero
+    total={summary.total}
+    shownCount={shown.length}
+    failing={summary.failing}
+    stuck={stuckCount}
+    pending={pendingCount}
+    passing={summary.passing}
+    activeBucket={activeBucket}
+    onSelectBucket={onSelectBucket}
+  />
 
   <section className="card">
     <div className="card-head">
@@ -79,15 +93,15 @@ Always map every screen or feature to one of the **4 canonical blueprints** belo
 </>
 ```
 
-### Blueprint C: Full-Width Entity Detail (`Test Detail`)
+### Blueprint C: Full-Width Entity Detail / Editor (`Test Detail`, `Baseline Editor`)
 ```tsx
 <div className="rcp">
-  <nav className="rcp-crumb" aria-label="Breadcrumb">{/* Crumb */}</nav>
+  <nav className="rcp-crumb" aria-label="Breadcrumb">{/* ← Tests or ← Baselines */}</nav>
 
   <header className="rcp-head">
     <div className="rcp-title-row">
       <h1 className="rcp-title">{title}</h1>
-      <div className="rcp-actions">{/* Retest now, Acknowledge, Assign, Activate/Deactivate, More */}</div>
+      <div className="rcp-actions">{/* Contextual primary/secondary actions */}</div>
     </div>
     <div className="rcp-meta">
       <TestStatusPill phase={phase} status={status} overdueMinutes={overdueMinutes} />
@@ -95,20 +109,10 @@ Always map every screen or feature to one of the **4 canonical blueprints** belo
         <ToolIcon tool={toolForApp(app)} size={15} />
         <span>{appName(app)}</span>
       </span>
-      {/* Owner + Tickets only; no Baseline, SLA, Scope, or Chain */}
     </div>
   </header>
 
-  <Tabs value={section} onValueChange={(next) => next && setSection(next)}>
-    <TabsList className="tabbar" aria-label="Sections">
-      <TabsTab value="results" className="tabbar-item">Results</TabsTab>
-      <TabsTab value="evidence" className="tabbar-item">Evidence</TabsTab>
-      <TabsTab value="history" className="tabbar-item">History</TabsTab>
-    </TabsList>
-    <TabsPanel value="results" className="rcp-panel">{/* Status card + 5-col Evaluated users */}</TabsPanel>
-    <TabsPanel value="evidence" className="rcp-panel">{/* Rule logic card + 1-row-per-run Run evidence */}</TabsPanel>
-    <TabsPanel value="history" className="rcp-panel">{/* 30-day SLA strip + user SLA outcomes */}</TabsPanel>
-  </Tabs>
+  {/* Tabs for Test Detail (Results | Evidence | History), or 2-column Builder + Sticky Preview/Publish for Baseline Editor */}
 </div>
 ```
 
