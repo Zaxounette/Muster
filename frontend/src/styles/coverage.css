@@ -72,8 +72,8 @@
   position: absolute;
   bottom: calc(100% + 8px);
   transform: translateX(-50%);
-  background: var(--ink);
-  color: var(--on-brand);
+  background: var(--surface-tooltip);
+  color: var(--text-on-tooltip);
   font-size: var(--text-sm);
   border-radius: var(--radius-control);
   padding: 6px 9px;
@@ -84,6 +84,8 @@
   z-index: 2;
   box-shadow: var(--shadow);
 }
+.cov-proven { background: var(--brand); }
+.cov-weaker { background: var(--cov-weaker); }
 
 .cov-total { font-size: var(--text-sm); color: var(--muted); text-align: right; }
 
@@ -94,7 +96,8 @@
 
 .cov-item-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .cov-item-title { font-weight: 600; font-size: var(--text-base); }
-.cov-item-apps { display: inline-flex; gap: 4px; margin-left: auto; }
+.cov-item-apps { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--text-sm); color: var(--ink-2); }
+.card-pad { padding: 12px 16px 16px; margin: 0; }
 
 .cov-actor {
   font-size: var(--text-xs);
@@ -118,6 +121,7 @@
 .cov-example {
   font: inherit;
   font-size: var(--text-sm);
+  min-height: 24px;
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink-2);
@@ -129,10 +133,6 @@
 .cov-example:hover { border-color: var(--brand); color: var(--brand-ink); }
 .cov-more { font-size: var(--text-sm); color: var(--muted); }
 
-@media (max-width: 640px) {
-  .cov-bar-row { grid-template-columns: 1fr; gap: 4px; }
-  .cov-total { text-align: left; }
-}
 /* Baselines: publish and versions */
 .notice-box {
   display: flex;
@@ -175,43 +175,6 @@
 .version-title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: var(--text-base); }
 .version-meta, .version-reason { margin: 3px 0 0; font-size: var(--text-sm); color: var(--muted); }
 .version-reason { color: var(--ink-2); overflow-wrap: anywhere; }
-/* Baselines: lock to the file */
-.lock-card { padding: 14px 16px; }
-.lock-row { display: flex; gap: 16px; align-items: flex-start; }
-.lock-text { flex: 1; min-width: 0; }
-.lock-state { margin: 4px 0 0; font-size: var(--text-sm); color: var(--ink-2); }
-.lock-meta { margin: 4px 0 0; font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
-/* Leavers Watch: exits */
-.leaver-list { list-style: none; margin: 0; padding: 0 16px 8px; }
-.leaver-row { padding: 14px 0; border-bottom: 1px solid var(--line-soft); }
-.leaver-row:last-child { border-bottom: 0; }
-.leaver-head { display: flex; align-items: center; gap: 10px; }
-.leaver-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.leaver-who strong { font-size: var(--text-base); }
-.leaver-meta { margin: 4px 0 8px; font-size: var(--text-sm); color: var(--muted); }
-.leaver-grants { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.leaver-grant {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: left;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-btn);
-  padding: 7px 10px;
-  cursor: pointer;
-  color: var(--ink);
-}
-.leaver-grant:hover { border-color: var(--brand); }
-.leaver-grant-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.leaver-grant-baseline { font-family: var(--mono); font-size: var(--text-xs); color: var(--muted); }
-@media (max-width: 640px) {
-  .leaver-grant { flex-wrap: wrap; }
-  .leaver-grant-baseline { width: 100%; }
-}
 
 /* Tenant settings menu */
 .settings-back {
@@ -255,7 +218,7 @@
 .disclose-people li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: var(--text-sm); }
 .disclose-risks { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-sm); }
 .disclose-risks li { display: flex; gap: 8px; align-items: baseline; }
-.warn-text { color: var(--warn) !important; font-weight: 600; }
+.disclose .warn-text { color: var(--warn); font-weight: 600; }
 
 .disclose section.disclose-consequence { border-color: var(--warn-line); background: var(--warn-bg); }
 .disclose section.disclose-consequence h4 { color: var(--warn); }

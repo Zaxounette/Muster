@@ -87,7 +87,7 @@ def setup_state(db: Session) -> dict[str, Any]:
         "reviewed_by": confirmed.actor_email if confirmed else None,
     }
 
-    steps = [step0, step1, step2, step3]
+    steps = [step1, step2, step3, step0]
     ran = db.scalar(select(func.count(ReconcileRun.id)).where(ReconcileRun.finished_at.is_not(None))) or 0
     return {
         "steps": steps,

@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from .extensions import extension_edition, extension_features
+from .extensions import directory_aggregator, extension_edition, extension_features
 
 CORE_FEATURES: tuple[str, ...] = (
     "connectors",
@@ -22,6 +22,7 @@ router = APIRouter(prefix="/api/v1", tags=["capabilities"])
 def features_dict() -> dict[str, bool]:
     """Return active Core capability flags plus any extension-provided flags."""
     features: dict[str, bool] = {name: True for name in CORE_FEATURES}
+    features["multi_idp"] = directory_aggregator() is not None
     features.update(extension_features())
     return features
 

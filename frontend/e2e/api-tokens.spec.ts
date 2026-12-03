@@ -6,7 +6,7 @@ test('Settings > API tokens creates, rotates, and revokes tenant-wide tokens wit
 }) => {
   for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/ui/settings/api-tokens')
+    await page.goto('/settings/api-tokens')
     await expect(page.getByRole('heading', { name: 'API tokens', exact: true })).toBeVisible()
     await page.waitForTimeout(300)
     const result = await new AxeBuilder({ page })

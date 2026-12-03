@@ -163,6 +163,7 @@ class OktaConnector:
         self._push_apps = {k.strip(): v.strip() for k, _, v in
                            (part.partition("=") for part in (push_apps or "").split(",")) if k.strip() and v.strip()}
         self._apps_cache: tuple[float, list[dict[str, Any]]] | None = None
+        self._push_log_apps_cache: tuple[float, dict[str, list[str]]] | None = None
         self._app_assignments_cache: dict[str, tuple[float, AppAssignments | None]] = {}
         self._sso_cache: dict[str, tuple[float, dict[str, tuple[datetime, str]] | None]] = {}
         self._client = client or vendor_client("okta", timeout=15)
@@ -353,21 +354,98 @@ class OktaConnector:
         self._apps_cache = (time.monotonic(), apps)
         return apps
 
+    def _discover_push_apps_from_logs(self) -> dict[str, list[str]]:
+        """Discover Okta Group Push app IDs from System Log push events (bounded 30d lookback)."""
+        if self._push_log_apps_cache is not None and time.monotonic() - self._push_log_apps_cache[0] < self.RULES_TTL:
+            return self._push_log_apps_cache[1]
+        since = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        discovered: dict[str, list[str]] = {}
+        try:
+            response = self._get(
+                "/api/v1/logs",
+                {
+                    "filter": 'eventType sw "application.provision.group_push"',
+                    "since": since,
+                    "limit": 100,
+                },
+            )
+            if response.status_code in (401, 403, 404):
+                self._push_log_apps_cache = (time.monotonic(), {})
+                return {}
+            response.raise_for_status()
+            events = response.json()
+            if not isinstance(events, list):
+                events = []
+        except (httpx.HTTPError, ValueError):
+            self._push_log_apps_cache = (time.monotonic(), {})
+            return {}
+
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            for target in event.get("target") or []:
+                if not isinstance(target, dict) or target.get("type") != "AppInstance":
+                    continue
+                app_id = str(target.get("id") or "").strip()
+                if not app_id:
+                    continue
+                haystack = f"{target.get('alternateId') or ''} {target.get('displayName') or ''}".lower()
+                matched_tools: list[str] = []
+                if "google" in haystack or "workspace" in haystack:
+                    matched_tools.extend(["workspace", "gcp"])
+                if "slack" in haystack:
+                    matched_tools.append("slack")
+                for tool, names in self.PUSH_APP_NAMES.items():
+                    if tool in haystack or any(n in haystack for n in names):
+                        matched_tools.append(tool)
+                for tool in matched_tools:
+                    bucket = discovered.setdefault(tool, [])
+                    if app_id not in bucket:
+                        bucket.append(app_id)
+
+        self._push_log_apps_cache = (time.monotonic(), discovered)
+        return discovered
+
     def _push_app_ids(self, app: str | None) -> list[str]:
         """The Okta apps that can push to `app`, best first (D6)."""
         if app and self._push_apps.get(app):
             return [self._push_apps[app]]
         names = self.PUSH_APP_NAMES.get(app or "", ())
-        found: list[str] = []
-        if names:
+        found_apps: list[dict[str, Any]] = []
+        if app or names:
             try:
-                found = [str(a["id"]) for a in self._active_apps() if a.get("name") in names and a.get("id")]
+                app_l = (app or "").lower()
+                for a in self._active_apps():
+                    if not a.get("id"):
+                        continue
+                    aname = str(a.get("name") or "").lower()
+                    alabel = str(a.get("label") or "").lower()
+                    if (names and a.get("name") in names) or (app_l and (app_l in aname or app_l in alabel)):
+                        found_apps.append(a)
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code not in (401, 403, 404):
                     raise
+        found_apps.sort(key=lambda a: "GROUP_PUSH" not in (a.get("features") or []))
+        found = [str(a["id"]) for a in found_apps]
+        if app and not found:
+            for app_id in self._discover_push_apps_from_logs().get(app, []):
+                if app_id not in found:
+                    found.append(app_id)
         if self._push_app_id and self._push_app_id not in found:
             found.append(self._push_app_id)
         return found
+
+    def _discovered_push_apps(self) -> dict[str, str]:
+        """Return explicit push apps, or auto-discovered {tool: app_id} when none configured."""
+        if self._push_apps:
+            return dict(self._push_apps)
+        discovered: dict[str, str] = {}
+        tools = sorted(set(self.PUSH_APP_NAMES) | set(self._discover_push_apps_from_logs()))
+        for tool in tools:
+            ids = self._push_app_ids(tool)
+            if ids:
+                discovered[tool] = ids[0]
+        return discovered
 
     def app_assignments(self, app: str) -> AppAssignments | None:
         """#53: list Okta app-user assignments for `app` (e.g. 'workspace'), cached per TTL."""
@@ -778,7 +856,7 @@ class OktaConnector:
     def _app_user_sync_issues(self) -> list[ConfigIssue]:
         """#215: Detect per-user app assignments in OUT_OF_SYNC or ERROR state."""
         app_users: list[dict[str, Any]] = []
-        for app_name in sorted(self._push_apps):
+        for app_name in sorted(self._discovered_push_apps()):
             for app_id in self._push_app_ids(app_name):
                 try:
                     records = self._get_all(f"/api/v1/apps/{quote(app_id, safe='')}/users", {"limit": 200})
@@ -1082,8 +1160,8 @@ class OktaConnector:
             return "group rules readable"
 
         def push() -> str:
-            # M14: read each chosen app, and say per tool if it is active and pushes groups.
-            chosen = dict(self._push_apps)
+            # M14: read each chosen or auto-discovered app, and say per tool if it is active and pushes groups.
+            chosen = self._discovered_push_apps()
             if self._push_app_id:
                 chosen.setdefault("any other tool", self._push_app_id)
             parts = []
@@ -1106,15 +1184,16 @@ class OktaConnector:
             response.raise_for_status()
             return "System Log readable (1 event requested)"
 
+        has_push_apps = bool(self._push_app_id or self._discovered_push_apps())
         checks = [
             run_check("Read users", "directory", users),
             run_check("Read System Log", "changes", system_log),
             run_check("Read groups", "groups", groups),
             run_check("Read group rules", "rules", rules),
             run_check("Read Group Push apps", "push_status", push)
-            if self._push_app_id or self._push_apps
+            if has_push_apps
             else skipped("Read Group Push apps", "push_status",
-                         "no Okta app is chosen for any tool; Muster proposes one from the app names"),
+                         "no Okta Group Push app discovered yet; Muster discovers them from Okta apps & System Log"),
         ]
         return TestReadResult(checks=tuple(checks), rate_limit=rate.get("value"))
 

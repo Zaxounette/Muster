@@ -18,6 +18,7 @@ import { ChainStrip, FlowTrace } from './FlowTrace'
 import { ChangeList } from './ChangeList'
 import { GrantHistory } from './GrantHistory'
 import { StatusChip, TestStatusPill } from './StatusChip'
+import { StatusPill } from './StatusPill'
 import { appLabel, label, baselineName } from '../labels'
 
 type DialogKind = Exclude<ActionKind, 'reopen'>
@@ -150,17 +151,19 @@ export function GrantDrawer({ grantId, onClose, canWrite = false, onNotify, onMu
             <DrawerDescription className="list-sub">
               {data && data.kind === 'risk' ? (
                 <>
-                  Risk · {appDisplayName(data.app)} · {data.chain}
+                  Risk · {appDisplayName(data.app)}
                 </>
               ) : data ? (
                 <>
-                  {appDisplayName(data.app)} · <span className="mono">{data.group}</span> · baseline{' '}
-                  {baselineName(data.baseline_id)}
+                  {appDisplayName(data.app)} · <span className="mono">{data.group === 'account' ? `${appDisplayName(data.app)} account` : data.group}</span>
+                  {data.baseline_id && baselineName(data.baseline_id).toLowerCase() !== data.group.toLowerCase()
+                    ? ` · ${baselineName(data.baseline_id)}`
+                    : ''}
                 </>
               ) : null}
             </DrawerDescription>
           </div>
-          <DrawerClose className="icon-btn" aria-label="Close">
+          <DrawerClose className="icon-btn" aria-label="Close" onClick={onClose}>
             ×
           </DrawerClose>
         </div>
@@ -182,7 +185,7 @@ export function GrantDrawer({ grantId, onClose, canWrite = false, onNotify, onMu
               <section className={`gd-summary result-${data.result}`} aria-label="Summary">
                 <div className="meta-row">
                   {data.kind === 'risk' ? (
-                    <span className="chip neutral">Risk</span>
+                    <StatusPill tone="neutral" label="Risk" dot={false} />
                   ) : data.result === 'unverifiable' ? (
                     <span className="pill neutral">
                       <span className="pill-dot" aria-hidden="true" />
@@ -192,7 +195,7 @@ export function GrantDrawer({ grantId, onClose, canWrite = false, onNotify, onMu
                     <TestStatusPill result={data.result} phase={data.triage ?? data.phase} />
                   )}
                   {showProof && <StatusChip kind="verification" value={data.verification} />}
-                  {data.region && <span className="chip neutral">{label('region', data.region)}</span>}
+                  {data.region && <StatusPill tone="neutral" label={label('region', data.region)} dot={false} />}
                 </div>
                 {data.summary && <p className="gd-sentence">{data.summary}</p>}
                 <SlaWindow detail={data} />

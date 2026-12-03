@@ -59,7 +59,7 @@ def test_old_access_is_checked_and_new_access_is_a_joiner(client, clean):
     session = get_session_factory()()
     try:
         ws = session.get(Grant, DAN_WS)
-        assert ws.lifecycle == "mover" and ws.expected == "removed"
+        assert ws.lifecycle == "active" and ws.expected == "removed"
         # The Workspace group still lists Dan: old access remains, inside the overlap.
         assert ws.result == "drifted" and ws.phase == "transient"
         assert ws.hops[0].kind == "hr_attribute" and "no longer matches" in ws.hops[0].detail
@@ -137,7 +137,7 @@ def test_access_that_another_baseline_grants_is_not_a_removal(clean):
         try:
             # eng-amer still grants the Workspace group to Dan (now AMER): no removal check.
             assert session.get(Grant, DAN_WS) is None
-            assert session.get(Grant, DAN_GCP).lifecycle == "mover"
+            assert session.get(Grant, DAN_GCP).lifecycle == "active" and session.get(Grant, DAN_GCP).expected == "removed"
         finally:
             session.close()
     finally:

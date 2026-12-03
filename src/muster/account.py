@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .audit import event_dict, record
-from .config import settings
+from .config import settings, tenant_display_name
 from .db import get_db
 from .models import AuthSession, User, utcnow
 from .security import (
@@ -87,6 +87,7 @@ def me(
             "last_login_at": user.last_login_at if user else None,
         },
         "tenant": principal.tenant,
+        "tenant_name": tenant_display_name(principal.tenant),
         "role": principal.role,
         "permissions": sorted(principal.permissions),
         "session_id": principal.session_id,

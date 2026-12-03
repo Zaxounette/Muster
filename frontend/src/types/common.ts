@@ -49,6 +49,7 @@ export interface VendorStatusRow {
 
 export interface Overview {
   tenant: string
+  tenant_name?: string
   product: Product
   sla_minutes: number
   /** Enabled connectors. Zero is a normal state (a fresh install). */
@@ -114,6 +115,6 @@ export type ActionKind = 'acknowledge' | 'mute' | 'assign' | 'reopen'
 
 export interface Capabilities {
   edition: string
-  features: Record<string, boolean>
+  features: Record<string, boolean> & { multi_idp?: boolean }
 }
 

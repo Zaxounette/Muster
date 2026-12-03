@@ -28,6 +28,11 @@ def test_list_has_conditions_people_and_open_findings(client):
     assert support["conditions"][0] == {"attribute": "department", "op": "is", "value": "Support"}
     assert support["people"] > 0
     assert isinstance(support["open_findings"], int)
+    # Table user counts must match live baseline match counts (excluding movers/removed grants).
+    for row in rows.values():
+        matched = client.post("/api/v1/baselines/match", json={"when": row["when"]}).json()
+        assert matched["valid"]
+        assert row["people"] == matched["count"], f"mismatch for {row['id']}: {row['people']} != {matched['count']}"
 
 
 def test_match_counts_people_and_suggests_values(client):

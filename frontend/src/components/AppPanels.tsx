@@ -1,26 +1,23 @@
 import type { MutableRefObject } from 'react'
-import { TabsPanel } from '@ui-sdk/react/tabs'
 import type { Tab } from '../appMeta'
+import type { CommercialSettingsTab } from '../extensions'
 import type { Me, Overview, PersonEntry, PersonFilter, Product, SetupState } from '../types'
 import { ApiTokensPanel } from './ApiTokensPanel'
 import { BaselinesPanel } from './BaselinesPanel'
 import { ConnectorsPanel } from './ConnectorsPanel'
 import { CoveragePanel } from './CoveragePanel'
 import { FindingsPanel } from './FindingsPanel'
-import { FindingTypePage } from './FindingTypePage'
-import { FindingTypesPanel } from './FindingTypesPanel'
 import { GrantsPanel } from './GrantsPanel'
-import { LeaversPanel } from './LeaversPanel'
-import { MoversPanel } from './MoversPanel'
-import { OverviewPanel } from './OverviewPanel'
 import { PeoplePanel } from './PeoplePanel'
 import { SetupChecklist } from './SetupChecklist'
 import type { SetupTarget } from './SetupChecklist'
-import { UsersPanel } from './UsersPanel'
 
 interface AppPanelsProps {
   activeTab: Tab
+  activeCommercialTab: CommercialSettingsTab | null
   tenant: string
+  baselineEditId: string | null
+  setBaselineEditId: (id: string | null) => void
   version: number
   me: Me
   signedIn: boolean
@@ -28,13 +25,12 @@ interface AppPanelsProps {
   noConnector: boolean
   setupData: SetupState | null
   overviewData: Overview | null
-  overviewLoading: boolean
-  overviewError: string | null
   rcFocus: string | null
   typeFocus: string | null
   personFilter: PersonFilter | null
   pendingSearch: MutableRefObject<string | null>
   can: (permission: string) => boolean
+  hasFeature: (feature: string) => boolean
   refresh: () => void
   notify: (kind: 'ok' | 'error', text: string) => void
   setTab: (tab: Tab) => void
@@ -50,221 +46,153 @@ interface AppPanelsProps {
 
 export function AppPanels({
   activeTab,
+  activeCommercialTab,
   tenant,
+  baselineEditId,
+  setBaselineEditId,
   version,
   me,
   signedIn,
   signInOn: _signInOn,
-  noConnector,
+  noConnector: _noConnector,
   setupData,
   overviewData,
-  overviewLoading,
-  overviewError,
   rcFocus,
-  typeFocus,
+  typeFocus: _typeFocus,
   personFilter,
-  pendingSearch,
+  pendingSearch: _pendingSearch,
   can,
+  hasFeature,
   refresh,
   notify,
   setTab,
   setRcFocus,
-  setTypeFocus,
+  setTypeFocus: _setTypeFocus,
   setPersonFilter,
   setPaneFor,
   openGrant,
-  openRootCause,
+  openRootCause: _openRootCause,
   openFindingType,
   openSetupTarget,
 }: AppPanelsProps) {
-  return (
-    <>
-      <TabsPanel value="setup">
-        {setupData ? (
-          <SetupChecklist
-            data={setupData}
-            canAdmin={can('settings:write')}
-            onOpen={openSetupTarget}
-            onChanged={refresh}
-            onNotify={notify}
-          />
-        ) : (
-          <div className="panel-state">Loading setup steps…</div>
-        )}
-      </TabsPanel>
+  if (activeCommercialTab) {
+    return (
+      <>
+        {activeCommercialTab.render({
+          tenant,
+          version,
+          can,
+          hasFeature,
+          notify,
+          refresh,
+          openGrant,
+          openTests: () => setTab('findings'),
+        })}
+      </>
+    )
+  }
 
-      <TabsPanel value="overview">
-        {setupData && noConnector && (
-          <SetupChecklist
-            data={setupData}
-            canAdmin={can('settings:write')}
-            onOpen={openSetupTarget}
-            onChanged={refresh}
-            onNotify={notify}
-          />
-        )}
-        {setupData && !noConnector && setupData.necessary_open > 0 && (() => {
-          const req = setupData.steps.filter((s) => s.necessary)
-          const reqDone = req.filter((s) => s.done).length
-          const reqPct = Math.round((100 * reqDone) / (req.length || 1))
-          return (
-            <div className="banner info setup-banner">
-              <div className="setup-banner-main">
-                <strong>
-                  Setup: {reqDone} of {req.length} required steps done
-                </strong>
-                <span className="setup-bar" role="img" aria-label={`${reqDone} of ${req.length} required steps done`}>
-                  <span style={{ width: `${Math.max(reqPct, 2)}%` }} />
-                </span>
-              </div>
-              <button type="button" className="btn" onClick={() => setTab('setup')}>
-                Continue setup →
-              </button>
-            </div>
-          )
-        })()}
-        {overviewError && (
-          <div className="error-box">
-            <span>{overviewError}</span>
-            <button type="button" className="btn small" onClick={refresh}>
-              Try again
-            </button>
-          </div>
-        )}
-        {noConnector ? null : overviewData ? (
-          <OverviewPanel
-            data={overviewData}
-            onNavigate={(next, search) => {
-              setPersonFilter(null)
-              setRcFocus(null)
-              pendingSearch.current = search ?? null
-              setTab(next)
-            }}
-            onOpenRootCause={(id) => {
-              setPersonFilter(null)
-              setRcFocus(id)
-              setTab('findings')
-            }}
-            onOpenLeavers={() => {
-              setTab('leaver-findings')
-            }}
-          />
-        ) : (
-          overviewLoading && <div className="panel-state">Loading overview…</div>
-        )}
-      </TabsPanel>
+  switch (activeTab) {
+    case 'setup':
+      return setupData ? (
+        <SetupChecklist
+          data={setupData}
+          canAdmin={can('settings:write')}
+          onOpen={openSetupTarget}
+          onChanged={refresh}
+          onNotify={notify}
+        />
+      ) : (
+        <div className="panel-state">Loading setup steps…</div>
+      )
 
-      <TabsPanel value="findings">
+    case 'findings':
+      return (
         <FindingsPanel
           signedIn={signedIn}
+          overview={overviewData}
           onOpenFindingType={openFindingType}
           version={version}
           canWrite={can('findings:write')}
           canEditSpec={can('spec:write')}
           canManageTests={can('settings:write')}
+          canRetest={can('reconcile:run')}
+          hasFeature={hasFeature}
           onOpenGrant={openGrant}
           onNotify={notify}
           onMutated={refresh}
           me={me.user.email}
           person={personFilter}
           onClearPerson={() => setPersonFilter(null)}
-          focusGroup={activeTab === 'findings' ? rcFocus : null}
+          focusGroup={rcFocus}
           onFocusGroup={setRcFocus}
         />
-      </TabsPanel>
+      )
 
-      <TabsPanel value="people">
-        <PeoplePanel version={version} onOpenPerson={setPaneFor} />
-      </TabsPanel>
-
-      <TabsPanel value="exits">
-        <LeaversPanel version={version} onOpenGrant={openGrant} />
-      </TabsPanel>
-
-      <TabsPanel value="movers">
-        <MoversPanel version={version} onOpenGrant={openGrant} />
-      </TabsPanel>
-
-      <TabsPanel value="leaver-findings">
+    case 'leaver-findings':
+      return (
         <FindingsPanel
           signedIn={signedIn}
+          overview={overviewData}
           onOpenFindingType={openFindingType}
           product="leavers"
           version={version}
           canWrite={can('findings:write')}
+          canEditSpec={can('spec:write')}
+          canManageTests={can('settings:write')}
+          canRetest={can('reconcile:run')}
+          hasFeature={hasFeature}
           onOpenGrant={openGrant}
           onNotify={notify}
           onMutated={refresh}
           me={me.user.email}
           person={personFilter}
           onClearPerson={() => setPersonFilter(null)}
-          focusGroup={activeTab === 'leaver-findings' ? rcFocus : null}
+          focusGroup={rcFocus}
           onFocusGroup={setRcFocus}
         />
-      </TabsPanel>
+      )
 
-      <TabsPanel value="grants">
-        <GrantsPanel version={version} onOpenGrant={openGrant} />
-      </TabsPanel>
+    case 'people':
+      return <PeoplePanel version={version} onOpenPerson={setPaneFor} />
 
-      <TabsPanel value="coverage">
-        <CoveragePanel version={version} onOpenGrant={openGrant} onOpenConnections={() => setTab('connectors')} />
-      </TabsPanel>
+    case 'grants':
+      return <GrantsPanel version={version} onOpenGrant={openGrant} />
 
-      {can('connectors:read') && (
-        <TabsPanel value="connectors">
-          <ConnectorsPanel version={version} onNotify={notify} />
-        </TabsPanel>
-      )}
+    case 'coverage':
+      return (
+        <CoveragePanel
+          version={version}
+          onOpenGrant={openGrant}
+          onOpenConnections={() => setTab('connectors')}
+          canManageConnectors={can('connectors:read')}
+          hasFeature={hasFeature}
+          onNotify={notify}
+        />
+      )
 
-      {can('spec:read') && (
-        <TabsPanel value="baselines">
-          <BaselinesPanel
-            canWrite={can('spec:write')}
-            onNotify={notify}
-            onPublished={refresh}
-          />
-        </TabsPanel>
-      )}
+    case 'connectors':
+      return can('connectors:read') ? <ConnectorsPanel version={version} onNotify={notify} /> : null
 
-      <TabsPanel value="finding-types">
-        {typeFocus ? (
-          <FindingTypePage
-            key={typeFocus}
-            typeId={typeFocus}
-            canWrite={can('settings:write')}
-            onBack={() => {
-              setTypeFocus(null)
-              setTab('findings')
-            }}
-            onOpenRootCause={(target, id) => {
-              setTypeFocus(null)
-              openRootCause(target, id)
-            }}
-            onNotify={notify}
-            onChanged={refresh}
-          />
-        ) : (
-          <FindingTypesPanel
-            canWrite={can('settings:write')}
-            onOpen={setTypeFocus}
-            onNotify={notify}
-            onChanged={refresh}
-          />
-        )}
-      </TabsPanel>
+    case 'baselines':
+      return can('spec:read') ? (
+        <BaselinesPanel
+          canWrite={can('spec:write')}
+          hasFeature={hasFeature}
+          onNotify={notify}
+          onPublished={refresh}
+          editingId={baselineEditId}
+          onEditChange={setBaselineEditId}
+        />
+      ) : null
 
-      {can('users:read') && (
-        <TabsPanel value="users">
-          <UsersPanel onNotify={notify} />
-        </TabsPanel>
-      )}
+    case 'finding-types':
+      return null
 
-      {can('api_tokens:write') && (
-        <TabsPanel value="api-tokens">
-          <ApiTokensPanel tenant={tenant} onNotify={notify} />
-        </TabsPanel>
-      )}
-    </>
-  )
+    case 'api-tokens':
+      return can('api_tokens:write') ? <ApiTokensPanel tenant={tenant} onNotify={notify} /> : null
+
+    default:
+      return null
+  }
 }

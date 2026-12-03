@@ -531,6 +531,9 @@ def test_migration_0002_upgrade_backfill_and_downgrade(tmp_path: Path, monkeypat
         assert "tenant" not in {c["name"] for c in insp_down.get_columns("findings")}
 
         command.upgrade(cfg, "head")
-        assert db_mod.head_revision() == "0002"
+        assert db_mod.head_revision() == "0004"
+        insp_head = inspect(eng)
+        assert "source_idp" in {c["name"] for c in insp_head.get_columns("directory_accounts")}
+        assert "test_run_evidence" in insp_head.get_table_names()
     finally:
         eng.dispose()

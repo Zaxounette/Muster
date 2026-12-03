@@ -143,3 +143,26 @@ class ChangeEventRow(Base):
     raw: Mapped[str] = mapped_column(Text, default="")
     synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
     ingested_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TestRunEvidence(Base):
+    """Per-run snapshot of observed state and redacted raw evidence for one test."""
+
+    __tablename__ = "test_run_evidence"
+    __table_args__ = (
+        Index("ix_test_run_evidence_tenant_test_ran", "tenant", "test_key", "ran_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tenant: Mapped[str] = mapped_column(String(64), index=True)
+    run_id: Mapped[str] = mapped_column(String(40), index=True)
+    scope: Mapped[str] = mapped_column(String(12), default="full")
+    test_key: Mapped[str] = mapped_column(String(160), index=True)
+    app: Mapped[str] = mapped_column(String(40), index=True)
+    ran_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+    status: Mapped[str] = mapped_column(String(20))  # failing | pending | passing | not_provable
+    evaluated_count: Mapped[int] = mapped_column(Integer, default=0)
+    failing_count: Mapped[int] = mapped_column(Integer, default=0)
+    pending_count: Mapped[int] = mapped_column(Integer, default=0)
+    summary: Mapped[str] = mapped_column(String(300), default="")
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")

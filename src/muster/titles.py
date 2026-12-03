@@ -98,11 +98,14 @@ def human_age(minutes: int) -> str:
     return f"{days} days"
 
 
-def _wrong_now(group: dict[str, Any], check_title: str | None) -> str:
+def _wrong_now(group: dict[str, Any], check_title: str | None, check_description: str | None = None) -> str:
     """Sentence 1: what is wrong now, from the kind and the broken step (never the step's status line)."""
     kind, root, app = group["kind"], group["root"]["kind"], group["app"]
     tool, idp = tool_name(app), idp_label()
     if group.get("issue") == "risk" or kind in ("directory_config", "unexplained_member"):
+        if check_description and check_description.strip():
+            desc = check_description.strip()
+            return desc if desc.endswith(".") else f"{desc}."
         return f"{check_title or group['root']['name']}."
     if kind == "connector_stale":
         return f"The system has no successful read from {tool}, so it cannot see changes there."
@@ -164,9 +167,13 @@ def _who(group: dict[str, Any]) -> str | None:
     return f"{who} not have it, of the {br['expected']} that the baseline expects."
 
 
-def what_happened(group: dict[str, Any], check_title: str | None) -> list[str]:
+def what_happened(
+    group: dict[str, Any],
+    check_title: str | None,
+    check_description: str | None = None,
+) -> list[str]:
     """Plain-English description of what is wrong (no timestamps/ages, no counts, no named entities)."""
-    s = _wrong_now(group, check_title)
+    s = _wrong_now(group, check_title, check_description)
     return [s] if s else []
 
 

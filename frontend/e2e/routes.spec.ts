@@ -1,61 +1,63 @@
 import { expect, test } from '@playwright/test'
 import { nav, product } from './helpers'
 
-// Deep links, Back and refresh (design critique, Next 5).
+// Deep links, Back and refresh (design critique, Next 5) — root URLs (EPIC #99).
 
 test('each page has a URL; refresh keeps it; Back returns', async ({ page }) => {
-  await page.goto('/ui/')
+  await page.goto('/')
   await product(page, 'Baseline Watch')
   await nav(page, 'Grants')
-  await expect(page).toHaveURL(/\/ui\/access$/)
+  await expect(page).toHaveURL(/\/access$/)
   await nav(page, 'Findings')
-  await expect(page).toHaveURL(/\/ui\/tests$/)
+  await expect(page).toHaveURL(/\/tests$/)
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Tests' }).first()).toBeVisible()
 
   await page.goBack()
-  await expect(page).toHaveURL(/\/ui\/access$/)
+  await expect(page).toHaveURL(/\/access$/)
   await expect(page.getByRole('heading', { name: 'Access' }).first()).toBeVisible()
 
-  await page.goto('/ui/people?show=left')
-  await expect(page).toHaveURL(/\/ui\/people\?show=left$/)
+  await page.goto('/people?show=left')
+  await expect(page).toHaveURL(/\/people\?show=left$/)
 })
 
 test('a root cause link opens that root cause', async ({ page, request }) => {
   await request.post('/api/v1/reconcile')
   const groups = (await (await request.get('/api/v1/finding-groups')).json()).groups as { id: string }[]
   const target = groups[groups.length - 1].id
-  await page.goto(`/ui/tests/rc/${target}`)
+  await page.goto(`/tests/rc/${target}`)
   await expect(page.getByRole('heading', { name: 'What happened', exact: true })).toBeVisible()
 
   // A root cause that does not exist (or closed) says so.
-  await page.goto('/ui/tests/rc/rc-does-not-exist')
-  await expect(page.getByText('This issue is closed, or it does not exist.')).toBeVisible()
+  await page.goto('/tests/rc/rc-does-not-exist')
+  await expect(page.getByText(/This test issue is closed, or it does not exist\./)).toBeVisible()
 })
 
 test('the grant drawer has a URL, and Back closes it', async ({ page, request }) => {
   const grant = (await (await request.get('/api/v1/grants?limit=1')).json()).grants[0]
-  await page.goto('/ui/baseline/grants')
-  await page.goto(`/ui/baseline/grants?grant=${encodeURIComponent(grant.id)}`)
+  await page.goto('/access')
+  await page.goto(`/access?grant=${encodeURIComponent(grant.id)}`)
   const drawer = page.getByRole('dialog')
   await expect(drawer.getByText(grant.person.name).first()).toBeVisible()
   await page.goBack()
-  await expect(page).toHaveURL(/\/ui\/access$/)
+  await expect(page).toHaveURL(/\/access$/)
   await expect(drawer).toHaveCount(0)
 })
 
-test('filters and the person pane are in the URL', async ({ page }) => {
+test('filters and the person pane are in the URL, and legacy URLs normalize to root', async ({ page }) => {
   await page.goto('/ui/baseline/grants?result=all')
+  await expect(page).toHaveURL(/\/access/)
   await expect(page.getByRole('button', { name: /^Status/ })).toBeVisible()
 
-  await page.goto('/ui/baseline/people/u-dan')
+  await page.goto('/people/u-dan')
   await expect(page.getByRole('dialog').getByText('dan.reyes@acme.test')).toBeVisible()
   // No names or emails in URLs: the person is an id.
   expect(page.url()).not.toContain('@')
 
   await page.goto('/ui/settings/connectors')
+  await expect(page).toHaveURL(/\/settings\/integrations$/)
   await expect(page.getByRole('heading', { name: 'Integrations' }).first()).toBeVisible()
   await nav(page, 'Baselines')
-  await expect(page).toHaveURL(/\/ui\/settings\/baselines$/)
+  await expect(page).toHaveURL(/\/settings\/baselines$/)
 })

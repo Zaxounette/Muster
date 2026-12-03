@@ -2,6 +2,7 @@ export interface AuthConfig {
   version: string
   auth_mode: 'legacy' | 'team'
   tenant: string
+  tenant_name?: string
   local_login: boolean
   users: number
   setup_required: boolean
@@ -22,6 +23,7 @@ export interface Me {
   kind: 'session' | 'pat' | 'static' | 'anonymous'
   user: AccountUser
   tenant: string
+  tenant_name?: string
   role: string
   permissions: string[]
   session_id: string | null

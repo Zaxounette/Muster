@@ -27,6 +27,7 @@ interface ConnectorConfigFormProps {
   connector: Connector
   keyConfigured: boolean
   fileRefsEnabled: boolean
+  blockedByIdp?: { id: string; label: string } | null
   onSaved: (connector: Connector, text: string) => void
   onError: (text: string) => void
 }
@@ -71,6 +72,7 @@ export function ConnectorConfigForm({
   connector,
   keyConfigured,
   fileRefsEnabled,
+  blockedByIdp = null,
   onSaved,
   onError,
 }: ConnectorConfigFormProps) {
@@ -174,14 +176,26 @@ export function ConnectorConfigForm({
     void send({})
   }
 
+  const enableBlocked = Boolean(blockedByIdp && !connector.enabled)
+
   return (
     <form className="config-form" onSubmit={submit}>
       <label className="config-enable">
-        <Checkbox checked={enabled} onCheckedChange={(next) => setEnabled(next === true)} className="checkbox">
+        <Checkbox
+          checked={enabled}
+          disabled={enableBlocked}
+          onCheckedChange={(next) => setEnabled(next === true)}
+          className="checkbox"
+        >
           <CheckboxIndicator className="checkbox-indicator">✓</CheckboxIndicator>
         </Checkbox>
         Enabled
       </label>
+      {enableBlocked && blockedByIdp && (
+        <p className="hint">
+          Muster Team required for multiple IdPs — disable {blockedByIdp.label} to switch.
+        </p>
+      )}
       {!keyConfigured && (
         <p className="hint">
           <code>MUSTER_SECRET_KEY</code> is not set, so pasted secrets cannot be stored. Use an environment variable

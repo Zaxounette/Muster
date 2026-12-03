@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
 import { BrandMark, Wordmark } from './BrandMark'
 import type { FormEvent } from 'react'
 import { api, errorMessage } from '../api'
+import { formatTenantName } from '../format'
+import { useTheme, type ThemePreference } from '../theme'
 import type { AuthConfig } from '../types'
 
 interface LoginScreenProps {
@@ -23,6 +30,7 @@ export function LoginScreen({
   const [token, setToken] = useState('')
   const [pending, setPending] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
+  const [theme, setTheme] = useTheme()
 
   useEffect(() => {
     let cancelled = false
@@ -61,6 +69,18 @@ export function LoginScreen({
   }
 
   const message = localError ?? configError ?? error
+  const ssoConfig = config as
+    | (AuthConfig & {
+        oidc_enabled?: boolean
+        sso_url?: string | null
+        sso_label?: string | null
+        providers?: Array<{ id?: string; name?: string; url?: string }>
+      })
+    | null
+  const ssoProviders = ssoConfig?.providers?.filter((p) => p.url) ?? []
+  const hasSingleSso = Boolean(ssoConfig && (ssoConfig.oidc_enabled || ssoConfig.sso_url) && ssoProviders.length === 0)
+  const ssoHref = ssoConfig?.sso_url || '/api/v1/auth/oidc/login'
+  const showSso = hasSingleSso || ssoProviders.length > 0
 
   return (
     <div className="gate">
@@ -92,6 +112,24 @@ export function LoginScreen({
           </div>
         )}
 
+        {ssoProviders.map((provider) => (
+          <a
+            key={provider.id ?? provider.url}
+            href={provider.url}
+            className="btn primary gate-sso"
+          >
+            Sign in with {provider.name || 'SSO'}
+          </a>
+        ))}
+
+        {hasSingleSso && (
+          <a href={ssoHref} className="btn primary gate-sso">
+            {ssoConfig?.sso_label || 'Sign in with SSO'}
+          </a>
+        )}
+
+        {showSso && config?.local_login && <div className="gate-divider">or</div>}
+
         {config?.local_login && (
           <form className="gate-form" onSubmit={submitPassword}>
             <label className="form-row">
@@ -108,13 +146,13 @@ export function LoginScreen({
             </label>
             <label className="form-row">
               <span>Password</span>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div className="gate-pw-row">
                 <input
                   type={showPw ? 'text' : 'password'}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   autoComplete="current-password"
-                  style={{ flex: 1 }}
+                  className="gate-pw-input"
                 />
                 <button type="button" className="btn small" onClick={() => setShowPw((v) => !v)}>
                   {showPw ? 'Hide' : 'Show'}
@@ -162,9 +200,25 @@ export function LoginScreen({
 
         {config && (
           <p className="gate-help">
-            {config.tenant}
+            {formatTenantName(config.tenant, config.tenant_name)}
           </p>
         )}
+
+        <div className="gate-theme">
+          <SegmentedControl
+            aria-label="Theme"
+            className="seg"
+            value={theme}
+            onValueChange={(next) => {
+              if (next) setTheme(next as ThemePreference)
+            }}
+          >
+            <SegmentedControlIndicator className="seg-indicator" />
+            <SegmentedControlItem value="light" className="seg-item">Light</SegmentedControlItem>
+            <SegmentedControlItem value="dark" className="seg-item">Dark</SegmentedControlItem>
+            <SegmentedControlItem value="system" className="seg-item">Auto</SegmentedControlItem>
+          </SegmentedControl>
+        </div>
       </div>
     </div>
   )

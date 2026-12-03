@@ -71,9 +71,12 @@ def _replace(session: Session, tenant: str, source: str, rows: list[DirectoryAcc
 
 def _row(tenant: str, source: str, app: str, external_id: str, email: str, name: str, status: str,
          raw: str | None, now: datetime, attributes: Iterable[tuple[object, object]] = (),
-         groups: Iterable[str] | None = None, privilege: str | None = None) -> DirectoryAccount:
+         groups: Iterable[str] | None = None, privilege: str | None = None,
+         source_idp: str | None = None) -> DirectoryAccount:
     return DirectoryAccount(
-        id=f"{tenant}:{source}:{app}:{external_id}"[:320], tenant=tenant, source=source, app=app,
+        id=f"{tenant}:{source}:{app}:{external_id}"[:320], tenant=tenant, source=source,
+        source_idp=(source_idp or None) and str(source_idp)[:40],
+        app=app,
         external_id=external_id[:200], email=email_key(email)[:320], name=(name or "")[:160],
         status=(status or "unknown").lower()[:24], last_seen=now, raw=redact_full(raw) if raw else raw,  # Q7 (#9): credentials out, no cut
         attributes=json.dumps([[str(k), str(v)] for k, v in attributes]),
@@ -117,7 +120,8 @@ def refresh_directory(session: Session, world: World, tenant: str, now: datetime
         _replace(session, tenant, source, [
             _row(tenant, source, IDP, p.id, p.email, p.name, p.status, p.raw, now,
                  _idp_attributes(p), None if groups is None else groups.get(p.id, []),
-                 getattr(p, "privilege", None))
+                 getattr(p, "privilege", None),
+                 source_idp=getattr(p, "source_idp", None) or idp_source)
             for p in people
         ], now)
         counts[IDP] = len(people)
@@ -295,6 +299,7 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
         item["accounts"].append({
             "app": row.app, "source": row.source, "external_id": row.external_id,
             "status": row.status, "last_seen": iso_z(row.last_seen),
+            **({"source_idp": row.source_idp} if row.source_idp else {}),
         })
 
     def key_for(person_id: str, email: str | None) -> str:
@@ -312,7 +317,9 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
         item = entry(key_for(grant.person_id, grant.person_email))
         if grant.lifecycle in ACCESS_LIFECYCLES:
             item["grants"] += 1  # M1: a person's access count is access only
-        item["lifecycles"].add(grant.lifecycle)
+        item["lifecycles"].add(
+            "mover" if (grant.lifecycle == "active" and grant.expected == "removed") else grant.lifecycle
+        )
         if not item["person_id"]:
             item["person_id"] = grant.person_id
             item["name"] = item["name"] or grant.person_name
@@ -419,6 +426,7 @@ def person_detail(key: str = Query(..., min_length=1, max_length=400), db: Sessi
             "status": row.status, "last_seen": iso_z(row.last_seen),
             "attributes": [{"name": n, "value": v} for n, v in json.loads(row.attributes or "[]")],
             "groups": None if row.groups is None else json.loads(row.groups),
+            **({"source_idp": row.source_idp} if row.source_idp else {}),
         })
     # M8 (P5): expected access with its arrival, and open risks, above the accounts.
     from .person_page import person_story

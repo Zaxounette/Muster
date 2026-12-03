@@ -18,6 +18,7 @@ export interface Grant extends GrantSummary {
   /** Set when two grants share a group: the binding that tells them apart. */
   binding?: string | null
   phase: Phase
+  overdue_minutes?: number | null
   region: string | null
   verification: string
   expected: string | null
@@ -121,6 +122,13 @@ export interface GrantsResponse {
   total: number
   limit: number
   offset: number
+  summary?: {
+    total: number
+    failing: number
+    pending: number
+    passing: number
+    not_provable: number
+  }
   grants: Grant[]
 }
 

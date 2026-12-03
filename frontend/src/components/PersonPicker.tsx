@@ -74,6 +74,12 @@ export function PersonPicker({ value, onChange, label, placeholder, autoFocus, m
           if (document.activeElement !== input.current) setOpen(false)
         }, 120)}
         onKeyDown={(event) => {
+          if (event.key === 'Escape' && open) {
+            event.preventDefault()
+            setOpen(false)
+            setActive(-1)
+            return
+          }
           if (!shown.length) return
           if (event.key === 'ArrowDown') {
             event.preventDefault()
@@ -81,6 +87,12 @@ export function PersonPicker({ value, onChange, label, placeholder, autoFocus, m
           } else if (event.key === 'ArrowUp') {
             event.preventDefault()
             setActive((i) => Math.max(0, i - 1))
+          } else if (event.key === 'Home') {
+            event.preventDefault()
+            setActive(0)
+          } else if (event.key === 'End') {
+            event.preventDefault()
+            setActive(shown.length - 1)
           } else if (event.key === 'Enter' && active >= 0) {
             event.preventDefault()
             pick(shown[active])

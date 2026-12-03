@@ -13,15 +13,19 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { api, errorMessage } from '../api'
-import { formatDateTime, formatRelative, initials } from '../format'
+import { getSlot } from '../extensions'
+import { formatDateTime, formatRelative, formatTenantName, initials } from '../format'
 import type { AccountSession, AuditEvent, Me } from '../types'
 import { label } from '../labels'
+import { StatusPill } from './StatusPill'
+import { FormDialog } from './FormDialog'
 
 type Section = 'profile' | 'sessions' | 'audit'
 
 interface AccountDrawerProps {
   me: Me
   open: boolean
+  hasFeature?: (feature: string) => boolean
   onClose: () => void
   onNotify: (kind: 'ok' | 'error', text: string) => void
   onSignedOut: () => void
@@ -35,6 +39,7 @@ function can(me: Me, permission: string): boolean {
 export function AccountDrawer({
   me,
   open,
+  hasFeature = () => false,
   onClose,
   onNotify,
   onSignedOut,
@@ -45,8 +50,10 @@ export function AccountDrawer({
   const [events, setEvents] = useState<AuditEvent[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirmSignOutAll, setConfirmSignOutAll] = useState(false)
 
   const canManage = me.user.id !== null
+  const isOpenApi = me.kind === 'anonymous'
 
   const load = useCallback(async () => {
     if (!canManage) return
@@ -123,7 +130,9 @@ export function AccountDrawer({
         <div className="drawer-body">
           {!canManage && (
             <div className="notice">
-              This session uses a static API token. It has no personal account. To use a different credential, sign out.
+              {isOpenApi
+                ? 'Sign-in is not enabled for this workspace. Requests run with local operator access.'
+                : 'This session uses a static API token. It has no personal account. To use a different credential, sign out.'}
             </div>
           )}
 
@@ -168,8 +177,8 @@ export function AccountDrawer({
                   <dd>{label('role', me.role)}</dd>
                 </div>
                 <div>
-                  <dt>Tenant</dt>
-                  <dd>{me.tenant}</dd>
+                  <dt>Workspace</dt>
+                  <dd>{formatTenantName(me.tenant, me.tenant_name)}</dd>
                 </div>
                 <div>
                   <dt>Signed in with</dt>
@@ -184,11 +193,19 @@ export function AccountDrawer({
                   <dd>{formatDateTime(me.user.last_login_at)}</dd>
                 </div>
               </dl>
-              <div className="account-actions">
-                <button type="button" className="btn ghost" onClick={signOut}>
-                  Sign out
-                </button>
-              </div>
+              {!isOpenApi && (
+                <div className="account-actions">
+                  <button type="button" className="btn ghost" onClick={signOut}>
+                    Sign out
+                  </button>
+                </div>
+              )}
+              {hasFeature('team_mode') &&
+                getSlot('account_owner_panel')?.({
+                  open,
+                  onNotify,
+                  onChanged: onMutated,
+                })}
             </section>
           )}
 
@@ -226,7 +243,7 @@ export function AccountDrawer({
                     <div>
                       <div className="cell-title">
                         {session.current ? 'This browser' : 'Another session'}
-                        {session.current && <span className="chip neutral">current</span>}
+                        {session.current && <StatusPill tone="neutral" label="current" dot={false} />}
                       </div>
                       <div className="list-sub">
                         {session.user_agent || 'Unknown device'} · {session.ip || 'No IP address'}
@@ -260,27 +277,35 @@ export function AccountDrawer({
                   type="button"
                   className="btn"
                   disabled={busy}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        'Sign out all sessions? This includes this browser.',
-                      )
-                    ) {
-                      void api
-                        .revokeAllSessions(false)
-                        .then(() => {
-                          onNotify('ok', 'All sessions are signed out')
-                          onSignedOut()
-                        })
-                        .catch((cause: unknown) =>
-                          onNotify('error', errorMessage(cause)),
-                        )
-                    }
-                  }}
+                  onClick={() => setConfirmSignOutAll(true)}
                 >
                   Sign out everywhere
                 </button>
               </div>
+              {confirmSignOutAll && (
+                <FormDialog
+                  title="Sign out all sessions?"
+                  description="This signs out every active session, including this browser."
+                  submitLabel="Sign out everywhere"
+                  pending={busy}
+                  onClose={() => setConfirmSignOutAll(false)}
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    setBusy(true)
+                    void api
+                      .revokeAllSessions(false)
+                      .then(() => {
+                        setConfirmSignOutAll(false)
+                        onNotify('ok', 'All sessions are signed out')
+                        onSignedOut()
+                      })
+                      .catch((cause: unknown) => onNotify('error', errorMessage(cause)))
+                      .finally(() => setBusy(false))
+                  }}
+                >
+                  <p className="muted">You will need to sign in again to continue.</p>
+                </FormDialog>
+              )}
             </section>
           )}
 

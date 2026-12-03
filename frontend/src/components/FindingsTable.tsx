@@ -112,7 +112,7 @@ export function FindingsTable({
               <th>Person</th>
               <th>Kind</th>
               <th>Phase</th>
-              {status === 'all' && <th>Status</th>}
+              {status === 'all' && <th>Workflow</th>}
               <th>Age</th>
               <th>Assignee</th>
               {canWrite && (
@@ -127,15 +127,8 @@ export function FindingsTable({
               <tr
                 key={finding.id}
                 className="clickable"
-                tabIndex={0}
                 title="Open the grant trace"
                 onClick={() => onOpenGrant(subjectKey(finding))}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    onOpenGrant(subjectKey(finding))
-                  }
-                }}
               >
                 {canWrite && (
                   <td className="select-col" onClick={(event) => event.stopPropagation()}>
@@ -153,7 +146,16 @@ export function FindingsTable({
                   <TestStatusPill phase={finding.phase} status={finding.status} />
                 </td>
                 <td>
-                  <div className="cell-title">{finding.grant?.person.name ?? 'Unknown person'}</div>
+                  <button
+                    type="button"
+                    className="link-btn cell-title"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onOpenGrant(subjectKey(finding))
+                    }}
+                  >
+                    {finding.grant?.person.name ?? 'Unknown person'}
+                  </button>
                   <div className="list-sub app-line">
                     {finding.grant && <ToolIcon tool={toolForApp(finding.grant.app)} size={13} />}
                     {finding.grant ? `${appLabel(finding.grant.app)} · ${finding.grant.group}` : subjectKey(finding)}

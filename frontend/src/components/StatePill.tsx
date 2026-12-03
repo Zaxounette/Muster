@@ -1,8 +1,5 @@
-export function StatePill({ tone = 'neutral', label }: { tone?: string; label: string }) {
-  return (
-    <span className={`pill ${tone}`}>
-      <span className="pill-dot" aria-hidden="true" />
-      {label}
-    </span>
-  )
+import { StatusPill, type StatusTone } from './StatusPill'
+
+export function StatePill({ tone = 'neutral', label }: { tone?: StatusTone | string; label: string }) {
+  return <StatusPill tone={(tone as StatusTone) || 'neutral'} label={label} />
 }

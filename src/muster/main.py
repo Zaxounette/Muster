@@ -194,15 +194,18 @@ def _warn_if_file_differs() -> None:
 
 
 class DashboardFiles(StaticFiles):
-    """The built dashboard. A /ui path that is not a file (a page URL such as
-    /ui/baseline/findings/rc/<id>) gets index.html, so deep links, Back and a
-    refresh work. A missing asset (a path with a file extension) stays 404."""
+    """The built dashboard served at root (/). A page URL such as /tests/rc/<id>
+    gets index.html, so deep links, Back and refresh work. Unknown /api/* paths
+    return JSON 404, and missing static assets (paths with a file extension) stay 404."""
 
     async def get_response(self, path: str, scope: Scope) -> Response:
+        normalized = path.replace("\\", "/").lstrip("/")
+        if normalized == "api" or normalized.startswith("api/"):
+            return JSONResponse(status_code=404, content={"detail": "Not Found"})
         try:
             return await super().get_response(path, scope)
         except StarletteHTTPException as exc:
-            if exc.status_code != 404 or "." in path.rsplit("/", 1)[-1]:
+            if exc.status_code != 404 or "." in normalized.rsplit("/", 1)[-1]:
                 raise
             return await super().get_response("index.html", scope)
         except OSError:
@@ -393,13 +396,6 @@ def create_app() -> FastAPI:
     # The dashboard is a static build. Missing dist/ is not an error: the API
     # still runs, and / keeps returning the service descriptor.
     frontend_dir = Path(settings.frontend_dir)
-    if frontend_dir.is_dir():
-        app.mount(
-            "/ui",
-            DashboardFiles(directory=frontend_dir, html=True),
-            name="ui",
-        )
-        log.info("serving dashboard from %s at /ui/", frontend_dir.resolve())
 
     @app.get("/healthz", tags=["ops"])
     def healthz() -> dict[str, Any]:
@@ -428,14 +424,32 @@ def create_app() -> FastAPI:
             )
         return {"status": "ready", "schema": current}
 
+    @app.get("/ui", include_in_schema=False)
+    @app.get("/ui/{path:path}", include_in_schema=False)
+    def legacy_ui_redirect(request: Request, path: str = "") -> RedirectResponse:
+        cleaned = path.lstrip("/")
+        target = "/tests" if cleaned in ("", "home") else f"/{cleaned}"
+        if request.url.query:
+            target = f"{target}?{request.url.query}"
+        return RedirectResponse(url=target, status_code=308)
+
     @app.get("/", include_in_schema=False, response_model=None)
-    def root() -> RedirectResponse | dict[str, str]:
+    def root(request: Request) -> RedirectResponse | dict[str, str]:
         if frontend_dir.is_dir():
-            return RedirectResponse(url="/ui/")
+            target = f"/tests?{request.url.query}" if request.url.query else "/tests"
+            return RedirectResponse(url=target, status_code=307)
         body = {"service": "muster", "overview": "/api/v1/overview"}
         if enable_docs:
             body["docs"] = "/docs"
         return body
+
+    if frontend_dir.is_dir():
+        app.mount(
+            "/",
+            DashboardFiles(directory=frontend_dir, html=True),
+            name="ui",
+        )
+        log.info("serving dashboard from %s at /", frontend_dir.resolve())
 
     return app
 

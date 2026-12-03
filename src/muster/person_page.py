@@ -16,9 +16,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .api_queries import get_spec
 from .config import settings
 from .history import history_since, periods_for
-from .models import DirectoryAccount, Finding, Grant, Risk
+from .models import DirectoryAccount, Finding, Grant, Risk, sla_minutes_for
 from .textkeys import email_key
 from .timeutil import iso_z as _iso
 from .timeutil import parse_instant
@@ -68,6 +69,7 @@ def person_story(db: Session, person_id: str | None) -> dict[str, Any]:
     # C5's hire date, when the directory has it, starts the clock of an active person's access.
     emails = {email_key(g.person_email) for g in grants if g.person_email}
     hires = _hire_dates(db, emails, settings.hire_date_attribute)
+    spec = get_spec(db)
 
     access = []
     for g in sorted(grants, key=lambda x: (x.result == "conformant", x.app, x.group_name)):
@@ -98,13 +100,18 @@ def person_story(db: Session, person_id: str | None) -> dict[str, Any]:
         if arrived_at is not None and clock is not None and not at_first_check and not before_history:
             minutes = max(0, int((arrived_at - clock).total_seconds() // 60))
         finding = open_by_grant.get(g.id)
+        overdue_minutes = None
+        if g.result == "drifted" and g.phase == "stuck" and finding is not None and finding.age_minutes is not None:
+            sla = sla_minutes_for(g.lifecycle, spec)
+            overdue_minutes = max(0, finding.age_minutes - sla) if sla else finding.age_minutes
         access.append({
             "grant_id": g.id, "app": g.app, "group": g.group_name, "lifecycle": g.lifecycle,
             "result": g.result, "phase": g.phase,
+            "overdue_minutes": overdue_minutes,
             "arrived_at": _iso(arrived_at),
             "minutes": minutes, "took": human_age(minutes) if minutes is not None else None,
             "arrived_before_history": before_history or at_first_check,
-            "issue_id": finding.group_id if finding else None,
+            "issue_id": (finding.group_id or f"f-{finding.id}") if finding else None,
         })
 
     risks = []
@@ -112,7 +119,7 @@ def person_story(db: Session, person_id: str | None) -> dict[str, Any]:
         Risk.tenant == settings.tenant, Risk.person_id == person_id, Finding.status.in_(OPEN))).all()
     for f, r in sorted(rows, key=lambda fr: fr[0].first_seen):
         risks.append({
-            "finding_id": f.id, "issue_id": f.group_id, "app": r.app, "label": r.label,
+            "finding_id": f.id, "issue_id": f.group_id or f"f-{f.id}", "app": r.app, "label": r.label,
             "step": f.hop_name, "severity": f.severity, "first_seen": _iso(f.first_seen),
         })
     since = max((g.lifecycle_since for g in grants

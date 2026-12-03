@@ -169,12 +169,6 @@
   background: var(--neutral-bg);
 }
 
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
 .one-time {
   display: flex;
   flex-direction: column;
@@ -225,6 +219,21 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.gate-pw-row {
+  display: flex;
+  gap: 6px;
+}
+
+.gate-pw-input {
+  flex: 1;
+}
+
+.gate-theme {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
 }
 
 .gate-sso {
@@ -295,16 +304,5 @@
   margin: 0;
   font-size: var(--text-xs);
   color: var(--muted);
-}
-
-@media (max-width: 640px) {
-  .account-facts,
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .account-button-text > span {
-    max-width: 90px;
-  }
 }
 

@@ -77,18 +77,20 @@ function isFailure(hop: Hop): boolean {
 export function ChainStrip({ detail }: { detail: GrantDetail }) {
   const tools: Tool[] = []
   for (const hop of detail.hops) {
+    if (hop.kind === 'hr_attribute') continue
     const tool = toolForHop(hop.kind, detail.app)
     if (tool !== 'generic' && tools[tools.length - 1] !== tool) tools.push(tool)
   }
+  const chainLabel = tools.map((t) => TOOL_NAMES[t]).join(' → ') || vendorLabel(detail.app)
   return (
-    <div className="path flow-strip" aria-label={detail.chain}>
+    <div className="path flow-strip" aria-label={chainLabel}>
       {tools.map((tool, index) => (
         <span className="flow-strip-item" key={`${tool}-${index}`}>
           {index > 0 && <span className="flow-strip-arrow" aria-hidden="true">→</span>}
           <ToolIcon tool={tool} size={18} label />
         </span>
       ))}
-      <span className="flow-strip-label mono">{detail.chain}</span>
+      <span className="flow-strip-label">{chainLabel}</span>
     </div>
   )
 }
@@ -96,24 +98,27 @@ export function ChainStrip({ detail }: { detail: GrantDetail }) {
 /** The hop flow as a timeline: order top to bottom, break marked in place. */
 export function FlowTrace({ detail }: { detail: GrantDetail }) {
   const hops = detail.hops
-  const breakIndex = hops.findIndex(isFailure)
+  const isPassing = detail.result === 'conformant'
+  const breakIndex = isPassing ? -1 : hops.findIndex(isFailure)
 
   // Causality: a failing hop may point at the earlier hop it stems from.
   // Both get highlighted, and the spine between them turns solid red.
   const causeOf = new Map<number, number>() // impacted index -> cause index
   // The open finding's root cause wins when the hop does not name one, so
   // the drawer and the root cause list name the same step.
-  const findingRoot = detail.finding?.root_kind
-  hops.forEach((hop, index) => {
-    const cause = hop.caused_by ?? (index === breakIndex && findingRoot && findingRoot !== hop.kind ? findingRoot : null)
-    if (!cause) return
-    for (let back = index - 1; back >= 0; back -= 1) {
-      if (hops[back].kind === cause) {
-        causeOf.set(index, back)
-        break
+  const findingRoot = isPassing ? undefined : detail.finding?.root_kind
+  if (!isPassing) {
+    hops.forEach((hop, index) => {
+      const cause = hop.caused_by ?? (index === breakIndex && findingRoot && findingRoot !== hop.kind ? findingRoot : null)
+      if (!cause) return
+      for (let back = index - 1; back >= 0; back -= 1) {
+        if (hops[back].kind === cause) {
+          causeOf.set(index, back)
+          break
+        }
       }
-    }
-  })
+    })
+  }
   const causedIndexes = new Set(causeOf.values())
 
   // Connectors to emphasise: every spine segment from the cause to the impact.

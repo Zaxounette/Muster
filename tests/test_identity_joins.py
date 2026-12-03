@@ -113,9 +113,9 @@ def test_each_admin_is_a_row(client):
         assert sorted((g.app, g.person_id, f.status) for f, g in rows) == [
             ("idp", "u-sam", "open"), ("slack", "u-sam", "open"), ("workspace", "u-sam", "open")]
         assert {g.actual for _, g in rows} == {
-            "sam.ortiz@acme.test · Super Administrator in Okta",
-            "sam.ortiz@acme.test · admin in Slack",
-            "sam.ortiz@acme.test · super admin in Google Workspace",
+            "Super Administrator in Okta",
+            "admin in Slack",
+            "super admin in Google Workspace",
         }
     finally:
         reconcile(session, get_spec(), DemoDataWorld())

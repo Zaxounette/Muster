@@ -1,6 +1,6 @@
 # METADATA
 # title: Active Slack guests whose sponsor left
-# description: An active Slack guest was invited by a user (guest_invited_by) whose Slack account is deactivated
+# description: An active Slack guest was invited by a sponsor whose Slack account is deactivated
 #   or whose identity provider account is no longer active.
 # custom:
 #   id: slack_guest_orphaned_sponsor

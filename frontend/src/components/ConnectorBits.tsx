@@ -1,5 +1,6 @@
 import { toolForApp } from '../tools'
 import type { Connector, ConnectorStatus } from '../types'
+import { StatusPill, type StatusTone } from './StatusPill'
 import { ToolIcon } from './ToolIcon'
 
 const STATUS_LABEL: Record<ConnectorStatus, string> = {
@@ -11,7 +12,7 @@ const STATUS_LABEL: Record<ConnectorStatus, string> = {
   disabled: 'Not connected',
 }
 
-const STATUS_CLASS: Record<ConnectorStatus, string> = {
+const STATUS_CLASS: Record<ConnectorStatus, StatusTone> = {
   healthy: 'ok',
   degraded: 'warn',
   error: 'bad',
@@ -21,12 +22,7 @@ const STATUS_CLASS: Record<ConnectorStatus, string> = {
 }
 
 export function ConnectorStatusPill({ status }: { status: ConnectorStatus }) {
-  return (
-    <span className={`pill ${STATUS_CLASS[status]}`}>
-      <span className="pill-dot" aria-hidden="true" />
-      {STATUS_LABEL[status]}
-    </span>
-  )
+  return <StatusPill tone={STATUS_CLASS[status]} label={STATUS_LABEL[status]} />
 }
 
 /** Logos for a connector: its own tool, or the apps a multi-app plugin covers. */

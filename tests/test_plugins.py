@@ -66,7 +66,7 @@ def test_two_plugins_cannot_own_the_same_capability():
             okta_token="token",
         ))
     message = str(excinfo.value)
-    assert "directory" in message and "twice" in message
+    assert "directory" in message and "Muster Team" in message
 
 
 def test_partial_selection_limits_the_supported_apps():

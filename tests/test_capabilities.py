@@ -21,6 +21,7 @@ def test_capabilities_core_only(client):
         "baselines": True,
         "api_tokens": True,
         "local_admin": True,
+        "multi_idp": False,
     }
 
 

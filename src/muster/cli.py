@@ -2,9 +2,11 @@
 
 Usage:
     muster diff <spec.yaml> [--base <file>] [--url <muster url>] [--format markdown|json]
+    muster trace <email> [--app <app>] [--url <muster url>] [--format text|json]
+    muster mcp [--url <muster url>]
 
 Reads the API token from ``MUSTER_TOKEN`` (or ``MUSTER_API_TOKEN``).
-Exit codes: 0 = no changes, 1 = changes, 2 = errors.
+Exit codes: 0 = ok / no changes, 1 = changes / failing trace, 2 = errors.
 """
 
 from __future__ import annotations
@@ -69,6 +71,33 @@ def _run_diff(args: argparse.Namespace, *, client: httpx.Client | None = None) -
     return 1 if changed else 0
 
 
+def _run_trace(args: argparse.Namespace, *, client: httpx.Client | None = None) -> int:
+    from .trace_cli import fetch_person_trace, format_trace_text
+
+    try:
+        url = args.url or os.environ.get("MUSTER_URL") or "http://127.0.0.1:8080"
+        token = os.environ.get("MUSTER_TOKEN") or os.environ.get("MUSTER_API_TOKEN") or ""
+        trace = fetch_person_trace(url, args.email, app=args.app, token=token, client=client)
+    except (RuntimeError, httpx.HTTPError, ValueError) as exc:
+        print(f"muster trace error: {exc}", file=sys.stderr)
+        return 2
+
+    if args.format == "json":
+        print(json.dumps(trace, indent=2))
+    else:
+        print(format_trace_text(trace))
+    failing = int((trace.get("summary") or {}).get("failing") or 0)
+    return 1 if failing > 0 else 0
+
+
+def _run_mcp(args: argparse.Namespace) -> int:
+    from .mcp_server import run_stdio_server
+
+    url = args.url or os.environ.get("MUSTER_URL") or "http://127.0.0.1:8080"
+    token = os.environ.get("MUSTER_TOKEN") or os.environ.get("MUSTER_API_TOKEN") or ""
+    return run_stdio_server(url=url, token=token)
+
+
 def main(argv: list[str] | None = None, *, client: httpx.Client | None = None) -> int:
     parser = argparse.ArgumentParser(prog="muster", description="Muster CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -79,6 +108,15 @@ def main(argv: list[str] | None = None, *, client: httpx.Client | None = None) -
     diff_parser.add_argument("--url", help="Muster URL (default: MUSTER_URL or http://127.0.0.1:8080)")
     diff_parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
 
+    trace_parser = sub.add_parser("trace", help="Trace a person's access chains hop by hop")
+    trace_parser.add_argument("email", help="Person's email address")
+    trace_parser.add_argument("--app", help="Optional app filter (e.g. slack, gcp, workspace)")
+    trace_parser.add_argument("--url", help="Muster URL (default: MUSTER_URL or http://127.0.0.1:8080)")
+    trace_parser.add_argument("--format", choices=("text", "json"), default="text")
+
+    mcp_parser = sub.add_parser("mcp", help="Run the built-in read-only MCP server over stdio")
+    mcp_parser.add_argument("--url", help="Muster URL (default: MUSTER_URL or http://127.0.0.1:8080)")
+
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -86,6 +124,10 @@ def main(argv: list[str] | None = None, *, client: httpx.Client | None = None) -
 
     if args.command == "diff":
         return _run_diff(args, client=client)
+    if args.command == "trace":
+        return _run_trace(args, client=client)
+    if args.command == "mcp":
+        return _run_mcp(args)
     return 2
 
 

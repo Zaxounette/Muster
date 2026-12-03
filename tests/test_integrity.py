@@ -235,7 +235,7 @@ def test_a_finding_type_is_one_root_cause_with_a_row_per_item(client):
     external = client.get(f"/api/v1/finding-groups/{by_title['Baseline groups with external members']['id']}").json()
     assert "eng-platform" not in external["root"]["detail"] and "partner" not in external["root"]["detail"]
     assert [(m["person"]["name"], m["detail"]) for m in external["members"]] == [
-        ("jo@partner.example", "in eng-platform@acme.test · the group has a GCP binding · Google classifies the group as external (since Q2 2026); adding more external members fails")]
+        ("jo@partner.example", "In eng-platform@acme.test · the group has a GCP binding · Google classifies the group as external (since Q2 2026); adding more external members fails")]
     assert external["blast_radius"] == {"affected": 1, "expected": 1}
     unexplained = client.get(f"/api/v1/finding-groups/{by_title['Members that no baseline expects']['id']}").json()
     assert [(m["person"]["name"], m["detail"]) for m in unexplained["members"]] == [

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 // Connectors, people and dialogs (design critique, Later 15).
 
 test('connector fields have labels, and an off connector has one status', async ({ page }) => {
-  await page.goto('/ui/settings/connectors')
+  await page.goto('/settings/integrations')
   // M10 (P8): no KPI cards; each connection card says its own state.
   await expect(page.locator('.stat-card')).toHaveCount(0)
   const okta = page.locator('.connector-card', { hasText: 'Okta directory' })
@@ -17,14 +17,14 @@ test('connector fields have labels, and an off connector has one status', async 
   await expect(drawer.getByText('Not connected')).toHaveCount(1)
 })
 
-test('the person pane shows one section for each tool, with labels', async ({ page }) => {
-  await page.goto('/ui/baseline/people/u-maya')
+test('the person pane shows one section for each tool, with humanized attribute labels', async ({ page }) => {
+  await page.goto('/people/u-maya')
   const pane = page.getByRole('dialog')
   await pane.getByText('Accounts, attributes and groups').click()
   await expect(pane.locator('.pane-tool-block').first()).toBeVisible()
   expect(await pane.locator('.pane-tool-block').count()).toBeGreaterThan(1)
-  // "jobLevel" reads as "Job level", with the key as secondary text.
-  await expect(pane.getByText('Job level')).toBeVisible()
-  await expect(pane.getByText('jobLevel', { exact: true })).toBeVisible()
+  // EPIC #99: "jobLevel" reads as "Job level", with no raw attribute key ID shown.
+  await expect(pane.getByText('Job level', { exact: true })).toBeVisible()
+  await expect(pane.getByText('jobLevel', { exact: true })).toHaveCount(0)
   await expect(pane.getByText(/Okta: Active/)).toBeVisible()
 })

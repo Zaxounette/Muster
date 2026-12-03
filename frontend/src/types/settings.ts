@@ -86,6 +86,18 @@ export interface ConnectorMapping {
   error: string | null
 }
 
+export interface ConnectorBootstrap {
+  title: string
+  summary: string
+  estimated_time: string
+  action_url?: string | null
+  action_label?: string | null
+  snippet?: string | null
+  snippet_language?: string | null
+  steps: string[]
+  notes?: string[]
+}
+
 export interface Connector {
   id: string
   label: string
@@ -93,6 +105,7 @@ export interface Connector {
   /** M14: set when the connector maps a vendor object to each tool. */
   mapping?: { setting: string; title: string } | null
   enabled: boolean
+  provides_directory?: boolean
   source: 'builtin' | 'entry_point'
   provides: string[]
   requires: string[]
@@ -320,6 +333,41 @@ export interface BaselineMatch {
   count: number | null
   people: string[]
   attributes: Record<string, string[]>
+}
+
+export interface DiscoveredUser {
+  email: string
+  name: string
+}
+
+export interface DiscoveredGrant {
+  app: string
+  group: string
+  role: string
+  confidence: number
+  matched_count: number
+  cohort_size: number
+  missing_users: DiscoveredUser[]
+  outlier_users: DiscoveredUser[]
+}
+
+export interface DiscoveredBaseline {
+  id: string
+  when: string
+  cohort_size: number
+  confidence: number
+  already_covered: boolean
+  grants: DiscoveredGrant[]
+  yaml_snippet: string
+}
+
+export interface DiscoverBaselinesResponse {
+  candidates: DiscoveredBaseline[]
+  summary: {
+    active_people: number
+    total_candidates: number
+    uncovered_candidates: number
+  }
 }
 
 /** First-run setup checklist (design critique, Later 13). */

@@ -1,4 +1,6 @@
+import { formatAge } from '../format'
 import { label as labelOf } from '../labels'
+import { StatusPill, type StatusTone } from './StatusPill'
 
 type ChipKind =
   | 'result'
@@ -46,35 +48,36 @@ interface StatusChipProps {
 
 export function StatusChip({ kind, value, label }: StatusChipProps) {
   if (!value) return null
-  const className = CLASSES[kind][value] ?? 'neutral'
+  const className = (CLASSES[kind][value] ?? 'neutral') as StatusTone
   if (kind === 'verification') {
-    const tone = value === 'verified_at_app' ? 'info' : 'neutral'
-    return (
-      <span className={`pill ${tone}`}>
-        {value === 'verified_at_app' && <span className="pill-dot" aria-hidden="true" />}
-        {label ?? labelOf(kind, value)}
-      </span>
-    )
+    const tone: StatusTone = value === 'verified_at_app' ? 'info' : 'neutral'
+    return <StatusPill tone={tone} label={label ?? labelOf(kind, value)} dot={value === 'verified_at_app'} />
   }
-  return (
-    <span className={`chip ${className}`}>{label ?? labelOf(kind === 'hop' ? 'check' : kind, value)}</span>
-  )
+  return <StatusPill tone={className} label={label ?? labelOf(kind === 'hop' ? 'check' : kind, value)} />
 }
 
 interface TestStatusPillProps {
   status?: string | null
   phase?: string | null
   result?: string | null
+  overdueMinutes?: number | null
 }
 
-/** Unified v4 status pill: green Passing, red Failing (past SLA), amber Failing (inside/no SLA). */
-export function TestStatusPill({ status, phase, result }: TestStatusPillProps) {
-  const passing = status === 'closed' || result === 'conformant'
-  const tone = passing ? 'ok' : phase === 'stuck' ? 'bad' : 'warn'
-  return (
-    <span className={`pill ${tone}`}>
-      <span className="pill-dot" aria-hidden="true" />
-      {passing ? 'Passing' : 'Failing'}
-    </span>
-  )
+/** Unified test status pill: Passing, Pending (within SLA, no countdown), or Failing for Xh Ym (past SLA). */
+export function TestStatusPill({ status, phase, result, overdueMinutes }: TestStatusPillProps) {
+  if (status === 'deactivated') {
+    return <StatusPill tone="neutral" label="Deactivated" />
+  }
+  if (status === 'not_provable' || result === 'unverifiable') {
+    return <StatusPill tone="neutral" label="Not provable" />
+  }
+  if (status === 'closed' || status === 'passing' || result === 'conformant') {
+    return <StatusPill tone="ok" label="Passing" />
+  }
+  if (status === 'pending' || phase === 'transient') {
+    return <StatusPill tone="warn" label="Pending" />
+  }
+  const overdueLabel =
+    overdueMinutes != null && overdueMinutes > 0 ? `Failing for ${formatAge(overdueMinutes)}` : 'Failing'
+  return <StatusPill tone="bad" label={overdueLabel} />
 }

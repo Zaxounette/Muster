@@ -13,6 +13,7 @@ export interface PersonAccount {
   external_id: string
   status: string
   last_seen: string
+  source_idp?: string | null
 }
 
 export interface PersonEntry {
@@ -43,6 +44,7 @@ export interface PersonTool {
   external_id: string
   status: string
   last_seen: string
+  source_idp?: string | null
   attributes: { name: string; value: string }[]
   /** Groups or teams; null when the connector cannot read them. */
   groups: string[] | null
@@ -56,6 +58,7 @@ export interface PersonAccess {
   lifecycle: 'active' | 'mover' | 'leaver'
   result: string
   phase: string | null
+  overdue_minutes?: number | null
   arrived_at: string | null
   minutes: number | null
   /** "12 min", "2 h", "3 days": the time from the expectation to the arrival. */

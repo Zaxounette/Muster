@@ -6,6 +6,7 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { api, errorMessage } from '../api'
+import { getSlot } from '../extensions'
 import { toolForApp } from '../tools'
 import type {
   CoverageActor,
@@ -17,6 +18,7 @@ import { SelectFilter } from './SelectFilter'
 import { ToolIcon } from './ToolIcon'
 import { appLabel as appName, plural } from '../labels'
 import { EmptyState } from './EmptyState'
+import { ErrorBox } from './ErrorBox'
 
 const LEVELS: { key: CoverageLevel; label: string; hint: string }[] = [
   { key: 'verified_at_app', label: 'Proven at the app', hint: 'The app confirms the membership or binding.' },
@@ -50,6 +52,9 @@ interface CoveragePanelProps {
   version: number
   onOpenGrant: (id: string) => void
   onOpenConnections?: () => void
+  canManageConnectors?: boolean
+  hasFeature?: (feature: string) => boolean
+  onNotify?: (kind: 'ok' | 'error', text: string) => void
 }
 
 type Hover = { app: string; level: CoverageLevel; left: number } | null
@@ -58,12 +63,21 @@ type Hover = { app: string; level: CoverageLevel; left: number } | null
  * How strongly each access is proven, and what to do to prove it better.
  * Coverage is not conformance: a weak level is not an issue.
  */
-export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: CoveragePanelProps) {
+export function CoveragePanel({
+  version,
+  onOpenGrant,
+  onOpenConnections,
+  canManageConnectors = false,
+  hasFeature = () => false,
+  onNotify,
+}: CoveragePanelProps) {
+  const [reportTab, setReportTab] = useState<'coverage' | 'audit-pack'>('coverage')
   const [app, setApp] = useState('all')
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const [hover, setHover] = useState<Hover>(null)
   const [data, setData] = useState<CoverageReport | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -81,7 +95,7 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
     return () => {
       cancelled = true
     }
-  }, [version, app])
+  }, [version, app, reload])
 
   // The app list must not shrink when a filter is set, so keep the first full list.
   const [apps, setApps] = useState<string[]>([])
@@ -89,8 +103,44 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
     setApps(data.by_app.map((a) => a.app))
   }
 
-  if (error) return <div className="error-box"><span>{error}</span></div>
-  if (!data) return <div className="panel-state">Loading coverage…</div>
+  const auditPackSlot = hasFeature('audit_packs') ? getSlot('reports_audit_pack') : null
+
+  if (auditPackSlot && reportTab === 'audit-pack') {
+    return (
+      <div className="coverage">
+        <div className="view-switch">
+          <SegmentedControl
+            aria-label="Report view"
+            className="seg"
+            value={reportTab}
+            onValueChange={(next) => {
+              if (next) setReportTab(next as 'coverage' | 'audit-pack')
+            }}
+          >
+            <SegmentedControlIndicator className="seg-indicator" />
+            <SegmentedControlItem
+              value="coverage"
+              className="seg-item"
+              onClick={() => setReportTab('coverage')}
+            >
+              Proof strength
+            </SegmentedControlItem>
+            <SegmentedControlItem
+              value="audit-pack"
+              className="seg-item"
+              onClick={() => setReportTab('audit-pack')}
+            >
+              Audit pack
+            </SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+        {auditPackSlot({ version, onNotify: onNotify ?? (() => undefined) })}
+      </div>
+    )
+  }
+
+  if (error) return <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />
+  if (!data) return <div className="panel-state">Loading reports…</div>
 
   const { summary, trend } = data
   const weaker = summary.levels.app_presence + summary.levels.config_and_logs + summary.levels.idp_signals_only
@@ -98,13 +148,43 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
   const first = trend[0]
   const firstShare = first && first.total ? (100 * first.verified_at_app) / first.total : null
   const delta = firstShare === null ? null : Math.round(summary.verified_share - firstShare)
-  const actionable = data.backlog.filter((item) => item.actor !== 'product')
+  const actionable = data.backlog.filter(
+    (item) => item.actor !== 'product' && !/^no action now\b/i.test(item.next_step.trim()),
+  )
   const productLimits = data.backlog.filter((item) => item.actor === 'product')
   const provenPct = totalAccess ? Math.round((100 * summary.levels.verified_at_app) / totalAccess) : 0
   const weakerPct = totalAccess ? Math.round((100 * weaker) / totalAccess) : 0
 
   return (
     <div className="coverage">
+      {auditPackSlot && (
+        <div className="view-switch">
+          <SegmentedControl
+            aria-label="Report view"
+            className="seg"
+            value={reportTab}
+            onValueChange={(next) => {
+              if (next) setReportTab(next as 'coverage' | 'audit-pack')
+            }}
+          >
+            <SegmentedControlIndicator className="seg-indicator" />
+            <SegmentedControlItem
+              value="coverage"
+              className="seg-item"
+              onClick={() => setReportTab('coverage')}
+            >
+              Proof strength
+            </SegmentedControlItem>
+            <SegmentedControlItem
+              value="audit-pack"
+              className="seg-item"
+              onClick={() => setReportTab('audit-pack')}
+            >
+              Audit pack
+            </SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+      )}
       <div className="toolbar">
         <SelectFilter
           label="App"
@@ -129,8 +209,8 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
             )}
           </div>
           <div className="prop-bar" aria-hidden="true">
-            <span style={{ width: `${provenPct}%`, background: 'var(--brand)' }} />
-            <span style={{ width: `${weakerPct}%`, background: '#93c5fd' }} />
+            <span className="cov-proven" style={{ width: `${provenPct}%` }} />
+            <span className="cov-weaker" style={{ width: `${weakerPct}%` }} />
           </div>
         </div>
         <div className="card kpi">
@@ -145,7 +225,7 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
         </div>
         <div className="card kpi">
           <div className="kpi-label">Items to improve</div>
-          <div className="kpi-value">{data.backlog.length}</div>
+          <div className="kpi-value">{actionable.length + productLimits.length}</div>
           <div className="kpi-sub">
             {actionable.length} actionable · {productLimits.length} product limits
           </div>
@@ -161,12 +241,24 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
             className="seg"
             value={view}
             onValueChange={(next) => {
-              if (next) setView(next as 'chart' | 'table')
+              if (next === 'chart' || next === 'table') setView(next)
             }}
           >
             <SegmentedControlIndicator className="seg-indicator" />
-            <SegmentedControlItem value="chart" className="seg-item">Chart</SegmentedControlItem>
-            <SegmentedControlItem value="table" className="seg-item">Table</SegmentedControlItem>
+            <SegmentedControlItem
+              value="chart"
+              className="seg-item"
+              onClick={() => setView('chart')}
+            >
+              Chart
+            </SegmentedControlItem>
+            <SegmentedControlItem
+              value="table"
+              className="seg-item"
+              onClick={() => setView('table')}
+            >
+              Table
+            </SegmentedControlItem>
           </SegmentedControl>
         </div>
 
@@ -240,7 +332,12 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
               <tbody>
                 {data.by_app.map((row) => (
                   <tr key={row.app}>
-                    <td>{appName(row.app)}</td>
+                    <td>
+                      <span className="tool-cell">
+                        <ToolIcon tool={toolForApp(row.app)} size={16} />
+                        <span>{appName(row.app)}</span>
+                      </span>
+                    </td>
                     {LEVELS.map((l) => (
                       <td key={l.key} className="num">{row.levels[l.key]}</td>
                     ))}
@@ -260,7 +357,7 @@ export function CoveragePanel({ version, onOpenGrant, onOpenConnections }: Cover
         items={actionable}
         grants={actionable.reduce((s, i) => s + i.grants, 0)}
         onOpenGrant={onOpenGrant}
-        onOpenConnections={onOpenConnections}
+        onOpenConnections={canManageConnectors ? onOpenConnections : undefined}
       />
 
       {productLimits.length > 0 && (
@@ -314,11 +411,14 @@ function BacklogCard({ title, sub, empty, items, grants, onOpenGrant, onOpenConn
                   </span>
                   <span className="cov-item-apps">
                     {item.apps.map((a) => (
-                      <ToolIcon key={a} tool={toolForApp(a)} size={14} />
+                      <span key={a} className="tool-cell">
+                        <ToolIcon tool={toolForApp(a)} size={14} />
+                        <span>{appName(a)}</span>
+                      </span>
                     ))}
                   </span>
                   {onOpenConnections && (
-                    <button type="button" className="btn small" style={{ marginLeft: 'auto' }} onClick={onOpenConnections}>
+                    <button type="button" className="btn small push-right" onClick={onOpenConnections}>
                       Open Integrations
                     </button>
                   )}
