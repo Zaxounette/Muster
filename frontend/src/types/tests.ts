@@ -4,6 +4,8 @@ import type { ChangeRecord } from './settings'
 
 export interface UnifiedTestRow {
   id: string
+  test_number?: number
+  display_id?: string
   type_id: string
   title: string
   category: 'access' | 'risk'
@@ -201,6 +203,8 @@ export interface SlaHistory {
 }
 
 export interface FindingGroup {
+  test_number?: number
+  display_id?: string
   /** M4, the issue page: at most 3 sentences (what is wrong, who, since when). */
   what_happened?: string[]
   /** M4: one fix list, 5 steps at most. */

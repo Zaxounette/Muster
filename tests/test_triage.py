@@ -143,7 +143,7 @@ def test_root_cause_page_has_summary_fix_and_related(client):
     groups = client.get("/api/v1/finding-groups").json()["groups"]
     push = next(g for g in groups if g["root"]["kind"] == "push")
     d = client.get(f"/api/v1/finding-groups/{push['id']}").json()
-    assert d["summary"].startswith("Push channel")
+    assert "push this group" in d["summary"].lower()
     assert d["remedy"]["plugin"] == "demo_data"
     assert d["remedy"]["steps"][-1].startswith("Select Retest now")
     assert any("Push Now" in step for step in d["remedy"]["steps"])

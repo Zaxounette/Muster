@@ -41,7 +41,7 @@ test('rows have one menu, unified Status column, and clicking a failing root cau
   await page.keyboard.press('Escape')
   // A click on the row (not on a control) opens the root cause page.
   await first.locator('td').nth(1).click()
-  await expect(page).toHaveURL(/\/tests\/rc\/rc-[0-9a-f]+$/)
+  await expect(page).toHaveURL(/\/tests\/rc\/\d{3}(-\d{3})?$/)
 })
 
 test('Kind and Status: single filter bar, sidebar Tests badge matches PostureHero Failing count', async ({
@@ -66,4 +66,23 @@ test('Kind and Status: single filter bar, sidebar Tests badge matches PostureHer
   await expect(page).toHaveURL(/kind=risk/)
   await expect(page.locator('tbody tr').first()).toBeVisible()
   await expect(page.locator('.rc-phase-head')).toHaveCount(0)
+})
+
+test('permanent 6-digit numeric Test IDs render on /tests, support search, and resolve /tests/rc/<id> (#102)', async ({
+  page,
+}) => {
+  await page.goto('/tests')
+  const firstBadge = page.locator('tbody tr .test-id').first()
+  await expect(firstBadge).toBeVisible()
+  const badgeText = (await firstBadge.innerText()).trim()
+  expect(badgeText).toMatch(/^\d{3}(-\d{3})?$/)
+
+  // Search by 6-digit padded form finds the exact test
+  const padded = badgeText.replace('-', '').padStart(6, '0')
+  await page.getByRole('searchbox', { name: 'Search tests' }).fill(padded)
+  await expect(page.locator('tbody tr .test-id', { hasText: badgeText }).first()).toBeVisible()
+
+  // Direct navigation to /tests/rc/<display_id> renders Test Detail with the same badge
+  await page.goto(`/tests/rc/${badgeText}`)
+  await expect(page.locator('.rcp-meta .test-id')).toHaveText(badgeText)
 })
