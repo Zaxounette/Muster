@@ -147,3 +147,27 @@ def test_numeric_id_url_resolution_search_and_permanence(client) -> None:
     tokens = test_ids.test_id_search_tokens(125698)
     for tok in ("125-698", "125 698", "125698"):
         assert tok in tokens
+
+
+def test_numeric_id_search_does_not_leak_unrelated_member_substrings(client) -> None:
+    """Searching `345` must return ONLY Test 345, not unrelated tests whose members contain `345`."""
+    client.post("/api/v1/reconcile")
+    res_345 = client.get("/api/v1/tests", params={"status": "all", "q": "345"}).json()["items"]
+    assert [it["display_id"] for it in res_345] == ["345"]
+
+    res_030 = client.get("/api/v1/tests", params={"status": "all", "q": "030"}).json()["items"]
+    assert [it["display_id"] for it in res_030] == ["030"]
+
+    # Non-matching numeric string falls back cleanly to normal substring search without error
+    res_none = client.get("/api/v1/tests", params={"status": "all", "q": "999998"}).json()["items"]
+    assert res_none == []
+
+    # All built-in demo tests stay in the 001..999 3-digit range (including unmanaged_account -> 093)
+    all_items = client.get("/api/v1/tests", params={"status": "all"}).json()["items"]
+    assert all(1 <= it["test_number"] <= 999 for it in all_items), [
+        (it["display_id"], it["type_id"]) for it in all_items if it["test_number"] > 999
+    ]
+    scan_snap = run_ephemeral_scan(demo=True)
+    assert all(1 <= it["test_number"] <= 999 for it in scan_snap["tests"]), [
+        (it["display_id"], it["type_id"]) for it in scan_snap["tests"] if it["test_number"] > 999
+    ]

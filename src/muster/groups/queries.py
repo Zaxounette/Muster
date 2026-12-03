@@ -609,18 +609,29 @@ def list_unified_tests(
     if q and q.strip():
         needle = q.strip().lower()
         q_num = parse_test_number(needle)
-        items = [
-            it for it in items
-            if (q_num is not None and it.get("test_number") == q_num)
-            or needle in str(it.get("display_id") or "").lower()
-            or needle in it["title"].lower()
-            or needle in it["app"].lower()
-            or needle in it["app_label"].lower()
-            or needle in it["type_id"].lower()
-            or needle in it["summary"].lower()
-            or needle in it.get("group", "").lower()
-            or needle in it.get("_members_text", "").lower()
-        ]
+        id_matches = (
+            [
+                it for it in items
+                if it.get("test_number") == q_num
+                or str(it.get("display_id") or "").lower().startswith(needle)
+            ]
+            if q_num is not None
+            else []
+        )
+        if id_matches:
+            items = id_matches
+        else:
+            items = [
+                it for it in items
+                if needle in str(it.get("display_id") or "").lower()
+                or needle in it["title"].lower()
+                or needle in it["app"].lower()
+                or needle in it["app_label"].lower()
+                or needle in it["type_id"].lower()
+                or needle in it["summary"].lower()
+                or needle in it.get("group", "").lower()
+                or needle in it.get("_members_text", "").lower()
+            ]
 
     summary = {
         "total": len(items),

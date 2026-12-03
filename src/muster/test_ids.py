@@ -121,6 +121,8 @@ BUILTIN_TYPE_IDS: dict[str, int] = {
     "workspace_ou_mismatch": 90,
     "workspace_sheet_iam_risk": 91,
     "dormant_service_credential": 92,
+    "unmanaged_account": 93,
+    "connector_stale": 94,
 }
 
 # Synthetic passing access tests (`access:all:<app>`): 201..220

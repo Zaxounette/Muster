@@ -13,6 +13,13 @@ import html
 import json
 from typing import Any
 
+from .scan_pdf import (
+    PDF_DOSSIER_CSS,
+    render_pdf_dossier_html,
+)
+from .scan_pdf import (
+    render_print_html_report as _render_print_html_report,
+)
 from .test_ids import format_test_id, test_id_search_tokens
 
 _LEVEL_META: list[tuple[str, str, str]] = [
@@ -1050,137 +1057,7 @@ input[type="search"]::-webkit-search-cancel-button {
   }
   .detail-grid { grid-template-columns: 1fr; }
 }
-
-@media print {
-  [data-theme="dark"] {
-    color-scheme: light;
-    --bg: #f5f6f8;
-    --panel: #ffffff;
-    --surface-2: #f9fafb;
-    --band-bg: #f2f4f7;
-    --line: #e4e7ec;
-    --line-soft: #f0f1f4;
-    --line-strong: #c7cdd8;
-    --line-heavy: #b9c0cc;
-    --ink: #101828;
-    --ink-2: #344054;
-    --muted: #667085;
-    --brand: #4f46e5;
-    --brand-ink: #3730a3;
-    --brand-soft: #eef2ff;
-    --brand-strong: #4338ca;
-    --ok: #067647;
-    --ok-bg: #ecfdf3;
-    --ok-line: #a6f4c5;
-    --drift: #b42318;
-    --drift-bg: #fef3f2;
-    --drift-line: #fecdca;
-    --warn: #b54708;
-    --warn-bg: #fffaeb;
-    --warn-line: #fedf89;
-    --unk: #6941c6;
-    --unk-bg: #f4f3ff;
-    --unk-line: #d9d6fe;
-    --neutral-bg: #f2f4f7;
-    --seq-1: #e0e4fd;
-    --seq-2: #b4bdfb;
-    --seq-3: #818cf8;
-    --seq-4: #4f46e5;
-    --seq-5: #312e81;
-  }
-  [data-theme="dark"] .pm-c-hero {
-    background: #eef2ff;
-    border-color: #a5b4fc;
-    box-shadow: none;
-  }
-  [data-theme="dark"] .pm-c-pod {
-    background: #ffffff;
-    border-color: #e4e7ec;
-  }
-  [data-theme="dark"] .pm-c-eyebrow { color: #4338ca; }
-  [data-theme="dark"] .pm-c-num-warn { color: #b54708; }
-
-  html, body, .pm-c-hero, .pm-c-pod, .pm-dot, .pm-c-track,
-  .pm-rail-seg-bad, .pm-rail-seg-warn, .pm-rail-seg-ok,
-  .pill, .cov-bar, .cov-seg, .cov-swatch, .mode-tag, .tag,
-  .test-unit, .test-unit-head, .test-idx, .tests-list {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  .topbar-actions, .toolbar, .pm-c-reset, .chev, .screen-only { display: none !important; }
-  body { background: #fff; color: #101828; font-size: 11px; }
-  .page { max-width: none !important; padding: 0 !important; }
-  .card, .table-wrap, .sub-table-wrap { overflow: visible !important; }
-  .card { break-inside: auto !important; page-break-inside: auto !important; box-shadow: none; border-color: #c7cdd8; }
-  .pm-c-hero, .detail-grid, .backlog-item, .sub-table tr {
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-  }
-  .pm-c-hero { padding: 12px 14px; box-shadow: none; }
-  .pm-c-top { flex-direction: column; align-items: stretch; gap: 10px; }
-  .pm-c-pods { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; max-width: none !important; }
-
-  .tests-grid-head {
-    display: grid !important;
-    grid-template-columns: 38% 18% 10% 20% 14% !important;
-    gap: 0 !important;
-    padding: 6px 8px 6px 12px !important;
-  }
-  .tests-list { background: #ffffff !important; padding: 6px 0 !important; }
-  .test-unit {
-    overflow: visible !important;
-    box-shadow: none !important;
-    margin: 0 !important;
-  }
-  .test-unit[data-status="failing"]:not([hidden]),
-  .test-unit[data-status="pending"]:not([hidden]),
-  .test-unit[data-status="not_provable"]:not([hidden]) {
-    margin: 0 0 12px 0 !important;
-    border: 1px solid #c7cdd8 !important;
-    border-left-width: 4px !important;
-    border-radius: 6px !important;
-  }
-  .test-unit-head {
-    grid-template-columns: 38% 18% 10% 20% 14% !important;
-    gap: 0 !important;
-    padding: 8px 8px !important;
-    background: #f2f4f7 !important;
-    border-bottom: 1px solid #d0d5dd !important;
-    break-after: avoid !important;
-    page-break-after: avoid !important;
-  }
-  .test-unit-head > * { padding-right: 6px; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
-  .row-toggle { font-size: 12px !important; }
-  .test-unit-body { padding: 10px 12px 12px !important; }
-  .test-unit[data-status="failing"]:not([hidden]) .test-unit-body,
-  .test-unit[data-status="pending"]:not([hidden]) .test-unit-body,
-  .test-unit[data-status="not_provable"]:not([hidden]) .test-unit-body {
-    display: block !important;
-  }
-  .detail-kicker { break-after: avoid !important; page-break-after: avoid !important; }
-
-  .table { table-layout: fixed; width: 100% !important; font-size: 11px; }
-  .table th, .table td {
-    padding: 6px 8px;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-  }
-  .sub-table-users > thead > tr > th:nth-child(1) { width: 25%; }
-  .sub-table-users > thead > tr > th:nth-child(2) { width: 11%; }
-  .sub-table-users > thead > tr > th:nth-child(3) { width: 15%; }
-  .sub-table-users > thead > tr > th:nth-child(4) { width: 29%; }
-  .sub-table-users > thead > tr > th:nth-child(5) { width: 20%; }
-  .sub-table-resources > thead > tr > th:nth-child(1) { width: 36%; }
-  .sub-table-resources > thead > tr > th:nth-child(2) { width: 44%; }
-  .sub-table-resources > thead > tr > th:nth-child(3) { width: 20%; }
-  .tool-cell, .nowrap, .pill { white-space: normal; }
-  .detail-grid { grid-template-columns: 1fr 1fr !important; gap: 10px !important; }
-  .detail-grid.single { grid-template-columns: 1fr !important; }
-  .detail-box { min-width: 0; padding: 8px 10px; overflow-wrap: anywhere; word-break: break-word; }
-  .res-link, .mono-sm { overflow-wrap: anywhere; word-break: break-word; }
-}
-"""
+""" + "\n" + PDF_DOSSIER_CSS
 
 _REPORT_JS = """\
 (function () {
@@ -1226,9 +1103,35 @@ _REPORT_JS = """\
   var searchInput = document.getElementById('search-input');
   var searchClear = document.getElementById('search-clear');
 
+  function parseTestNum(raw) {
+    var s = (raw || '').trim().toLowerCase();
+    if (!s) return null;
+    if (s.indexOf('rc-') === 0) s = s.slice(3);
+    var compact = s.replace(/[- ]/g, '');
+    if (!/^[0-9]{1,6}$/.test(compact)) return null;
+    var val = parseInt(compact, 10);
+    return val >= 1 && val <= 999999 ? val : null;
+  }
+
+  function matchesTestId(unit, qNum, needle) {
+    var num = parseInt(unit.getAttribute('data-test-num') || '0', 10);
+    var disp = (unit.getAttribute('data-display-id') || '').toLowerCase();
+    return num === qNum || (disp && disp.indexOf(needle) === 0);
+  }
+
   function updateUI() {
     var shown = 0;
     var needle = state.q.trim().toLowerCase();
+    var qNum = needle ? parseTestNum(needle) : null;
+    var useIdOnly = false;
+    if (qNum !== null) {
+      for (var i = 0; i < units.length; i++) {
+        if (matchesTestId(units[i], qNum, needle)) {
+          useIdOnly = true;
+          break;
+        }
+      }
+    }
     units.forEach(function (unit) {
       var status = unit.getAttribute('data-status') || '';
       var kind = unit.getAttribute('data-kind') || '';
@@ -1237,7 +1140,7 @@ _REPORT_JS = """\
       var okBucket = state.bucket === 'all' || status === state.bucket;
       var okKind = state.kind === 'all' || kind === state.kind;
       var okApp = state.app === 'all' || app === state.app;
-      var okSearch = !needle || hay.indexOf(needle) !== -1;
+      var okSearch = !needle || (useIdOnly ? matchesTestId(unit, qNum, needle) : hay.indexOf(needle) !== -1);
       var visible = okBucket && okKind && okApp && okSearch;
       unit.hidden = !visible;
       if (!visible) {
@@ -1451,7 +1354,8 @@ def render_html_report(snapshot: dict[str, Any]) -> str:
 
         test_units.append(
             f'<article class="test-unit" data-status="{_esc(status)}" data-kind="{_esc(kind)}" '
-            f'data-app="{_esc(app)}" data-search="{_esc(search_hay)}">'
+            f'data-app="{_esc(app)}" data-test-num="{t_num}" data-display-id="{_esc(idx_badge)}" '
+            f'data-search="{_esc(search_hay)}">'
             '<div class="test-unit-head">'
             '<div class="test-unit-title-col">'
             f'<button type="button" class="row-toggle" aria-expanded="false" aria-controls="{detail_id}">'
@@ -1516,6 +1420,8 @@ def render_html_report(snapshot: dict[str, Any]) -> str:
         )
     else:
         backlog_html = '<div class="cell-sub">No actionable proof-strength gaps detected.</div>'
+
+    pdf_dossier_html = render_pdf_dossier_html(snapshot, tool_svg_fn=_tool_svg)
 
     safe_json = (
         json.dumps(snapshot)
@@ -1655,8 +1561,14 @@ def render_html_report(snapshot: dict[str, Any]) -> str:
       <span>Self-contained report · Zero external network requests · No persistent database left behind</span>
     </footer>
   </main>
+  {pdf_dossier_html}
   <script type="application/json" id="muster-scan-data">{safe_json}</script>
   <script>{_REPORT_JS}</script>
 </body>
 </html>
 """
+
+
+def render_print_html_report(snapshot: dict[str, Any]) -> str:
+    """Render a standalone print-only Concept F HTML dossier for a scan snapshot."""
+    return _render_print_html_report(snapshot, tool_svg_fn=_tool_svg)

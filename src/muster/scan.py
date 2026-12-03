@@ -29,7 +29,7 @@ from .connectors.plugin import app_label as plugin_app_label
 from .connectors.plugin import discover_plugins, idp_label, selected_ids
 from .coverage import coverage_report
 from .groups.queries import get_group, list_unified_tests
-from .models import Base, DirectoryAccount, Grant, Leaver, SpecVersion, utcnow
+from .models import NO_BASELINE, Base, DirectoryAccount, Grant, Leaver, SpecVersion, utcnow
 from .security import Principal
 from .service import reconcile
 from .spec import Spec, parse_spec
@@ -128,6 +128,8 @@ def _collect_snapshot(
         if item.get("status") in ("failing", "pending", "not_provable"):
             try:
                 detail = get_group(gid=str(item["id"]), db=session, principal=principal)
+                entry["root_kind"] = str((detail.get("root") or {}).get("kind") or "")
+                entry["no_baseline"] = str(detail.get("baseline_id") or "") == NO_BASELINE
                 entry["what_happened"] = [_scrub_idp(str(s)) for s in (detail.get("what_happened") or [])]
                 entry["fix"] = [_scrub_idp(str(s)) for s in (detail.get("fix") or [])]
                 entry["members"] = [
@@ -148,6 +150,8 @@ def _collect_snapshot(
                 entry["total_members"] = len(detail.get("members") or [])
             except Exception as exc:  # pragma: no cover - defensive enrichment fallback
                 log.debug("scan detail enrichment failed for %s: %s", item.get("id"), exc)
+                entry["root_kind"] = ""
+                entry["no_baseline"] = False
                 entry["what_happened"] = [str(entry.get("summary") or "")]
                 entry["fix"] = []
                 entry["members"] = []
@@ -208,9 +212,34 @@ def _collect_snapshot(
         )
         or 0
     )
-    leavers_count = int(
-        session.scalar(select(func.count()).select_from(Leaver).where(Leaver.tenant == tenant)) or 0
+    leaver_rows = list(
+        session.scalars(
+            select(Leaver)
+            .where(Leaver.tenant == tenant)
+            .order_by(Leaver.left_at.desc(), Leaver.name.asc())
+        )
     )
+    idp_status_by_email: dict[str, str] = {}
+    for acct in session.scalars(
+        select(DirectoryAccount).where(
+            DirectoryAccount.tenant == tenant,
+            DirectoryAccount.app == "idp",
+        )
+    ):
+        if acct.email:
+            idp_status_by_email[acct.email.strip().lower()] = str(acct.status or "")
+    leavers_list = [
+        {
+            "person_id": str(lv.person_id),
+            "name": str(lv.name or ""),
+            "email": str(lv.email or ""),
+            "status": str(lv.status or ""),
+            "left_at": lv.left_at.strftime("%Y-%m-%d") if lv.left_at else "",
+            "idp_status": idp_status_by_email.get(str(lv.email or "").strip().lower(), ""),
+        }
+        for lv in leaver_rows
+    ]
+    leavers_count = len(leavers_list)
     grants_count = int(
         session.scalar(select(func.count()).select_from(Grant).where(Grant.tenant == tenant)) or 0
     )
@@ -219,6 +248,7 @@ def _collect_snapshot(
         "schema_version": 1,
         "mode": "demo" if demo else "live",
         "tenant_name": tenant_display_name(tenant),
+        "idp_label": idp_name,
         "spec_source": spec_source,
         "connectors": _connector_labels(plugin_ids),
         "scanned_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
@@ -228,6 +258,7 @@ def _collect_snapshot(
             "leavers": leavers_count,
             "access_entries": grants_count,
         },
+        "leavers": leavers_list,
         "summary": summary,
         "tests": enriched_items,
         "coverage": {

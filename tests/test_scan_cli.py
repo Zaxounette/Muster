@@ -180,3 +180,100 @@ def test_all_test_summaries_and_what_happened_are_generic() -> None:
         assert not email_re.search(combined), f"email leak in {test['id']}: {combined!r}"
         for bad in forbidden_substrings:
             assert bad not in combined, f"resource/count leak {bad!r} in {test['id']}: {combined!r}"
+
+
+def test_concept_f_pdf_dossier_covers_all_tests_and_is_tenant_dynamic() -> None:
+    """Concept F Cobalt Editorial PDF dossier covers all tests, has zero ellipses, and is 100% dynamic."""
+    import re
+
+    from muster.scan_report import render_html_report, render_print_html_report
+
+    snap = run_ephemeral_scan(demo=True)
+    html_full = render_html_report(snap)
+    assert '<div class="pdf-dossier" aria-hidden="true">' in html_full
+    assert "@media print" in html_full
+
+    print_doc = render_print_html_report(snap)
+    assert "pdf-sheet s1" in print_doc
+    assert "Section 02 // Non-Conformant Findings" in print_doc
+    assert "Section 03 // Conformance &amp; Muster Core" in print_doc
+    assert "fc-bar" in print_doc
+    # Zero truncation ellipsis characters in the PDF dossier
+    assert "\u2026" not in print_doc
+
+    # Every single evaluated test's permanent display_id appears in the PDF dossier
+    for t in snap["tests"]:
+        did = str(t["display_id"])
+        assert did in print_doc, f"Test ID {did} missing from Concept F PDF dossier"
+
+    # Chain trace bars must contain strictly generic labels (zero emails)
+    for m in re.finditer(r'<div class="fc-bar">.*?</div>', print_doc):
+        assert "@" not in m.group(0), f"email leaked into chain trace: {m.group(0)}"
+
+    # Zero hardcoded Acme strings when rendered for a custom tenant with 0 leavers
+    custom_snap = {
+        "schema_version": 1,
+        "mode": "live",
+        "tenant_name": "Globex Corp",
+        "idp_label": "Entra ID",
+        "spec_source": "globex.yaml",
+        "scanned_at": "2026-12-03T12:00:00Z",
+        "duration_seconds": 1.2,
+        "counts": {"people": 10, "leavers": 0, "access_entries": 12},
+        "leavers": [],
+        "summary": {"total": 2, "failing": 1, "pending": 0, "passing": 1},
+        "coverage": {"grants": 12, "verified_share": 91.5, "levels": {}, "by_app": [], "actionable": []},
+        "tests": [
+            {
+                "id": "rc-001",
+                "test_number": 301,
+                "display_id": "301",
+                "type_id": "push",
+                "root_kind": "push",
+                "no_baseline": False,
+                "title": "Push failed",
+                "category": "access",
+                "app": "idp",
+                "app_label": "Entra ID",
+                "status": "failing",
+                "summary": "The identity provider failed to push a baseline group.",
+                "affected_count": 1,
+                "evaluated_count": 10,
+                "evaluated_unit": "users",
+                "overdue_minutes": 90,
+                "fix": ["Open group provisioning logs and retry the failed push."],
+                "members": [
+                    {
+                        "person_name": "Ada Lovelace",
+                        "person_email": "ada@globex.example",
+                        "resource": "eng-core",
+                        "detail": "push error on group eng-core",
+                    }
+                ],
+            },
+            {
+                "id": "type:admin_role:idp",
+                "test_number": 3,
+                "display_id": "003",
+                "type_id": "admin_role",
+                "title": "Admin accounts without an approved exception",
+                "category": "risk",
+                "app": "idp",
+                "app_label": "Entra ID",
+                "status": "passing",
+                "summary": "All admin roles are covered by active exceptions.",
+                "affected_count": 0,
+                "evaluated_count": 10,
+                "evaluated_unit": "users",
+                "fix": [],
+                "members": [],
+            },
+        ],
+    }
+    custom_doc = render_print_html_report(custom_snap)
+    assert "Globex" in custom_doc
+    assert "Entra ID" in custom_doc
+    assert "globex.yaml" in custom_doc
+    assert "Acme" not in custom_doc
+    assert "acme.yaml" not in custom_doc
+    assert "No departed staff recorded" in custom_doc
