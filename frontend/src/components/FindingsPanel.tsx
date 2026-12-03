@@ -368,7 +368,7 @@ export function FindingsPanel({
               type="search"
               value={q}
               onValueChange={setQ}
-              placeholder="Search test, app or summary…"
+              placeholder="Search by ID, test, or integration…"
               aria-label="Search tests"
             />
             {q && (
@@ -451,17 +451,20 @@ export function FindingsPanel({
                       }}
                     >
                       <td>
-                        <a
-                          href={detailHref(row)}
-                          className="link-btn row-title"
-                          onClick={(e) => {
-                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-                            e.preventDefault()
-                            openDetail(row)
-                          }}
-                        >
-                          {row.title}
-                        </a>
+                        <div className="test-title-row">
+                          {row.display_id && <span className="test-id">{row.display_id}</span>}
+                          <a
+                            href={detailHref(row)}
+                            className="link-btn row-title"
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                              e.preventDefault()
+                              openDetail(row)
+                            }}
+                          >
+                            {row.title}
+                          </a>
+                        </div>
                         {row.summary && <div className="list-sub">{row.summary}</div>}
                       </td>
                       <td>

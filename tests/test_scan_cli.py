@@ -30,7 +30,8 @@ def test_scan_demo_html_from_outside_repo_root(tmp_path: Path, monkeypatch: pyte
     assert "Unverifiable" not in content
     assert 'class="test-unit"' in content
     assert 'class="test-unit-head"' in content
-    assert 'class="test-idx">#01</span>' in content
+    assert 'class="test-idx">' in content
+    assert 'class="test-idx">#' not in content
     assert 'class="row-toggle"' in content
     assert "Inspected resources" in content
     assert "Evaluated users" in content

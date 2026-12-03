@@ -127,7 +127,7 @@ def _collect_snapshot(
         entry["summary"] = _scrub_idp(str(entry.get("summary") or ""))
         if item.get("status") in ("failing", "pending", "not_provable"):
             try:
-                detail = get_group(gid=str(item["id"]), db=session, _=principal)
+                detail = get_group(gid=str(item["id"]), db=session, principal=principal)
                 entry["what_happened"] = [_scrub_idp(str(s)) for s in (detail.get("what_happened") or [])]
                 entry["fix"] = [_scrub_idp(str(s)) for s in (detail.get("fix") or [])]
                 entry["members"] = [
@@ -154,7 +154,7 @@ def _collect_snapshot(
                 entry["total_members"] = int(item.get("affected_count") or 0)
         else:
             try:
-                detail = get_group(gid=str(item["id"]), db=session, _=principal)
+                detail = get_group(gid=str(item["id"]), db=session, principal=principal)
                 ftype_desc = str((detail.get("finding_type") or {}).get("description") or "")
                 logic_sum = str((detail.get("logic") or {}).get("summary") or "")
                 entry["verifies"] = _scrub_idp(ftype_desc or logic_sum)

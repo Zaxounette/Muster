@@ -638,11 +638,19 @@ def _group_dict(
 
     # M3 + #89: one consistent title across /ui/tests, breadcrumb, and Test Detail <h1>.
     from ..finding_types import get as finding_type
+    from ..test_ids import format_test_id, test_number_for_access, test_number_for_type
     from ..titles import issue_title
 
     ftype = finding_type(first.type_id) if first.type_id else None
+    issue_kind = issue_of(first)
+    t_num = (
+        test_number_for_type(str(first.type_id or kind), custom_code=ftype.test_id if ftype else None)
+        if issue_kind == "risk"
+        else test_number_for_access(displayed_app, root_kind, no_baseline=all_no_baseline, kind=kind)
+    )
+    disp_id = format_test_id(t_num)
     title, line = issue_title(
-        issue=issue_of(first), kind=kind, root_kind=root_kind,
+        issue=issue_kind, kind=kind, root_kind=root_kind,
         root_name=root.name if root else first.hop_name, app=displayed_app, group=top_group,
         short=ftype.title if ftype and ftype.kind == "type" else None,
         members=[(g.person_id, g.person_name, g.actual if typed else None) for _, g in members],
@@ -663,6 +671,8 @@ def _group_dict(
 
     return _worded({
         "id": gid,
+        "test_number": t_num,
+        "display_id": disp_id,
         "title": title,
         "line": line,
         "root": {

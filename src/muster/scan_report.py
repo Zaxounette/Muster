@@ -13,6 +13,8 @@ import html
 import json
 from typing import Any
 
+from .test_ids import format_test_id, test_id_search_tokens
+
 _LEVEL_META: list[tuple[str, str, str]] = [
     ("verified_at_app", "Verified at app", "seq-5"),
     ("app_presence", "App presence", "seq-4"),
@@ -298,14 +300,15 @@ def render_markdown_report(snapshot: dict[str, Any]) -> str:
     if failing_tests:
         lines.append(f"## Failing tests ({len(failing_tests)})")
         lines.append("")
-        lines.append("| Test | Integration | Kind | Affected | Status |")
-        lines.append("| :--- | :--- | :--- | ---: | :--- |")
-        for t in failing_tests:
+        lines.append("| ID | Test | Integration | Kind | Affected | Status |")
+        lines.append("| :--- | :--- | :--- | :--- | ---: | :--- |")
+        for idx, t in enumerate(failing_tests):
             dur = _format_duration(t.get("overdue_minutes"))
             status_lbl = f"Failing for {dur}" if dur else "Failing"
             kind_lbl = "Access" if t.get("category") == "access" else "Risk"
+            disp_id = str(t.get("display_id") or format_test_id(int(t.get("test_number") or (idx + 1))))
             lines.append(
-                f"| {t.get('title', '')} | {t.get('app_label', '')} | {kind_lbl} | "
+                f"| `{disp_id}` | {t.get('title', '')} | {t.get('app_label', '')} | {kind_lbl} | "
                 f"{t.get('affected_count', 0)} | {status_lbl} |"
             )
         lines.append("")
@@ -1430,13 +1433,16 @@ def render_html_report(snapshot: dict[str, Any]) -> str:
             if evaluated > 0 and affected > 0
             else (f"{evaluated} {unit_lbl}" if evaluated > 0 else "—")
         )
+        raw_num = t.get("test_number")
+        t_num = int(raw_num) if isinstance(raw_num, int) and not isinstance(raw_num, bool) and 1 <= raw_num <= 999_999 else (idx + 1)
+        idx_badge = str(t.get("display_id") or format_test_id(t_num))
+        id_tokens = test_id_search_tokens(t_num)
         member_search = " ".join(
             f"{m.get('person_name', '')} {m.get('person_email', '')} {m.get('resource', '')} {m.get('detail', '')}"
             for m in (t.get("members") or [])
         )
-        search_hay = f"{title} {app} {app_label} {kind_label} {summary_txt} {member_search}".lower()
+        search_hay = f"{idx_badge} {id_tokens} {title} {app} {app_label} {kind_label} {summary_txt} {member_search}".lower()
         detail_id = f"test-detail-{idx}"
-        idx_badge = f"#{idx + 1:02d}"
         sub_html = (
             ""
             if not summary_txt.strip() or summary_txt.strip().lower() == "passing"
@@ -1611,7 +1617,7 @@ def render_html_report(snapshot: dict[str, Any]) -> str:
         </div>
         <div class="search-wrap">
           <span class="search-icon" aria-hidden="true">⌕</span>
-          <input type="search" id="search-input" class="search-input" placeholder="Search tests, integrations, or resources…" aria-label="Search tests" />
+          <input type="search" id="search-input" class="search-input" placeholder="Search by ID, test, or integration…" aria-label="Search tests" />
           <button type="button" id="search-clear" class="search-clear" aria-label="Clear search">×</button>
         </div>
         <button type="button" class="link-btn" id="clear-filters" hidden>Clear filters</button>

@@ -73,6 +73,8 @@ class FindingType:
     short: str = ""
     # M9: rules, people, apps or limits (Settings > Checks).
     group: str = ""
+    # Optional explicit permanent 6-digit numeric Test ID (1..999999).
+    test_id: int | None = None
 
     @property
     def note(self) -> str:
@@ -132,6 +134,7 @@ def _read_rego_entry(path: Path, source: str) -> FindingType:
         kind,
         meta.short,
         group,
+        meta.test_id,
     )
 
 

@@ -9,7 +9,7 @@ test('a root cause row opens its page: what happened, the fix, the people', asyn
   await product(page, 'Baseline Watch')
   await nav(page, 'Findings')
   await page.getByRole('link', { name: 'Push failed' }).first().click()
-  await expect(page).toHaveURL(/\/tests\/rc\/rc-[0-9a-f]+$/)
+  await expect(page).toHaveURL(/\/tests\/rc\/\d{3}(-\d{3})?$/)
 
   await expect(page.getByRole('heading', { name: 'Push failed' })).toBeVisible()
   // M4: one H1 (the issue), one card: what happened (3 sentences at most), one fix list.
