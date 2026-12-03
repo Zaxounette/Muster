@@ -48,7 +48,7 @@ Every Muster setting uses the `MUSTER_` prefix (see [`.env.example`](../.env.exa
 | `MUSTER_STATUS_MIN_INTERVAL_SECONDS` | `300` | Minimum seconds between live fetches per vendor. |
 | `MUSTER_STATUS_TIMEOUT_SECONDS` | `10` | HTTP timeout per status feed request. |
 | `MUSTER_PORT` | `8080` | HTTP listen port (`PORT` is also honoured). |
-| `MUSTER_FRONTEND_DIR` | `frontend/dist` | Path to built dashboard assets (`/` redirects to `/ui/` when present). |
+| `MUSTER_FRONTEND_DIR` | `frontend/dist` | Path to built dashboard assets (`/` redirects to `/tests` when present; legacy `/ui/*` redirects `308`). |
 | `MUSTER_SECRET_KEY` | empty | Fernet key(s) for encrypting integration secrets saved in the dashboard. |
 | `MUSTER_SECRET_FILE_DIR` | empty | Allowed directory for `file:` secret references saved in the dashboard (empty = disabled). |
 | `MUSTER_CONNECTOR_STALE_MINUTES` | `60` | Minutes without a successful read before raising a stale-integration root cause. |

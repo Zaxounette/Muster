@@ -24,7 +24,7 @@ writes to a vendor and never needs a premium vendor plan.
   or local admin sign-in with server-side sessions and tenant API tokens.
 - **Stack:** Python 3.12 + FastAPI backend (`src/muster/`), Alembic migrations
   (PostgreSQL in production, SQLite for local development), and a React + Vite
-  + TypeScript dashboard (`frontend/`) served at `/ui/`.
+  + TypeScript dashboard (`frontend/`) served at `/`.
 - **License:** Apache 2.0 ([LICENSE](LICENSE)).
 
 ![Muster root-cause access chain](docs/screenshots/root-cause-flow.png)
@@ -78,7 +78,7 @@ MUSTER_ENV=dev MUSTER_CONNECTORS=demo_data MUSTER_ALLOW_OPEN_API=true uvicorn mu
 # $env:MUSTER_ENV='dev'; $env:MUSTER_CONNECTORS='demo_data'; $env:MUSTER_ALLOW_OPEN_API='true'; uvicorn muster.main:app --port 8080
 ```
 
-Open http://localhost:8080/ui/. `MUSTER_CONNECTORS=demo_data` loads a synthetic
+Open http://localhost:8080/. `MUSTER_CONNECTORS=demo_data` loads a synthetic
 tenant with scripted breaks, movers, leavers, and history; without it Muster
 starts with no integrations configured. SQLite is the default local store, and
 Alembic applies the schema at startup. Python dependencies are installed from

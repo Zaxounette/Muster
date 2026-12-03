@@ -23,7 +23,7 @@ Then:
    ```
 
 2. **Put HTTPS in front of port `8080`** (Caddy, Traefik, nginx, or your cloud load balancer). Session cookies default to `Secure`.
-3. **Finish setup in the UI** at `https://<your-host>/ui/`:
+3. **Finish setup in the UI** at `https://<your-host>/`:
    - Add Okta, Google Workspace, GCP, or Slack in **Settings › Integrations**.
    - Edit and publish your YAML baselines in **Settings › Baselines**.
 

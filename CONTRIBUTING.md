@@ -41,7 +41,7 @@ npm ci
 npm run dev      # http://localhost:5173 (proxies /api to http://localhost:8080)
 ```
 
-Build the static bundle served by FastAPI at `/ui/`:
+Build the static bundle served by FastAPI at `/`:
 
 ```bash
 cd frontend && npm run build

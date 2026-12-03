@@ -20,7 +20,7 @@ In `team` mode, every `/api/v1` route (except `/api/v1/auth/config` and `POST /a
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/healthz`, `/readyz` | Process liveness / database + schema-head readiness |
-| GET | `/ui/` | Built dashboard, when `MUSTER_FRONTEND_DIR` exists |
+| GET | `/`, `/tests`, `/people`, `/access`, `/reports`, `/settings/*` | Built dashboard at root when `MUSTER_FRONTEND_DIR` exists (legacy `/ui/*` returns `308`) |
 | GET | `/api/v1/overview` | Counts, chains, per-tier sync runs, and watermarks |
 | GET | `/api/v1/chains` | Per-chain conformance |
 | GET | `/api/v1/capabilities` | Active connector capabilities, apps, and paths |
