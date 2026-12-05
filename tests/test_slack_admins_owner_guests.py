@@ -55,10 +55,10 @@ def test_257_slack_inactive_admin_and_unmanaged_primary_owner() -> None:
 
     plugin = SlackPlugin(SlackConnector("xoxb-bot", client=httpx.Client(transport=httpx.MockTransport(handler))))
     issues = plugin.config_issues(_ctx("alice@acme.test"))
-    got = sorted((i.code, i.subject, i.severity) for i in issues)
+    got = sorted((i.code, i.subject) for i in issues)
     assert got == sorted([
-        ("slack_inactive_admin_role", "bob@acme.test", "high"),
-        ("slack_primary_owner_unmanaged", "founder@acme.test", "high"),
+        ("slack_inactive_admin_role", "bob@acme.test"),
+        ("slack_primary_owner_unmanaged", "founder@acme.test"),
     ])
     raw_bob = json.loads(next(i.raw for i in issues if i.code == "slack_inactive_admin_role") or "{}")
     assert raw_bob["is_owner"] is True
@@ -103,7 +103,6 @@ def test_257_slack_guest_in_usergroup_flags_active_guest_ignores_internal_and_de
     issues = [i for i in plugin.config_issues(_ctx("alice@acme.test", usergroups=("eng-oncall",))) if i.code == "slack_guest_in_usergroup"]
     assert len(issues) == 1
     assert issues[0].subject == "guest@partner.test in @eng-oncall"
-    assert issues[0].severity == "high"
     raw = json.loads(issues[0].raw or "{}")
     assert raw["usergroup"]["id"] == "S-1"
     assert raw["guest"]["id"] == "U-GUEST"

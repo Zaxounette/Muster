@@ -7,7 +7,6 @@
 #   id: extra_app_member
 #   kind: type
 #   short: Added in the app
-#   severity: medium
 #   step: app_state
 #   updated: '2026-11-30'
 #   fix:

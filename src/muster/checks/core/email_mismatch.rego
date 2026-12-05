@@ -7,7 +7,6 @@
 #   id: email_mismatch
 #   kind: type
 #   short: Email differs
-#   severity: medium
 #   step: idp_profile
 #   group: people
 #   updated: '2026-11-30'

@@ -44,7 +44,7 @@ def test_import_health_per_app():
     assert issues["app AD agent"].code == "import_stale" and "did not end" in issues["app AD agent"].item
     assert issues["app CSV import"].code == "import_stale" and issues["app CSV import"].item == \
         "last successful import 3 days ago"
-    assert all(i.people == () and i.severity is None for i in issues.values())  # the type's severity
+    assert all(i.people == () for i in issues.values())
     assert import_issues([], NOW) == []  # no import events: nothing to say
 
 
@@ -124,10 +124,10 @@ def test_okta_reads_import_events_and_tolerates_no_system_log():
 
 
 def test_the_hr_types_are_in_the_okta_catalog():
-    for type_id, severity in (("import_safeguard_stop", "high"), ("import_failed", "high"), ("import_stale", "medium"),
-                              ("active_after_termination", "high"), ("termination_lag", "medium")):
+    for type_id in ("import_safeguard_stop", "import_failed", "import_stale",
+                    "active_after_termination", "termination_lag"):
         found = get_type(type_id)
-        assert found is not None and found.severity == severity and found.fix
+        assert found is not None and found.fix
 
 
 def test_okta_flags_apps_where_deactivation_is_off():
@@ -166,4 +166,4 @@ def test_okta_flags_apps_where_deactivation_is_off():
               if i.code == "app_deactivation_off"]
     assert [(i.subject, i.item) for i in issues] == [
         ("app Google Workspace", "Okta provisions users to the app, but Deactivate Users is off")]
-    assert get_type("app_deactivation_off").severity == "high"
+    assert get_type("app_deactivation_off") is not None

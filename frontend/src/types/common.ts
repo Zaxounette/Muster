@@ -1,6 +1,5 @@
 export type Result = 'conformant' | 'drifted' | 'unverifiable'
 export type Phase = 'transient' | 'stuck' | null
-export type Severity = 'critical' | 'high' | 'medium' | 'low'
 export type FindingStatus = 'open' | 'acknowledged' | 'muted' | 'accepted' | 'closed'
 export type HopStatus = 'ok' | 'drift' | 'warn' | 'unk'
 
@@ -63,7 +62,6 @@ export interface Overview {
     open: number
     open_groups: number
     by_status: Record<string, number>
-    by_severity: Record<Severity, number>
   }
   coverage_gaps: { grants: number; kinds: number }
   chains: ChainStat[]
@@ -85,7 +83,6 @@ export interface StuckRootCause {
   root: { kind: string; name: string }
   app: string
   group: string
-  severity: Severity
   blast_radius: { affected: number; expected: number }
   oldest_age_minutes: number
   sla_minutes: number | null

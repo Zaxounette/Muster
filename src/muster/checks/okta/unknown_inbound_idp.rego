@@ -7,7 +7,6 @@
 #   id: unknown_inbound_idp
 #   kind: type
 #   short: Unknown inbound provider
-#   severity: high
 #   step: idp_profile
 #   group: people
 #   updated: '2026-11-30'

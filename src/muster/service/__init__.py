@@ -18,7 +18,6 @@ from .helpers import (
     finding_id,
     kind_for,
     root_group_id,
-    severity_for,
 )
 
 __all__ = [
@@ -39,5 +38,4 @@ __all__ = [
     "kind_for",
     "reconcile",
     "root_group_id",
-    "severity_for",
 ]

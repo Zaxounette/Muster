@@ -263,17 +263,15 @@ class ConfigIssue:
     """A configuration problem in a vendor that makes access fail silently.
 
     ``code`` is a finding-type id from a catalog (v0.57.0): the type's
-    title, description, fix steps, default severity and step come from the
+    title, description, fix steps, and step come from the
     catalog, never from the plugin. ``subject`` is the affected item (an
     account, a group, a rule, a mapping) and ``item`` says what is specific
     to it. ``people`` are person ids it affects (each becomes its own row;
-    empty when no one in particular). ``severity`` only when this item
-    differs from the type's default. Never a secret in any field.
+    empty when no one in particular). Never a secret in any field.
     """
 
     code: str
     subject: str
-    severity: str | None = None  # None: the type's default
     step_kind: str | None = None  # None: the type's step
     app: str = "idp"  # where the problem is: the IdP, or an app such as workspace
     item: str = ""  # what is specific to this subject, for its row

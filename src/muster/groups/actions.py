@@ -29,7 +29,6 @@ from ..models import (
 from ..security import Principal, require_write
 from ..status import incident_context
 from .grouping import (
-    SEVERITY_RANK,
     _build_group_context,
     _group_dict,
     _grouped,
@@ -148,7 +147,7 @@ def needs_action(db: Session, product: str, top: int = 5) -> dict[str, Any]:
     groups = [g for g in groups if g["status"] == "open"]
     stuck = [g for g in groups if g["phase"] == "stuck"]
     stuck.sort(key=lambda g: (
-        SEVERITY_RANK.get(g["severity"], 9), -g["blast_radius"]["affected"], -g["oldest_age_minutes"],
+        -g["blast_radius"]["affected"], -g["oldest_age_minutes"], g["title"],
     ))
     people = {m["person"]["id"] for g in stuck for m in g["members"]}
     # M2: only breaks have an SLA, so only breaks are past it; this number is
@@ -160,7 +159,6 @@ def needs_action(db: Session, product: str, top: int = 5) -> dict[str, Any]:
         "risks_open": sum(g["issue"] == "risk" for g in groups),
         "transient": sum(g["phase"] == "transient" for g in groups),
         "people": len(people),
-        "critical": sum(g["severity"] == "critical" for g in stuck),
         "top": [
             {
                 "id": g["id"],
@@ -168,7 +166,6 @@ def needs_action(db: Session, product: str, top: int = 5) -> dict[str, Any]:
                 "root": {"kind": g["root"]["kind"], "name": g["root"]["name"]},
                 "app": g["app"],
                 "group": g["group"],
-                "severity": g["severity"],
                 "blast_radius": g["blast_radius"],
                 "oldest_age_minutes": g["oldest_age_minutes"],
                 "sla_minutes": g["sla_minutes"],

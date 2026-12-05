@@ -7,7 +7,6 @@
 #   id: app_user_sync_error
 #   kind: type
 #   short: App sync error
-#   severity: high
 #   step: push
 #   group: apps
 #   updated: '2026-12-01'
@@ -42,7 +41,6 @@ deny contains finding if {
 		"app": "idp",
 		"subject": concat("", [u.label, " (", u.app_name, ")"]),
 		"item": _format_item(u),
-		"severity": "high",
 		"step_kind": "push",
 		"people": u.people,
 		"raw": {

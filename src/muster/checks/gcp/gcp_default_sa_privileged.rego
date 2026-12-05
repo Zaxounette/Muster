@@ -7,7 +7,6 @@
 #   id: gcp_default_sa_privileged
 #   kind: type
 #   short: Privileged default SA
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-29'
 #   fix:
@@ -39,7 +38,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [b.member, " · ", b.role, " on ", b.scope]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["users who can launch workloads or actAs in ", b.scope, " inherit ", b.role, " past their baseline — root cause: default service account holds ", b.role, b.cond_suffix]),
 		"raw": b.raw,

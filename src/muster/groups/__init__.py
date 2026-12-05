@@ -1,7 +1,6 @@
 from .actions import _apply, acknowledge_group, assign_group, mute_group, needs_action, reopen_group
 from .grouping import (
     ISSUES_PATTERN,
-    SEVERITY_RANK,
     TYPED_LIFECYCLES,
     _active_members,
     _aggregate_status,
@@ -29,7 +28,6 @@ from .queries import (
 __all__ = [
     "ISSUES_PATTERN",
     "LAST_STEP",
-    "SEVERITY_RANK",
     "TYPED_LIFECYCLES",
     "_active_members",
     "_aggregate_status",

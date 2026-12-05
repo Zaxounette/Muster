@@ -5,7 +5,6 @@
 #   id: rule_capacity
 #   kind: type
 #   short: Rule count near limit
-#   severity: low
 #   step: rule
 #   group: limits
 #   updated: '2026-12-01'
@@ -21,6 +20,5 @@ deny contains finding if {
 		"app": "idp",
 		"subject": "group rules",
 		"item": concat("", [format_int(count(input.rules), 10), " of ", format_int(input.rule_limit, 10), " rules"]),
-		"severity": "low",
 	}
 }

@@ -7,7 +7,6 @@
 #   id: active_after_termination
 #   kind: type
 #   short: Active after end date
-#   severity: high
 #   step: idp_profile
 #   updated: '2026-11-30'
 #   fix:

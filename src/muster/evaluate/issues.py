@@ -166,12 +166,10 @@ def config_results(spec: Spec, world: World, issues: list[tuple[str, ConfigIssue
         if step_kind is None:  # an access kind, not a catalog type: it has no step
             log.warning("plugin %s reported %s, which is not a configuration type", plugin_id, issue.code)
             continue
-        severity = issue.severity or ftype.severity
         key = f"{spec.tenant}:config:{plugin_id}:{issue.code}:{issue.subject}"
         target_app = issue.app or "idp"
         source_lbl = idp_label() if target_app == "idp" else plugin_app_label(target_app)
-        step = HopResult(step_kind, ftype.title[:80],
-                         "drift" if severity in ("critical", "high") else "warn",
+        step = HopResult(step_kind, ftype.title[:80], "drift",
                          ftype.description[:400], f"{source_lbl} configuration read", ftype.note, raw=issue.raw)
         clean_item = _humanize_issue_item(issue.item or "")
         entity_label = (issue.shown or issue.subject or "").strip()
@@ -196,7 +194,7 @@ def config_results(spec: Spec, world: World, issues: list[tuple[str, ConfigIssue
                 expected="a configuration that grants as declared",
                 actual=(f"{entity_label} · {clean_item}" if person and clean_item and entity_label != person.email and entity_label != person.name
                         else clean_item or entity_label)[:200],
-                age_minutes=0, hops=(step,), lifecycle=CONFIG, severity=severity,
+                age_minutes=0, hops=(step,), lifecycle=CONFIG,
                 type_key=f"config|{plugin_id}|{issue.code}",
             ))
     return results

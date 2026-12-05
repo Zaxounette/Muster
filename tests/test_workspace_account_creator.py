@@ -73,7 +73,7 @@ def test_54_created_by_person_okta_retention_and_unreadable() -> None:
     try:
         _seed(session)
 
-        # 1. Created by a person -> high severity + exact event JSON + "Created by <actor>"
+        # 1. Created by a person -> exact event JSON + "Created by <actor>"
         person_ev = [
             {
                 "id": {"time": ts, "uniqueQualifier": "1"},
@@ -89,7 +89,6 @@ def test_54_created_by_person_okta_retention_and_unreadable() -> None:
         ws_person = _ws_plugin(person_ev)
         unmanaged = unmanaged_results(session, spec, now.replace(tzinfo=None), world=_World(ws_person))
         assert len(unmanaged) == 1
-        assert unmanaged[0].severity == "high"
         ev_hop = [h for h in unmanaged[0].hops if h.kind == "evidence"][0]
         assert ev_hop.name == "Created by"
         assert ev_hop.detail.startswith("Created by admin@acme.test")
@@ -97,10 +96,9 @@ def test_54_created_by_person_okta_retention_and_unreadable() -> None:
 
         unprov, _, _ = unprovisioned_issues(session, TENANT, _World(ws_person))
         assert len(unprov) == 1
-        assert unprov[0][1].severity == "high"
         assert "Created by admin@acme.test" in unprov[0][1].item
 
-        # 2. Created by Okta API admin -> medium severity (severity=None) + "Created by Okta"
+        # 2. Created by Okta API admin -> "Created by Okta"
         okta_ev = [{
             "id": {"time": ts, "uniqueQualifier": "3"},
             "actor": {"email": "okta-sync@acme.test"},
@@ -108,7 +106,6 @@ def test_54_created_by_person_okta_retention_and_unreadable() -> None:
         }]
         ws_okta = _ws_plugin(okta_ev)
         unmanaged_okta = unmanaged_results(session, spec, now.replace(tzinfo=None), world=_World(ws_okta))
-        assert unmanaged_okta[0].severity is None
         ev_okta = [h for h in unmanaged_okta[0].hops if h.kind == "evidence"][0]
         assert ev_okta.detail.startswith("Created by Okta")
 

@@ -6,7 +6,6 @@
 #   id: workspace_license_missing
 #   kind: type
 #   short: Missing app license
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'
@@ -25,7 +24,6 @@ deny contains finding if {
 	finding := {
 		"subject": u.email,
 		"item": "active baseline user has no Workspace license assigned",
-		"severity": "high",
 		"app": "workspace",
 		"raw": {"user": u.raw, "licenses": u.licenses},
 	}

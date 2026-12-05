@@ -188,16 +188,6 @@ def legacy_group_id_candidates(
     return out
 
 
-def severity_for(region: str | None, phase: str | None, hop: HopResult) -> str:
-    if hop.status == "unk":
-        return "low"
-    if hop.status == "warn":
-        return "medium"
-    if region == "systemic" and phase == "stuck":
-        return "critical"
-    return "high"
-
-
 def kind_for(region: str | None, phase: str | None, hop: HopResult) -> str:
     if hop.status == "unk":
         return "config"

@@ -115,4 +115,4 @@ def test_gcp_uses_the_account_sign_in_on_the_group_path_only():
 def test_the_catalog_has_the_type():
     from muster.finding_types import get
     ftype = get("unused_grant")
-    assert ftype is not None and ftype.severity == "low"
+    assert ftype is not None and ftype.fix

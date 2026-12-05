@@ -122,7 +122,6 @@ def _finding_dict(
         "root_kind": f.root_kind or f.hop_kind,
         "group_id": f.group_id or f"f-{f.id}",
         "kind": f.kind,
-        "severity": f.severity,
         "status": status,
         "assignee": f.assignee,
         "note": f.note,

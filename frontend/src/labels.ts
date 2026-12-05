@@ -60,13 +60,6 @@ export const REGION: Record<string, string> = {
   },
 }
 
-export const SEVERITY: Record<string, string> = {
-  critical: 'Critical',
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
-}
-
 export const STATUS: Record<string, string> = {
   open: 'Open',
   acknowledged: 'Acknowledged',
@@ -180,7 +173,6 @@ const MAPS = {
   phase: PHASE,
   kind: FINDING_KIND,
   region: REGION,
-  severity: SEVERITY,
   status: STATUS,
   account: ACCOUNT_STATUS,
   role: ROLE,

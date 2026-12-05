@@ -9,7 +9,6 @@ above `package ...` with YAML key/value lines prefixed by `# `:
     # custom:
     #   id: my_check_id
     #   short: Short label
-    #   severity: medium
     #   step: app_state
     #   group: apps
     #   updated: 2026-12-01
@@ -49,7 +48,6 @@ class RegoCheckMeta:
     description: str
     fix: tuple[str, ...]
     updated: Any
-    severity: str | None = None
     step: str | None = None
     short: str = ""
     group: str = ""
@@ -137,7 +135,6 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
     if kind not in ("type", "access_kind"):
         raise RegoMetadataError(f"{where}: custom.kind must be 'type' or 'access_kind'")
 
-    severity = str(custom["severity"]).strip() if custom.get("severity") else None
     step = str(custom["step"]).strip() if custom.get("step") else None
     short = str(custom.get("short") or "").strip()
     group = str(custom.get("group") or "").strip()
@@ -158,7 +155,6 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
         description=description,
         fix=fix,
         updated=updated,
-        severity=severity,
         step=step,
         short=short,
         group=group,

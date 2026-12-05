@@ -6,7 +6,6 @@
 #   id: gmail_forwarding_leaver
 #   kind: type
 #   short: Leaver mailbox auto-forwarding
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'

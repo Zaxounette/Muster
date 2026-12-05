@@ -98,10 +98,8 @@ def likely_person(row: DirectoryAccount, idp_emails: set[str],
 
 
 def _issue(code: str, subject: str, item: str, *, app: str = IDP, people: tuple[str, ...] = (),
-           raw: dict[str, Any] | None = None, shown: str | None = None,
-           severity: str | None = None) -> ConfigIssue:
+           raw: dict[str, Any] | None = None, shown: str | None = None) -> ConfigIssue:
     return ConfigIssue(code=code, subject=subject[:120], item=item[:180], app=app, people=people,
-                       severity=severity,
                        raw=json.dumps(raw, default=str) if raw is not None else None, shown=shown)
 
 
@@ -224,7 +222,6 @@ def join_issues(session: Session, tenant: str) -> list[tuple[str, ConfigIssue]]:
                 f"+tag sub-address of {base_person.status} {idp_title()} user {base_person.email}",
                 app=row.app,
                 people=(base_person.external_id,),
-                severity="high",
                 raw=raw_payload,
             ))
         elif (row.app, base) in active_app_emails:
@@ -234,7 +231,6 @@ def join_issues(session: Session, tenant: str) -> list[tuple[str, ConfigIssue]]:
                 f"shadow +tag seat alongside primary account {base} in {row.app}",
                 app=row.app,
                 people=(base_person.external_id,),
-                severity="medium",
                 raw=raw_payload,
             ))
     return [(PLUGIN_ID, issue) for issue in issues]
@@ -299,7 +295,6 @@ def _dormant_active_account_issues(rows: list[DirectoryAccount], now: datetime) 
             item,
             app=row.app,
             people=(row.external_id,) if row.app == IDP else (),
-            severity="medium",
             raw=raw_obj or {"app": row.app, "id": row.external_id, "email": row.email, "status": row.status},
         ))
     return issues
@@ -399,7 +394,6 @@ def unprovisioned_issues(
             assignment = by_uid.get(idp_person.external_id) or (by_email.get(row_email) if row_email else None)
             if assignment is None:
                 item = f"active in {app_label(app)} and {idp_label()}, but not assigned to the {app_label(app)} app in {idp_label()}"
-                severity: str | None = None
                 raw: dict[str, Any] = {
                     "account": {"app": app, "id": row.external_id, "email": row.email, "name": row.name},
                     "idp_person": {"id": idp_person.external_id, "email": idp_person.email},
@@ -411,8 +405,6 @@ def unprovisioned_issues(
                         if kind in ("okta", "person"):
                             item = f"{item} · {detail}"
                             raw["create_event"] = ev_raw
-                            if kind == "person":
-                                severity = "high"
                         elif kind == "missing":
                             account_limits[(app, row.email)] = "usage_not_observed"
                         elif kind == "unreadable":
@@ -424,7 +416,6 @@ def unprovisioned_issues(
                     app=app,
                     people=(idp_person.external_id,),
                     raw=raw,
-                    severity=severity,
                 )))
             elif assignment.status != "PROVISIONED":
                 if row.email:
@@ -570,7 +561,6 @@ def rehire_inherited_access_issues(
             f"retains non-baseline groups: {', '.join(non_baseline[:5])}",
             app=row.app,
             people=(matched_idp.external_id,),
-            severity="high",
             raw={
                 "email": email,
                 "app": row.app,

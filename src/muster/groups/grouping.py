@@ -52,7 +52,6 @@ router = APIRouter(prefix="/api/v1", tags=["findings"])
 
 log = logging.getLogger(__name__)
 
-SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 # Finding types (v0.55.0): one root cause per type, one row per affected item.
 TYPED_LIFECYCLES = ("unexplained", "config")
 
@@ -213,7 +212,7 @@ def _build_group_context(
             continue
         sorted_members = sorted(
             members,
-            key=lambda pair: (SEVERITY_RANK.get(pair[0].severity, 9), -pair[0].age_minutes, pair[1].person_name),
+            key=lambda pair: (-pair[0].age_minutes, pair[1].person_name),
         )
         first, first_grant = sorted_members[0]
         root_kind = first.root_kind or first.hop_kind
@@ -465,7 +464,7 @@ def _group_dict(
     now = ctx.now
     members = sorted(
         members,
-        key=lambda pair: (SEVERITY_RANK.get(pair[0].severity, 9), -pair[0].age_minutes, pair[1].person_name),
+        key=lambda pair: (-pair[0].age_minutes, pair[1].person_name),
     )
     first, first_grant = members[0]
     root_kind = first.root_kind or first.hop_kind
@@ -503,9 +502,9 @@ def _group_dict(
 
     statuses = [_effective_status(f, now) for f, _ in members]
     assignees = sorted({f.assignee for f, _ in members if f.assignee})
-    severity = min((f.severity for f, _ in members), key=lambda s: SEVERITY_RANK.get(s, 9))
-    computed = min((f.computed_severity or f.severity for f, _ in members), key=lambda s: SEVERITY_RANK.get(s, 9))
     kind = Counter(f.kind for f, _ in members).most_common(1)[0][0]
+    type_counts = Counter(f.type_id for f, _ in members if f.type_id)
+    type_id = type_counts.most_common(1)[0][0] if type_counts else None
     incident = incidents.get(first_grant.app)
     # Per-member effective SLA (tool/step floor + user lifecycle SLA).
     member_rows: list[dict[str, Any]] = []
@@ -605,7 +604,6 @@ def _group_dict(
             "detail": row_detail,
             "hop": {"kind": f.hop_kind, "name": f.hop_name},
             "kind": f.kind,
-            "severity": f.severity,
             "status": "pending" if m_pending else status,
             "age_minutes": f.age_minutes,
             "sla_minutes": m_sla,
@@ -625,7 +623,7 @@ def _group_dict(
             ctx.spec,
             app=first_grant.app,
             step=root_kind,
-            type_id=str(first.type_id or ""),
+            type_id=str(type_id or ""),
         )
         if phase != "no_sla"
         else None
@@ -641,10 +639,10 @@ def _group_dict(
     from ..test_ids import format_test_id, test_number_for_access, test_number_for_type
     from ..titles import issue_title
 
-    ftype = finding_type(first.type_id) if first.type_id else None
+    ftype = finding_type(type_id) if type_id else None
     issue_kind = issue_of(first)
     t_num = (
-        test_number_for_type(str(first.type_id or kind), custom_code=ftype.test_id if ftype else None)
+        test_number_for_type(str(type_id or kind), custom_code=ftype.test_id if ftype else None)
         if issue_kind == "risk"
         else test_number_for_access(displayed_app, root_kind, no_baseline=all_no_baseline, kind=kind)
     )
@@ -698,9 +696,7 @@ def _group_dict(
         "phase": phase,
         "sla_minutes": sla,
         "overdue_minutes": max(overdue_values) if overdue_values else 0,
-        "severity": severity,
-        "computed_severity": computed,
-        "type_id": first.type_id,
+        "type_id": type_id,
         "status": _aggregate_status(statuses),
         "by_status": dict(Counter(statuses)),
         "assignees": assignees,

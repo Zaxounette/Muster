@@ -50,8 +50,6 @@ class GrantResult:
     person_email: str = ""
     # "active": expected = access present. "leaver": expected = access removed.
     lifecycle: str = "active"
-    # Set when the finding's severity does not come from its steps (config issues).
-    severity: str | None = None
     # Finding types (v0.55.0): results with the same key are one root cause,
     # whatever their group; each result is one affected item.
     type_key: str | None = None

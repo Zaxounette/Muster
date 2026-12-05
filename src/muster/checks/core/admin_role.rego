@@ -7,7 +7,6 @@
 #   id: admin_role
 #   kind: type
 #   short: Admin without exception
-#   severity: medium
 #   step: app_state
 #   updated: '2026-11-30'
 #   fix:
@@ -40,11 +39,6 @@ _admin_item(acc) := concat("", [_with_path(acc), " (assigned by ", acc.admin_ass
 	acc.admin_assigned_by != ""
 } else := _with_path(acc)
 
-_severity(acc) := "high" if {
-	acc.admin_direct
-} else := "low" if {
-	acc.admin_group_unsupported
-} else := ""
 
 _raw_base(acc) := {"app": acc.app, "id": acc.external_id, "email": acc.raw_email, "privilege": acc.privilege}
 
@@ -67,7 +61,6 @@ deny contains finding if {
 		"item": _admin_item(acc),
 		"people": _people(acc, input.accounts),
 		"shown": who,
-		"severity": _severity(acc),
 		"raw": _admin_raw(acc),
 	}
 }

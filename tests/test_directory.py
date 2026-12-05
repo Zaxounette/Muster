@@ -40,7 +40,7 @@ def test_directory_merges_every_connector_and_filters_findings(client):
         # Not in the IdP: an unmanaged-account finding in Baseline Watch.
         jordan = by_email(body, "jordan.pike@partner.test")
         assert jordan["flags"] == ["not_in_idp"] and jordan["person_id"] == "acct:slack:UJPIKE"
-        assert jordan["findings"]["open"] == 1 and jordan["findings"]["worst"] == "medium"
+        assert jordan["findings"]["open"] == 1
         assert jordan["product"] == "baseline" and jordan["lifecycle"] == "unmanaged"
         # 3: Jordan, the shared mailbox, and Kofi's Slack account on his old
         # email (S6: its finding is email_mismatch, not unmanaged_account).
@@ -57,8 +57,8 @@ def test_directory_merges_every_connector_and_filters_findings(client):
         # Elif's Slack account: no baseline covers it, so the directory checks the exit.
         elif_rows = client.get("/api/v1/findings", params={"person": "u-elif", "product": "leavers"}).json()
         slack = [f for f in elif_rows["findings"] if f["grant"]["app"] == "slack"]
-        assert [(f["kind"], f["severity"], f["grant"]["group"]) for f in slack] == [
-            ("retained_access", "high", "account")]  # left 20 min ago: inside the SLA
+        assert [(f["kind"], f["grant"]["group"]) for f in slack] == [
+            ("retained_access", "account")]  # left 20 min ago: inside the SLA
         # Gustavo's Slack account is deactivated: an account exit that is proven.
         session = get_session_factory()()
         try:

@@ -33,7 +33,6 @@ from ..status import incident_context
 from ..subjects import Subject
 from .grouping import (
     ISSUES_PATTERN,
-    SEVERITY_RANK,
     _build_group_context,
     _group_dict,
     _grouped,
@@ -47,7 +46,6 @@ from .grouping import (
 def list_groups(
     db: Session = Depends(get_db),
     status: str = "open",
-    severity: str | None = None,
     app: str | None = None,
     product: str = Query("baseline", pattern=PRODUCT_PATTERN),
     person: str | None = None,
@@ -76,20 +74,17 @@ def list_groups(
     # M2: the count of each tab, then the tab's own list.
     tabs = {"breaks": sum(g["issue"] == "break" for g in groups), "risks": sum(g["issue"] == "risk" for g in groups)}
     groups = [g for g in groups if issue_matches(g["issue"], issues)]
-    # Filter counts (design critique, Next 11), before severity and app.
+    # Filter counts (design critique, Next 11), before app.
     counts = {
-        "severity": dict(Counter(g["severity"] for g in groups)),
         "app": dict(Counter(g["app"] for g in groups)),
     }
-    if severity:
-        groups = [g for g in groups if g["severity"] == severity]
     if app:
         groups = [g for g in groups if g["app"] == app]
     groups.sort(key=lambda g: (
         PHASE_RANK.get(g["phase"], 9),
-        SEVERITY_RANK.get(g["severity"], 9),
         -g["blast_radius"]["affected"],
         -g["oldest_age_minutes"],
+        g["title"],
     ))
     return {
         "total": len(groups),
@@ -154,7 +149,6 @@ def _type_words(group: dict[str, Any]) -> dict[str, Any] | None:
         "title": ftype.title,
         "description": ftype.description,
         "fix": list(ftype.fix),
-        "severity": ftype.severity,
         "step": ftype.step,
         "updated": ftype.updated,
         "defined_in": defined_in,
@@ -716,8 +710,6 @@ def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
         "phase": "no_sla",
         "sla_minutes": None,
         "overdue_minutes": 0,
-        "severity": "low",
-        "computed_severity": "low",
         "type_id": t_id,
         "status": "passing",
         "by_status": {},
@@ -798,8 +790,6 @@ def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
         "lifecycle": "config",
         "phase": "no_sla",
         "sla_minutes": None,
-        "severity": ftype.severity,
-        "computed_severity": ftype.severity,
         "type_id": t_id,
         "status": status,
         "by_status": {},

@@ -61,7 +61,6 @@ def test_238_unapproved_wide_oauth_grant_flags_active_user_respects_allowlist_an
     issues = [i for i in ws.config_issues(_ctx("alice@acme.test", "bob@acme.test")) if i.code == "unapproved_wide_oauth_grant"]
     assert len(issues) == 1
     assert issues[0].subject == "Rogue Mail Sync (alice@acme.test)"
-    assert issues[0].severity == "high"
     assert "gmail.readonly" in (issues[0].item or "")
     raw = json.loads(issues[0].raw or "{}")
     assert raw["token"]["clientId"] == "rogue-app.apps.googleusercontent.com"

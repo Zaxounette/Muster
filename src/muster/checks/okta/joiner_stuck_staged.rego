@@ -6,7 +6,6 @@
 #   id: joiner_stuck_staged
 #   kind: type
 #   short: Stuck in Staged
-#   severity: medium
 #   step: idp_profile
 #   group: people
 #   updated: '2026-11-30'

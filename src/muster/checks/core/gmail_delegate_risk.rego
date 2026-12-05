@@ -6,7 +6,6 @@
 #   id: gmail_delegate_risk
 #   kind: type
 #   short: Failing mailbox delegate
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'

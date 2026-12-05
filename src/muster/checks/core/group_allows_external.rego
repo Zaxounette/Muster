@@ -5,7 +5,6 @@
 #   id: group_allows_external
 #   kind: type
 #   short: Cloud group allows outsiders
-#   severity: medium
 #   step: app_state
 #   group: rules
 #   updated: '2026-11-30'

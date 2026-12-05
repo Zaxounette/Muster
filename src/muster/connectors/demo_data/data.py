@@ -301,9 +301,9 @@ _GCP_CODES = {
 }
 
 
-def _issue(code: str, subject: str, item: str, severity: str | None = None, *, step_kind: str | None = None,
+def _issue(code: str, subject: str, item: str, *, step_kind: str | None = None,
            people: tuple[str, ...] = (), raw: str | None = None) -> ConfigIssue:
-    return ConfigIssue(code=code, subject=subject, severity=severity, step_kind=step_kind, people=people, raw=raw,
+    return ConfigIssue(code=code, subject=subject, step_kind=step_kind, people=people, raw=raw,
                        item=item, app="workspace" if code in _GOOGLE_CODES else "slack" if code in _SLACK_CODES
                        else "gcp" if code in _GCP_CODES else "idp")
 

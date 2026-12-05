@@ -1,4 +1,4 @@
-import type { FindingStatus, HopStatus, Phase, Result, Severity } from './common'
+import type { FindingStatus, HopStatus, Phase, Result } from './common'
 import type { ChangeRecord } from './settings'
 import type { TriagePhase } from './tests'
 
@@ -101,7 +101,6 @@ export interface GrantFinding {
   id: string
   group_id: string
   status: FindingStatus
-  severity: Severity
   assignee: string | null
   note: string | null
   age_minutes: number | null

@@ -175,8 +175,8 @@ class DemoDataWorld:
             issues.append(_issue(
                 "group_external_members", "jo@partner.example", "in eng-platform@acme.test · the group has a GCP binding · Google classifies the group as "
                 "external (since Q2 2026); adding more external members fails",
-                "high", raw=raw_json({"group": "eng-platform@acme.test",
-                                      "member": {"email": "jo@partner.example", "type": "USER", "role": "MEMBER"}})))
+                raw=raw_json({"group": "eng-platform@acme.test",
+                              "member": {"email": "jo@partner.example", "type": "USER", "role": "MEMBER"}})))
         if "emea-oncall" in google:
             issues.append(_issue(
                 "group_self_join", "emea-oncall@acme.test", "whoCanJoin ALL_IN_DOMAIN_CAN_JOIN",
@@ -186,7 +186,6 @@ class DemoDataWorld:
             issues.append(_issue(
                 "group_unexpected_owner", "ada.lovelace@acme.test",
                 "holds OWNER role in eng-platform@acme.test · the group has a GCP binding",
-                "high",
                 raw=raw_json({"group": "eng-platform@acme.test",
                               "member": {"email": "ada.lovelace@acme.test", "type": "USER", "role": "OWNER"}})))
         if "contractors" in google:
@@ -203,7 +202,6 @@ class DemoDataWorld:
             issues.append(_issue(
                 "group_contains_org_wide", "support-l1@acme.test",
                 "contains all-users CUSTOMER member through all-staff",
-                "high",
                 raw=raw_json({
                     "group": "support-l1@acme.test",
                     "path": ["all-staff@acme.test"],
@@ -442,52 +440,52 @@ class DemoDataWorld:
             issues.append(_issue(
                 "inactive_admin_role", "gustavo.lima@acme.test",
                 "suspended in Workspace; still holds Delegated Admin",
-                "high", people=("u-gus",), raw=raw_json({"primaryEmail": "gustavo.lima@acme.test", "suspended": True})))
+                people=("u-gus",), raw=raw_json({"primaryEmail": "gustavo.lima@acme.test", "suspended": True})))
             issues.append(_issue(
                 "break_glass_no_2sv", "breakglass@acme.test",
                 "Workspace Super Admin has 2-step verification off",
-                "high", raw=raw_json({"primaryEmail": "breakglass@acme.test", "isAdmin": True, "isEnrolledIn2Sv": False})))
+                raw=raw_json({"primaryEmail": "breakglass@acme.test", "isAdmin": True, "isEnrolledIn2Sv": False})))
             issues.append(_issue(
                 "cloud_identity_fallback", "ex.contractor@acme.test",
                 "active in Workspace while not active in Okta (retains Cloud Identity / GCP / Group access)",
-                "high", raw=raw_json({"primaryEmail": "ex.contractor@acme.test", "suspended": False})))
+                raw=raw_json({"primaryEmail": "ex.contractor@acme.test", "suspended": False})))
             issues.append(_issue(
                 "suspended_in_privileged_group", "gustavo.lima@acme.test",
                 "suspended in Workspace; still in eng-platform@acme.test",
-                "high", people=("u-gus",), raw=raw_json({"group": "eng-platform@acme.test", "suspended": True})))
+                people=("u-gus",), raw=raw_json({"group": "eng-platform@acme.test", "suspended": True})))
             issues.append(_issue(
                 "workspace_ou_mismatch", "priya.nair@acme.test",
                 "orgUnitPath /Contractors != expected /Engineering (group eng-platform@acme.test)",
-                "medium", people=("u-pri",), raw=raw_json({"orgUnitPath": "/Contractors", "expected_ou": "/Engineering"})))
+                people=("u-pri",), raw=raw_json({"orgUnitPath": "/Contractors", "expected_ou": "/Engineering"})))
             issues.append(_issue(
                 "workspace_license_missing", "priya.nair@acme.test",
                 "active baseline user has no Workspace license assigned",
-                "high", people=("u-pri",), raw=raw_json({"primaryEmail": "priya.nair@acme.test", "licenses": []})))
+                people=("u-pri",), raw=raw_json({"primaryEmail": "priya.nair@acme.test", "licenses": []})))
             issues.append(_issue(
                 "suspended_holds_license", "gustavo.lima@acme.test",
                 "suspended user still holds Workspace license (Google Workspace Enterprise)",
-                "low", people=("u-gus",), raw=raw_json({"primaryEmail": "gustavo.lima@acme.test", "suspended": True})))
+                people=("u-gus",), raw=raw_json({"primaryEmail": "gustavo.lima@acme.test", "suspended": True})))
             issues.append(_issue(
                 "hidden_gal_unmanaged", "ghost.admin@acme.test",
                 "active unmanaged or leaver account is hidden from the Global Address List",
-                "medium", raw=raw_json({"primaryEmail": "ghost.admin@acme.test", "includeInGlobalAddressList": False})))
+                raw=raw_json({"primaryEmail": "ghost.admin@acme.test", "includeInGlobalAddressList": False})))
             issues.append(_issue(
                 "admin_waiver_stale_after_move", "priya.nair@acme.test",
                 "waiver 'On-call admin' granted with department Engineering -> now Sales",
-                "high", people=("u-pri",), raw=raw_json({"snapshot": {"department": "Engineering"}, "current": {"department": "Sales"}})))
+                people=("u-pri",), raw=raw_json({"snapshot": {"department": "Engineering"}, "current": {"department": "Sales"}})))
             issues.append(_issue(
                 "direct_app_assignment", "priya.nair@acme.test",
                 "direct (scope=USER) assignment on Okta app 0oa-ws survives role/department moves",
-                "medium", people=("u-pri",), raw=raw_json({"scope": "USER", "id": "u-pri"})))
+                people=("u-pri",), raw=raw_json({"scope": "USER", "id": "u-pri"})))
             issues.append(_issue(
                 "waived_leaver_excess_access", "gustavo.lima@acme.test",
                 "waived leaver still holds 1 group, Delegated Admin",
-                "high", people=("u-gus",), raw=raw_json({"email": "gustavo.lima@acme.test", "groups": ["eng-platform"]})))
+                people=("u-gus",), raw=raw_json({"email": "gustavo.lima@acme.test", "groups": ["eng-platform"]})))
             # #236: dormant active account outside baselines.
             issues.append(_issue(
                 "dormant_active_account", "idp account svc-legacy-test@acme.test",
                 "never signed in; created 2024-03-04 (>90 days ago)",
-                "medium", step_kind="idp_profile",
+                step_kind="idp_profile",
                 raw=raw_json({"id": "u-legacy-test", "email": "svc-legacy-test@acme.test",
                               "status": "ACTIVE", "created": "2024-03-04T09:00:00.000Z", "lastLogin": None})))
             # #248: GCP IAM binding open to allUsers / allAuthenticatedUsers past baselines.
@@ -495,7 +493,6 @@ class DemoDataWorld:
                 "gcp_public_iam_binding",
                 "allAuthenticatedUsers · roles/viewer on projects/acme-shared-data",
                 "role roles/viewer on projects/acme-shared-data",
-                "high",
                 raw=raw_json({
                     "resource": "//cloudresourcemanager.googleapis.com/projects/acme-shared-data",
                     "role": "roles/viewer",
@@ -538,14 +535,12 @@ class DemoDataWorld:
             issues.append(_issue(
                 "oauth_token_leaver", "elif.demir@acme.test",
                 "1 active OAuth grant (Zoom) on suspended account",
-                "high",
                 raw=raw_json({"user": "elif.demir@acme.test", "status": "suspended",
                               "tokens": [{"clientId": "zoom-oauth-client", "displayText": "Zoom",
                                           "scopes": ["https://www.googleapis.com/auth/calendar"]}]})))
             issues.append(_issue(
                 "oauth_high_privilege_grant", "Legacy Mail Sync (10884422-legacy-dwd)",
                 "authorizing owner elif.demir@acme.test is not active · scopes: mail.google.com, drive",
-                "high",
                 raw=raw_json({"clientId": "10884422-legacy-dwd", "displayText": "Legacy Mail Sync",
                               "owner": "elif.demir@acme.test",
                               "scopes": ["https://mail.google.com/", "https://www.googleapis.com/auth/drive"]})))
@@ -553,33 +548,33 @@ class DemoDataWorld:
             issues.append(_issue(
                 "app_user_sync_error", "priya.nair@acme.test (workspace)",
                 "OUT_OF_SYNC: Google Workspace license quota exceeded",
-                "high", step_kind="push",
+                step_kind="push",
                 raw=raw_json({"app": "workspace", "id": "u-priya", "syncState": "OUT_OF_SYNC",
                               "statusMessage": "Google Workspace license quota exceeded"})))
             issues.append(_issue(
                 "provisioning_admin_broken", "okta-sync-admin@acme.test",
                 "provisioning admin account is suspended in Workspace",
-                "high", step_kind="push",
+                step_kind="push",
                 raw=raw_json({"primaryEmail": "okta-sync-admin@acme.test", "suspended": True})))
             # #220: orphaned Okta SSWS API token.
             issues.append(_issue(
                 "orphaned_api_token", "Legacy SCIM Sync Token",
                 "creator elif.demir@acme.test is suspended",
-                "high", step_kind="idp_profile",
+                step_kind="idp_profile",
                 raw=raw_json({"token": {"id": "00T-legacy-1", "name": "Legacy SCIM Sync Token",
                                         "userId": "u-elif"}, "user": {"id": "u-elif", "status": "suspended"}})))
             # #234: active inbound Identity Provider in Okta.
             issues.append(_issue(
                 "unknown_inbound_idp", "External Partner SAML IdP",
                 "active SAML2 inbound Identity Provider",
-                "high", step_kind="idp_profile",
+                step_kind="idp_profile",
                 raw=raw_json({"id": "0oa-idp-1", "name": "External Partner SAML IdP",
                               "type": "SAML2", "status": "ACTIVE"})))
             # #235: dormant or unrotated service credential.
             issues.append(_issue(
                 "dormant_service_credential", "key ci-deploy@acme-prod.iam.gserviceaccount.com · k-old-1",
                 "in acme-prod; user-managed key is 240d old (over 180d)",
-                "high", step_kind="app_state",
+                step_kind="app_state",
                 raw=raw_json({"project": "acme-prod", "key": {
                     "name": "projects/acme-prod/serviceAccounts/ci-deploy@acme-prod.iam.gserviceaccount.com/keys/k-old-1",
                     "keyType": "USER_MANAGED",
@@ -588,32 +583,32 @@ class DemoDataWorld:
             issues.append(_issue(
                 "gcp_broad_sa_impersonation", "user:nora.becker@acme.test · roles/iam.serviceAccountTokenCreator on projects/acme-prod",
                 "broad service account impersonation role roles/iam.serviceAccountTokenCreator on projects/acme-prod",
-                "high", step_kind="app_state",
+                step_kind="app_state",
                 raw=raw_json({"resource": "//cloudresourcemanager.googleapis.com/projects/acme-prod",
                               "role": "roles/iam.serviceAccountTokenCreator", "member": "user:nora.becker@acme.test"})))
             issues.append(_issue(
                 "gcp_external_iam_principal", "user:contractor@partner.test · roles/viewer on projects/acme-prod",
                 "external principal outside acme.test with roles/viewer on projects/acme-prod",
-                "high", step_kind="app_state",
+                step_kind="app_state",
                 raw=raw_json({"resource": "//cloudresourcemanager.googleapis.com/projects/acme-prod",
                               "role": "roles/viewer", "member": "user:contractor@partner.test"})))
             # #258: privileged default SA, custom role escalation, standing Owner/Editor.
             issues.append(_issue(
                 "gcp_default_sa_privileged", "serviceAccount:123456-compute@developer.gserviceaccount.com · roles/editor on projects/acme-prod",
                 "users who can launch workloads or actAs in projects/acme-prod inherit roles/editor past their baseline — root cause: default service account holds roles/editor",
-                "high", step_kind="app_state",
+                step_kind="app_state",
                 raw=raw_json({"resource": "//cloudresourcemanager.googleapis.com/projects/acme-prod",
                               "role": "roles/editor", "member": "serviceAccount:123456-compute@developer.gserviceaccount.com"})))
             issues.append(_issue(
                 "gcp_custom_role_escalation", "projects/acme-prod/roles/deployHelper on projects/acme-prod",
                 "bound custom role includes iam.serviceAccounts.actAs, allowing users to escalate past their baseline",
-                "high", step_kind="app_state",
+                step_kind="app_state",
                 raw=raw_json({"resource": "//cloudresourcemanager.googleapis.com/projects/acme-prod",
                               "role": "projects/acme-prod/roles/deployHelper", "permissions": ["iam.serviceAccounts.actAs"]})))
             issues.append(_issue(
                 "gcp_primitive_owner_editor_binding", "user:nora.becker@acme.test · roles/owner on projects/acme-prod",
                 "standing roles/owner on projects/acme-prod can modify IAM policies outside the identity provider and baselines",
-                "high", step_kind="app_state",
+                step_kind="app_state",
                 raw=raw_json({"resource": "//cloudresourcemanager.googleapis.com/projects/acme-prod",
                               "role": "roles/owner", "member": "user:nora.becker@acme.test"})))
             # #259: service account resource IAM and BigQuery dataset ACL risks.
@@ -621,14 +616,14 @@ class DemoDataWorld:
                 "gcp_sa_resource_iam_risk",
                 "elif.demir@acme.test via eng-platform@acme.test · ci@acme-prod.iam.gserviceaccount.com",
                 "path ci@acme-prod.iam.gserviceaccount.com -> eng-platform@acme.test -> elif.demir@acme.test (roles/iam.serviceAccountTokenCreator): member is not active in IdP",
-                "high", step_kind="app_state",
+                step_kind="app_state",
                 raw=raw_json({"serviceAccount": "ci@acme-prod.iam.gserviceaccount.com",
                               "role": "roles/iam.serviceAccountTokenCreator", "member": "group:eng-platform@acme.test"})))
             issues.append(_issue(
                 "gcp_bigquery_dataset_iam_risk",
                 "allAuthenticatedUsers · acme-prod.analytics",
                 "allAuthenticatedUsers has READER on BigQuery dataset acme-prod.analytics",
-                "high", step_kind="app_state",
+                step_kind="app_state",
                 raw=raw_json({"project": "acme-prod", "dataset": "analytics",
                               "access": {"specialGroup": "allAuthenticatedUsers", "role": "READER"}})))
             # #265: domain-wide IAM binding and wildcard principalSet binding.
@@ -636,14 +631,14 @@ class DemoDataWorld:
                 "gcp_domain_wide_iam_binding",
                 "domain:acme.test · roles/viewer on projects/acme-prod",
                 "every account in acme.test (including movers, contractors, and fallback accounts) can reach roles/viewer on projects/acme-prod outside baselines",
-                "high", step_kind="app_state",
+                step_kind="app_state",
                 raw=raw_json({"resource": "//cloudresourcemanager.googleapis.com/projects/acme-prod",
                               "role": "roles/viewer", "member": "domain:acme.test"})))
             issues.append(_issue(
                 "gcp_broad_principalset_wildcard",
                 "principalSet://iam.googleapis.com/locations/global/workforcePools/okta-pool/* · roles/viewer on projects/acme-prod",
                 "wildcard principalSet://iam.googleapis.com/locations/global/workforcePools/okta-pool/* grants roles/viewer on projects/acme-prod to every identity in the pool, bypassing group-scoped baselines",
-                "high", step_kind="app_state",
+                step_kind="app_state",
                 raw=raw_json({"resource": "//cloudresourcemanager.googleapis.com/projects/acme-prod",
                               "role": "roles/viewer",
                               "member": "principalSet://iam.googleapis.com/locations/global/workforcePools/okta-pool/*"})))

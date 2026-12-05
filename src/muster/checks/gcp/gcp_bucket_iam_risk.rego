@@ -6,7 +6,6 @@
 #   id: gcp_bucket_iam_risk
 #   kind: type
 #   short: GCS bucket IAM risk
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-29'
 #   fix:
@@ -40,7 +39,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [b.member, " · gs://", b.bucket]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", [b.member, " has ", b.role, " on gs://", b.bucket]),
 		"raw": b.raw,
@@ -53,7 +51,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", ["user:", b.user_email, " · gs://", b.bucket]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["direct user ", b.user_email, " (", _user_note(b.user_email), ") has ", b.role, " on gs://", b.bucket]),
 		"raw": b.raw,
@@ -69,7 +66,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [m_email, " via ", b.group_email, " · gs://", b.bucket]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["path ", path, " (", b.role, "): member is not active in IdP"]),
 		"raw": object.union(b.raw, {"path": path}),

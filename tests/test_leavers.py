@@ -56,7 +56,7 @@ def test_exit_checks_and_retained_access(client, clean):
         assert slack.lifecycle == "leaver" and slack.expected == "removed"
         assert slack.result == "drifted" and slack.phase == "stuck"  # left 3 h ago, SLA 60 min
         finding = session.scalars(select(Finding).where(Finding.grant_id == MARCO_SLACK)).one()
-        assert finding.kind == "retained_access" and finding.severity == "critical"
+        assert finding.kind == "retained_access"
         # Okta still lists Marco in the group: noted, not a verdict.
         idp = next(h for h in slack.hops if h.kind == "idp_group")
         assert idp.status == "ok" and "Reactivation" in (idp.note or "")
@@ -68,7 +68,7 @@ def test_exit_checks_and_retained_access(client, clean):
         elif_gcp = grant(session, ELIF_GCP)
         assert elif_gcp.result == "drifted" and elif_gcp.phase == "transient"  # left 20 min ago
         f = session.scalars(select(Finding).where(Finding.grant_id == ELIF_GCP)).one()
-        assert f.kind == "retained_access" and f.severity == "high"
+        assert f.kind == "retained_access"
         assert grant(session, ELIF_FED).result == "conformant"
         assert grant(session, GUS_FED).result == "conformant"
     finally:
@@ -83,7 +83,7 @@ def test_exit_checks_and_retained_access(client, clean):
     overview = client.get("/api/v1/overview", params={"product": "leavers"}).json()
     # 6 baseline exits, plus 3 account exits from the directory (Elif's and
     # Gustavo's app accounts that no baseline covers).
-    assert overview["grants"]["total"] == 9 and overview["findings"]["by_severity"]["critical"] == 1
+    assert overview["grants"]["total"] == 9 and overview["findings"]["open"] >= 1
     # Access only (M1): 26 joiner grants, plus Nora (a scripted mover) as a
     # Finance joiner. The 20 other rows of earlier versions (accounts outside
     # Okta, S1 to S10, D2 and A2 checks) are risks, not access.

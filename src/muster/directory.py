@@ -45,7 +45,6 @@ router = APIRouter(prefix="/api/v1", tags=["directory"])
 IDP = "idp"
 ACTIVE = "active"
 ACCOUNT = "account"
-SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
 # -- refresh ------------------------------------------------------------------------
@@ -231,15 +230,12 @@ def unmanaged_results(session: Session, spec: Spec, now: datetime,
             HopResult("app_presence", f"{row.app.title()} account", "ok",
                       f"account {row.external_id} is active", _read_at(row), raw=row.raw),
         ]
-        severity: str | None = None
         if callable(creator_fn) and row.email:
             creator = creator_fn(row.app, row.email)
             if creator is not None:
                 kind, detail, _when, ev_raw = creator
                 if kind in ("okta", "person"):
                     hops.append(HopResult("evidence", "Created by", "ok", detail, "audit log", raw=ev_raw))
-                    if kind == "person":
-                        severity = "high"
                 elif kind == "missing":
                     hops.append(HopResult("evidence", "Created by", "unk", detail, "audit log",
                                           proof_limit="usage_not_observed"))
@@ -252,7 +248,7 @@ def unmanaged_results(session: Session, spec: Spec, now: datetime,
             person_email=row.email, app=row.app, group=ACCOUNT, chain=f"{row.app} account",
             result="drifted", phase=None, region=None, verification="app_presence",
             expected=f"known to {the_idp()}", actual=f"not in {the_idp()}", age_minutes=0,
-            hops=tuple(hops), lifecycle="unmanaged", severity=severity,
+            hops=tuple(hops), lifecycle="unmanaged",
         ))
     return results
 
@@ -278,7 +274,7 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
             "key": key, "name": "", "email": "", "person_id": None, "idp_status": None,
             "accounts": [], "rows": [], "lifecycles": set(), "grants": 0,
             "findings": {
-                "open": 0, "worst": None, "baseline": 0, "leavers": 0,
+                "open": 0, "baseline": 0, "leavers": 0,
                 "lifecycle_past_sla": 0, "lifecycle_inside_sla": 0, "risks": 0,
             },
         })
@@ -328,7 +324,7 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
     from .subjects import finding_rows
 
     open_rows = finding_rows(db, tenant, Finding.status == "open")
-    for finding, grant in open_rows:
+    for _finding, grant in open_rows:
         if not_a_person(grant):
             continue
         item = entry(key_for(grant.person_id, grant.person_email))
@@ -342,8 +338,6 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
                 counts["lifecycle_inside_sla"] += 1
         else:
             counts["risks"] += 1
-        if counts["worst"] is None or SEVERITY_RANK.get(finding.severity, 9) < SEVERITY_RANK.get(counts["worst"], 9):
-            counts["worst"] = finding.severity
 
     for item in people.values():
         apps = [a for a in item["accounts"] if a["app"] != IDP]

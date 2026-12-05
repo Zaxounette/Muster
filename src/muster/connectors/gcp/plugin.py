@@ -1305,7 +1305,6 @@ def sa_key_age_issues(
             code="dormant_service_credential",
             subject=f"key {key.get('serviceAccount')} · {key_id[:8]}",
             app="gcp",
-            severity="high",
             step_kind="app_state",
             item=f"in {project}; user-managed key is {age_days}d old (over {max_age_days}d)",
             raw=raw_json({"project": project, "key": key}),

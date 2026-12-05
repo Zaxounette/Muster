@@ -65,7 +65,6 @@ from .helpers import (
     finding_id,
     kind_for,
     root_group_id,
-    severity_for,
 )
 
 log = logging.getLogger("muster.service")
@@ -471,24 +470,16 @@ def _reconcile_locked(
                 finding.root_kind = culprit.caused_by or culprit.kind
                 finding.group_id = root_group_id(spec.tenant, result, finding.root_kind)
                 finding.kind = kind_for(result.region, phase, culprit)
-                finding.severity = severity_for(result.region, phase, culprit)
                 if leaver and culprit.status in ("drift", "warn"):
                     finding.kind = "retained_access"
-                    finding.severity = "critical" if phase == "stuck" else "high"
                 if result.lifecycle == "unmanaged":
                     finding.kind = "unmanaged_account"
-                    finding.severity = "medium"
                 if result.lifecycle == UNEXPLAINED:
                     finding.kind = "unexplained_member"
-                    finding.severity = "medium"
                 if result.lifecycle == CONFIG:
                     finding.kind = "directory_config"
-                if result.severity:
-                    finding.severity = result.severity
                 if mover and culprit.status in ("drift", "warn"):
                     finding.kind = "stale_access"
-                    finding.severity = "high" if phase == "stuck" else "medium"
-                finding.computed_severity = finding.severity
                 finding.type_id = (result.type_key.rsplit("|", 1)[-1] if result.type_key and result.lifecycle == CONFIG
                                    else "unexplained_member" if result.lifecycle == UNEXPLAINED else finding.kind)
                 finding.age_minutes = age

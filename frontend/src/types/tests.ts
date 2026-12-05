@@ -1,4 +1,4 @@
-import type { FindingStatus, HopStatus, IssueTab, Product, Severity, VendorIncident } from './common'
+import type { FindingStatus, HopStatus, IssueTab, Product, VendorIncident } from './common'
 import type { GrantSummary } from './access'
 import type { ChangeRecord } from './settings'
 
@@ -53,7 +53,6 @@ export interface Finding {
   root_kind: string
   group_id: string
   kind: string
-  severity: Severity
   status: FindingStatus | 'passing' | 'deactivated'
   assignee: string | null
   note: string | null
@@ -64,9 +63,8 @@ export interface Finding {
   vendor_incident: VendorIncident | null
 }
 
-/** Filter counts, before the severity and app filters. */
+/** Filter counts, before the app filter. */
 export interface FilterCounts {
-  severity: Record<string, number>
   app: Record<string, number>
 }
 
@@ -81,7 +79,6 @@ export interface FindingFilters {
   /** M8: active or mover breaks (Issues' lifecycle filter); risks have none. */
   lifecycle?: 'active' | 'mover' | 'all'
   status: string
-  severity: string
   kind: string
   app: string
   product?: Product
@@ -109,7 +106,6 @@ export interface FindingGroupMember {
   detail?: string | null
   hop: { kind: string; name: string }
   kind: string
-  severity: Severity
   status: FindingStatus | 'pending' | 'passing' | 'deactivated'
   age_minutes: number
   sla_minutes?: number | null
@@ -215,7 +211,6 @@ export interface FindingGroup {
   line?: string
   /** M2: a break (access) or a risk. */
   issue?: 'break' | 'risk'
-  computed_severity?: Severity
   type_id?: string | null
   /** S3 (v0.61.0): tickets and messages where the team handles this root cause. */
   links?: RemediationLinkView[]
@@ -226,7 +221,6 @@ export interface FindingGroup {
     title: string
     description: string
     fix: string[]
-    severity: string | null
     step?: string | null
     updated?: string
     defined_in?: string
@@ -254,7 +248,6 @@ export interface FindingGroup {
   baseline_id: string
   chain: string
   kind: string
-  severity: Severity
   status: FindingStatus | 'passing' | 'deactivated'
   by_status: Record<string, number>
   assignees: string[]
@@ -296,8 +289,6 @@ export interface FindingTypeView {
   title: string
   description: string
   fix: string[]
-  /** The default; null for an access kind (computed for each finding). */
-  severity: string | null
   step: string | null
   /** The date its words last changed (YYYY-MM-DD). */
   updated: string
@@ -322,7 +313,7 @@ export interface FindingTypeDetail extends FindingTypeView {
     root_cause_count: number
     first_seen: string | null
     last_seen: string | null
-    root_causes: { id: string; group: string; app: string; affected: number; severity: string; product: 'baseline' | 'leavers' }[]
+    root_causes: { id: string; group: string; app: string; affected: number; product: 'baseline' | 'leavers' }[]
   }
   history: { at: string; actor: string; action: string; from: string | null; to: string | null; reason: string | null }[]
 }

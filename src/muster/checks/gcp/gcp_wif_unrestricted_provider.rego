@@ -7,7 +7,6 @@
 #   id: gcp_wif_unrestricted_provider
 #   kind: type
 #   short: Empty WIF attributeCondition
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-28'
 #   fix:
@@ -25,7 +24,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [p.provider_name, " (", p.pool_kind, " pool ", p.pool_id, ")"]),
-		"severity": "high",
 		"item": concat("", ["Muster cannot prove this federated GCP role is limited to baseline users — root cause: empty attributeCondition on ", p.pool_kind, " pool ", p.pool_id, " provider ", p.provider_id]),
 		"raw": p.raw,
 	}

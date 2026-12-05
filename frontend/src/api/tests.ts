@@ -38,7 +38,6 @@ export const testsApi = {
   findings: (
     params: {
       status?: string
-      severity?: string
       kind?: string
       app?: string
       product?: Product
@@ -76,7 +75,6 @@ export const testsApi = {
   findingGroups: (
     params: {
       status?: string
-      severity?: string
       app?: string
       product?: Product
       person?: string

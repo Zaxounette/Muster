@@ -42,7 +42,7 @@ def test_near_the_limit():
     issues = exclusion_issues([_rule("big", ["00g-eng"], [f"00u-{n}" for n in range(95)])],
                               {"00g-eng": "eng-platform"}, PEOPLE)
     limit = [i for i in issues if i.code == "rule_exclusion_limit"]
-    assert len(limit) == 1 and limit[0].item == "95 of 100 excluded people" and limit[0].severity == "low"
+    assert len(limit) == 1 and limit[0].item == "95 of 100 excluded people"
     assert not exclusion_issues([_rule("small", ["00g-eng"], [f"00u-{n}" for n in range(89)])],
                                 {"00g-eng": "eng-platform"}, PEOPLE)
 

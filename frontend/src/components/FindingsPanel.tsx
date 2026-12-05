@@ -452,7 +452,6 @@ export function FindingsPanel({
                     >
                       <td>
                         <div className="test-title-row">
-                          {row.display_id && <span className="test-id">{row.display_id}</span>}
                           <a
                             href={detailHref(row)}
                             className="link-btn row-title"

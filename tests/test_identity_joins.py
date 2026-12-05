@@ -59,7 +59,6 @@ def test_join_issues_from_the_directory():
         dup = found[("duplicate_app_accounts", "slack accounts ana.silva@acme.com")]
         assert dup.people == ("u1",) and dup.item == "2 active accounts: S1, S2"
         assert found[("duplicate_people", "name Sam Lee")].people == ("u2", "u3")
-        assert all(i.severity is None for i in issues)  # the type's default
 
         # No IdP read yet: nothing to join against.
         session.execute(delete(DirectoryAccount).where(DirectoryAccount.tenant == TENANT, DirectoryAccount.app == "idp"))

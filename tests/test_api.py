@@ -58,8 +58,8 @@ def test_failing_hops_carry_root_cause_links(client):
 
 
 def test_findings_filters(client):
-    critical = client.get("/api/v1/findings", params={"severity": "critical"}).json()
-    assert critical["total"] == 5  # maya/lena/omar/kofi (mapping miss) and dan (partial push)
+    systemic = client.get("/api/v1/findings", params={"kind": "systemic"}).json()
+    assert systemic["total"] == 6
 
     slack = client.get("/api/v1/findings", params={"app": "slack"}).json()
     assert slack["total"] == 1  # priya (deleted user); yui is a plan gap, not a finding

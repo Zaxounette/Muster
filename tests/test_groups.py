@@ -44,7 +44,6 @@ def test_one_broken_push_is_one_group_with_blast_radius(client):
     assert group["root"]["name"]
     assert "replay" in (group["root"]["note"] or "")
     assert {i["kind"] for i in group["impacted"]} == {"app_state", "group_expansion"}
-    assert group["severity"] == "critical"
     # Ana is in flight, not stranded by the push: she stays her own group.
     assert "Ana Silva" not in people
 

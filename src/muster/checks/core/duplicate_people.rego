@@ -6,7 +6,6 @@
 #   id: duplicate_people
 #   kind: type
 #   short: Two users with one name
-#   severity: low
 #   step: idp_profile
 #   updated: '2026-11-30'
 #   fix:

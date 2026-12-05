@@ -6,7 +6,6 @@
 #   id: rule_targets
 #   kind: type
 #   short: Rule near target limit
-#   severity: low
 #   step: rule
 #   group: limits
 #   updated: '2026-12-01'
@@ -23,7 +22,6 @@ deny contains finding if {
 		"app": "idp",
 		"subject": concat("", ["rule ", rule.name]),
 		"item": concat("", [format_int(rule.target_count, 10), " of ", format_int(input.target_limit, 10), " target groups"]),
-		"severity": "low",
 		"raw": rule.raw,
 	}
 }

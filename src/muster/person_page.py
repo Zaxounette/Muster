@@ -120,7 +120,7 @@ def person_story(db: Session, person_id: str | None) -> dict[str, Any]:
     for f, r in sorted(rows, key=lambda fr: fr[0].first_seen):
         risks.append({
             "finding_id": f.id, "issue_id": f.group_id or f"f-{f.id}", "app": r.app, "label": r.label,
-            "step": f.hop_name, "severity": f.severity, "first_seen": _iso(f.first_seen),
+            "step": f.hop_name, "first_seen": _iso(f.first_seen),
         })
     since = max((g.lifecycle_since for g in grants
                  if g.lifecycle in ("mover", "leaver") and g.lifecycle_since), default=None)

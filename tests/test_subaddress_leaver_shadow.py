@@ -47,7 +47,6 @@ def test_leaver_subaddress_shadow_account_flagged_with_raw(session) -> None:
     assert len(issues) == 1
     issue = issues[0]
     assert issue.app == "slack"
-    assert issue.severity == "high"
     assert issue.subject == "slack account alice+slack@acme.test"
     assert "deprovisioned" in issue.item and "alice@acme.test" in issue.item
     payload = json.loads(issue.raw or "{}")
@@ -73,7 +72,6 @@ def test_active_duplicate_subaddress_shadow_seat_flagged(session) -> None:
 
     issues = [i for _, i in join_issues(session, TENANT) if i.code == "subaddress_leaver_shadow"]
     assert len(issues) == 1
-    assert issues[0].severity == "medium"
     assert "shadow +tag seat" in issues[0].item
     assert "bob@acme.test" in issues[0].item
 

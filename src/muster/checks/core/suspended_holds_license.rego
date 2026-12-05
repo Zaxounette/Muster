@@ -6,7 +6,6 @@
 #   id: suspended_holds_license
 #   kind: type
 #   short: Suspended holds license
-#   severity: low
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'
@@ -24,7 +23,6 @@ deny contains finding if {
 	finding := {
 		"subject": u.email,
 		"item": concat("", ["suspended user still holds Workspace license (", u.skus, ")"]),
-		"severity": "low",
 		"app": "workspace",
 		"raw": {"user": u.raw, "licenses": u.licenses},
 	}

@@ -6,7 +6,6 @@
 #   id: mapping_group_expression
 #   kind: type
 #   short: Mapping reads groups
-#   severity: medium
 #   step: idp_profile
 #   updated: '2026-12-01'
 #   fix:
@@ -27,7 +26,6 @@ deny contains finding if {
 		"app": "idp",
 		"subject": concat("", ["mapping ", m.source, " to ", m.target]),
 		"item": concat("", ["properties: ", concat(", ", risky)]),
-		"severity": "medium",
 		"step_kind": "idp_profile",
 		"raw": m.raw,
 	}

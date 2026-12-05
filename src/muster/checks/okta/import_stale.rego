@@ -7,7 +7,6 @@
 #   id: import_stale
 #   kind: type
 #   short: Import stale
-#   severity: medium
 #   step: idp_profile
 #   updated: '2026-11-30'
 #   fix:

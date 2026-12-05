@@ -7,7 +7,6 @@
 #   id: gcp_public_iam_binding
 #   kind: type
 #   short: Public IAM binding
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-28'
 #   fix:
@@ -28,7 +27,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [b.member, " · ", b.role, " on ", b.scope]),
-		"severity": "high",
 		"item": concat("", ["role ", b.role, " on ", b.scope, b.cond_suffix]),
 		"raw": b.raw,
 	}

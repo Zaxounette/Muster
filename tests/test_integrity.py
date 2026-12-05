@@ -55,11 +55,11 @@ def test_config_issues_become_findings_and_a_failed_read_keeps_them():
             select(Finding, Risk).join(Risk, Risk.id == Finding.risk_id)
             .where(Finding.status == "open", Finding.kind.in_(("directory_config", "unexplained_member")))
         ).all()
-        found = {(f.kind, g.person_name, f.severity) for f, g in rows}
-        assert ("unexplained_member", "Ines Moreau", "medium") in found
-        assert ("directory_config", "Yui Tanaka", "high") in found  # user type without `region`
+        found = {(f.kind, g.person_name) for f, g in rows}
+        assert ("unexplained_member", "Ines Moreau") in found
+        assert ("directory_config", "Yui Tanaka") in found  # user type without `region`
         assert any(
-            f.kind == "directory_config" and f.severity == "medium" and "mapping Okta to Slack" in f"{g.person_name} {g.actual or ''}"
+            f.kind == "directory_config" and "mapping Okta to Slack" in f"{g.person_name} {g.actual or ''}"
             for f, g in rows
         )
         assert all(g.phase is None for _, g in rows)  # no SLA for these kinds
@@ -139,10 +139,10 @@ def test_okta_reads_types_rules_and_mappings():
         attributes=frozenset({"department", "jobLevel"}), groups=frozenset({"g1"})))}
 
     custom = issues["custom_type_attribute"]
-    assert custom.subject == "user type Contractor" and custom.people == ("00u2",) and custom.severity == "high"
+    assert custom.subject == "user type Contractor" and custom.people == ("00u2",)
     assert custom.item == "no jobLevel, region (rules: emea)"
-    assert issues["rule_invalid"].subject == "rule broken" and issues["rule_invalid"].severity == "high"
-    assert issues["rule_cascade"].subject == "rule nested" and issues["rule_cascade"].severity == "low"
+    assert issues["rule_invalid"].subject == "rule broken"
+    assert issues["rule_cascade"].subject == "rule nested"
     mapping = issues["mapping_group_expression"]
     assert mapping.subject == "mapping Okta to Slack" and mapping.item == "properties: title"
     # Issues carry ids and items only; the words come from the catalogs.
@@ -193,11 +193,11 @@ def test_external_members_need_only_the_read_only_scopes():
         ("workspace", "auto", "emea-oncall"), ("gcp", "federation", "fin-analysts")}))
     issues = _workspace(_google_handler(seen), settings=False).config_issues(context)
     # One row per external account or external nested group; the group and its GCP binding are the row's specifics.
-    assert [(i.code, i.subject, i.item, i.severity, i.app) for i in issues] == [
+    assert [(i.code, i.subject, i.item, i.app) for i in issues] == [
         ("group_external_members", "jo@partner.example",
-         "in eng-platform@acme.test · the group has a GCP binding · Google classifies the group as external (since Q2 2026); adding more external members fails", "high", "workspace"),
+         "in eng-platform@acme.test · the group has a GCP binding · Google classifies the group as external (since Q2 2026); adding more external members fails", "workspace"),
         ("group_external_members", "nested@partner.example",
-         "external group in eng-platform@acme.test · the group has a GCP binding · Google classifies the group as external (since Q2 2026); adding more external members fails", "high", "workspace"),
+         "external group in eng-platform@acme.test · the group has a GCP binding · Google classifies the group as external (since Q2 2026); adding more external members fails", "workspace"),
     ]
     assert not any(r.url.path.startswith("/groups/v1/") for r in seen)  # settings not read when off
     assert not any("fin-analysts" in r.url.path for r in seen)  # federation groups are IdP groups
@@ -208,9 +208,9 @@ def test_group_settings_are_opt_in_and_flag_open_joins():
     context = ConfigAuditContext(attributes=frozenset(), groups=frozenset(), grants=frozenset({
         ("gcp", "group", "eng-platform"), ("workspace", "auto", "emea-oncall")}))
     issues = {(i.code, i.subject): i for i in _workspace(_google_handler(seen), settings=True).config_issues(context)}
-    assert issues[("group_self_join", "eng-platform@acme.test")].severity == "high"
-    assert issues[("group_self_join", "emea-oncall@acme.test")].severity is None  # the type's default
-    assert issues[("group_allows_external", "eng-platform@acme.test")].severity is None
+    assert ("group_self_join", "eng-platform@acme.test") in issues
+    assert ("group_self_join", "emea-oncall@acme.test") in issues
+    assert ("group_allows_external", "eng-platform@acme.test") in issues
     assert ("group_allows_external", "emea-oncall@acme.test") not in issues  # no GCP binding
     assert issues[("group_external_members", "jo@partner.example")].item.startswith(
         "in eng-platform@acme.test · the group has a GCP binding")
@@ -287,7 +287,7 @@ def test_a_bad_catalog_stops_the_start(tmp_path):
 
     good = tmp_path / "good.yaml"
     good.write_text("types:\n  demo_type:\n    title: Demo things\n    description: A demo.\n"
-                    "    fix: [Fix it.]\n    severity: low\n    step: rule\n    updated: 2026-11-16\n", encoding="utf-8")
+                    "    fix: [Fix it.]\n    step: rule\n    updated: 2026-11-16\n", encoding="utf-8")
     assert "demo_type" in build_catalog({"demo": _spec(finding_catalog=str(good), finding_types=("demo_type",))})
 
     with pytest.raises(CatalogError, match="no catalog defines"):
@@ -298,12 +298,12 @@ def test_a_bad_catalog_stops_the_start(tmp_path):
         build_catalog({"demo": _spec(finding_catalog=str(dup))})
     with pytest.raises(CatalogError, match="has no fix"):
         bad = tmp_path / "bad.yaml"
-        bad.write_text("types:\n  x:\n    title: X\n    description: X.\n    severity: low\n    step: rule\n"
+        bad.write_text("types:\n  x:\n    title: X\n    description: X.\n    step: rule\n"
                        "    updated: 2026-11-16\n", encoding="utf-8")
         build_catalog({"demo": _spec(finding_catalog=str(bad))})
-    with pytest.raises(CatalogError, match="severity must be"):
-        bad = tmp_path / "sev.yaml"
-        bad.write_text(good.read_text(encoding="utf-8").replace("severity: low", "severity: urgent"), encoding="utf-8")
+    with pytest.raises(CatalogError, match="step must be"):
+        bad = tmp_path / "step.yaml"
+        bad.write_text(good.read_text(encoding="utf-8").replace("step: rule", "step: bogus"), encoding="utf-8")
         build_catalog({"demo": _spec(finding_catalog=str(bad))})
 
 
@@ -313,7 +313,7 @@ def test_finding_types_api_lists_every_type_and_who_uses_it(client):
     assert "Google Workspace" in types["group_external_members"]["used_by"]
     assert types["custom_type_attribute"]["defined_in"] == "Okta"
     assert types["unexplained_member"]["used_by"][0] == "Muster"
-    assert types["rule_capacity"]["fix"] and types["rule_capacity"]["severity"] == "low"
+    assert types["rule_capacity"]["fix"] and "severity" not in types["rule_capacity"]
 
 
 def test_every_type_and_access_kind_has_a_page(client):
@@ -323,10 +323,9 @@ def test_every_type_and_access_kind_has_a_page(client):
     assert {k["id"] for k in listing["kinds"]} >= {"retained_access", "stale_access", "systemic", "connector_stale"}
     assert all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", t["updated"]) and t["updated"] >= "2026-11-16"
                for t in listing["types"] + listing["kinds"])
-    assert all(k["severity"] is None for k in listing["kinds"])  # computed for each finding
 
     page = client.get("/api/v1/finding-types/unexplained_member").json()
-    assert page["title"] == "Members that no baseline expects" and page["fix"] and page["severity"] == "medium"
+    assert page["title"] == "Members that no baseline expects" and page["fix"]
     assert page["now"]["open_findings"] == 1 and page["now"]["root_cause_count"] == 1
     assert page["now"]["root_causes"][0]["affected"] == 1 and page["now"]["first_seen"]
 

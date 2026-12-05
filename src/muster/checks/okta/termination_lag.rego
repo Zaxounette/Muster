@@ -7,7 +7,6 @@
 #   id: termination_lag
 #   kind: type
 #   short: Late deactivation
-#   severity: medium
 #   step: idp_profile
 #   updated: '2026-11-30'
 #   fix:

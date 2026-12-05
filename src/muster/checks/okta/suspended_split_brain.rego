@@ -7,7 +7,6 @@
 #   id: suspended_split_brain
 #   kind: type
 #   short: Suspended split-brain
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'

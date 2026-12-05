@@ -61,7 +61,7 @@ def test_a_silent_connector_is_a_root_cause_in_both_products(client, session):
     assert "3 hours ago" in reads.detail and "ReadTimeout" in reads.note
     for product in ("baseline", "leavers"):
         groups = client.get("/api/v1/finding-groups", params={"product": product}).json()["groups"]
-        assert [g["severity"] for g in groups if g["kind"] == "connector_stale"] == ["high"]
+        assert [g["kind"] for g in groups if g["kind"] == "connector_stale"] == ["connector_stale"]
 
     # A pass never withdraws the watchdog's risk.
     reconcile(session, get_spec(), DemoDataWorld())

@@ -7,7 +7,6 @@
 #   id: gcp_domain_wide_iam_binding
 #   kind: type
 #   short: Domain-wide IAM binding
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-29'
 #   fix:
@@ -24,7 +23,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [b.member, " · ", b.role, " on ", b.scope]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["every account in ", dom_name, " (including movers, contractors, and fallback accounts) can reach ", b.role, " on ", b.scope, " outside baselines", b.cond_suffix]),
 		"raw": b.raw,

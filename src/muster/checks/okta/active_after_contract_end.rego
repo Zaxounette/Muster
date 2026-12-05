@@ -6,7 +6,6 @@
 #   id: active_after_contract_end
 #   kind: type
 #   short: Active after contract end
-#   severity: high
 #   step: idp_profile
 #   group: people
 #   updated: '2026-11-28'

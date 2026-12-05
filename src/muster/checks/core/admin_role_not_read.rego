@@ -6,7 +6,6 @@
 #   id: admin_role_not_read
 #   kind: type
 #   short: Admin roles not read
-#   severity: medium
 #   step: app_state
 #   updated: '2026-11-30'
 #   fix:

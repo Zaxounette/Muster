@@ -6,7 +6,6 @@
 #   id: workspace_sheet_iam_risk
 #   kind: type
 #   short: Sheet access risk
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-29'

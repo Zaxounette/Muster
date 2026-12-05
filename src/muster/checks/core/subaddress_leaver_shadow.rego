@@ -7,7 +7,6 @@
 #   id: subaddress_leaver_shadow
 #   kind: type
 #   short: +tag shadow account
-#   severity: high
 #   step: idp_profile
 #   group: people
 #   updated: '2026-11-30'

@@ -64,7 +64,7 @@ def test_old_access_is_checked_and_new_access_is_a_joiner(client, clean):
         assert ws.result == "drifted" and ws.phase == "transient"
         assert ws.hops[0].kind == "hr_attribute" and "no longer matches" in ws.hops[0].detail
         finding = session.scalars(select(Finding).where(Finding.grant_id == DAN_WS)).one()
-        assert finding.kind == "stale_access" and finding.severity == "medium"
+        assert finding.kind == "stale_access"
         # The GCP group no longer has him; the binding stays for the others.
         gcp = session.get(Grant, DAN_GCP)
         assert gcp.result == "conformant" and not any(h.kind == "iam_binding" for h in gcp.hops)
@@ -101,7 +101,7 @@ def test_after_the_overlap_the_old_access_is_stuck(clean):
     try:
         assert session.get(Grant, DAN_WS).phase == "stuck"
         finding = session.scalars(select(Finding).where(Finding.grant_id == DAN_WS)).one()
-        assert finding.severity == "high"
+        assert finding.kind == "stale_access"
     finally:
         session.close()
 

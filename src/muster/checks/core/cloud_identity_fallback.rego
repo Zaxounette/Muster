@@ -7,7 +7,6 @@
 #   id: cloud_identity_fallback
 #   kind: type
 #   short: Active app after offboarding
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'
@@ -25,7 +24,6 @@ deny contains finding if {
 	finding := {
 		"subject": u.email,
 		"item": "active in Workspace while not active in Okta (retains Cloud Identity / GCP / Group access)",
-		"severity": "high",
 		"app": "workspace",
 		"raw": u.raw,
 	}

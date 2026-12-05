@@ -74,7 +74,6 @@ export interface PersonRisk {
   app: string
   label: string
   step: string
-  severity: string
   first_seen: string
 }
 

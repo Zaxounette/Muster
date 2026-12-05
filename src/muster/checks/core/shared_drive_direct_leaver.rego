@@ -7,7 +7,6 @@
 #   id: shared_drive_direct_leaver
 #   kind: type
 #   short: Shared drive direct leaver
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'

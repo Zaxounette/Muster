@@ -32,10 +32,10 @@ def test_key_rows_name_the_maker_who_left():
         ("api_key_creator_left", "API key maps"),
     ]
     assert issues[0].item == "in p1; made by bo@acme.test, who is not an active person"
-    assert all(i.app == "gcp" and i.severity is None for i in issues)
+    assert all(i.app == "gcp" for i in issues)
     assert "never-stored" not in (issues[1].raw or "")  # the key string is never kept
-    assert get_type("sa_key_creator_left").severity == "high"
-    assert get_type("api_key_creator_left").severity == "medium"
+    assert get_type("sa_key_creator_left") is not None
+    assert get_type("api_key_creator_left") is not None
 
 
 def _plugin(handler) -> GcpPlugin:

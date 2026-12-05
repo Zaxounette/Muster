@@ -6,7 +6,6 @@
 #   id: slack_inactive_admin_role
 #   kind: type
 #   short: Inactive Slack admin flag
-#   severity: high
 #   step: app_state
 #   updated: '2026-12-01'
 #   fix:
@@ -37,7 +36,6 @@ deny contains finding if {
 	finding := {
 		"app": "slack",
 		"subject": u.subject,
-		"severity": "high",
 		"item": concat("", ["deactivated Slack account still holds ", concat(", ", flags), " flag(s)"]),
 		"raw": u.raw,
 	}

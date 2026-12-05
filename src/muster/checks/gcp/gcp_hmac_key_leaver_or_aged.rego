@@ -7,7 +7,6 @@
 #   id: gcp_hmac_key_leaver_or_aged
 #   kind: type
 #   short: Aged or leaver GCS HMAC key
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-29'
 #   fix:
@@ -54,7 +53,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [_subject_id(k), " · ", k.project]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["active GCS HMAC key ", k.access_id, " (", concat("; ", reasons), ")"]),
 		"raw": k.raw,
