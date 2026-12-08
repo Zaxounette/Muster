@@ -36,6 +36,34 @@ export interface PersonEntry {
   lifecycle: 'active' | 'mover' | 'leaver' | 'unmanaged' | null
   flags: string[]
   product: Product
+  department?: string
+  title?: string
+  standing_privileges?: string[]
+  search_attributes?: string
+}
+
+export interface PersonPrivilege {
+  app: string
+  app_label: string
+  privilege: string
+}
+
+export interface PersonLinkedApp {
+  app: string
+  app_label: string
+  external_id: string
+  email: string
+  status: string
+  privilege: string | null
+  group_count: number | null
+  observed_at: string | null
+}
+
+export interface PersonProfile {
+  attributes: Record<string, string>
+  standing_privileges: PersonPrivilege[]
+  linked_apps: PersonLinkedApp[]
+  last_observed_at: string | null
 }
 
 export interface PersonTool {
@@ -82,6 +110,7 @@ export interface PersonDetail extends PersonEntry {
   lifecycle_since: string | null
   access: PersonAccess[]
   risks: PersonRisk[]
+  profile?: PersonProfile
 }
 
 export interface PeopleResponse {

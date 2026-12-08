@@ -666,16 +666,42 @@ def run_reconcile(
     request: Request,
     db: Session = Depends(get_db),
     scope: str = Query("full", pattern="^(fast|medium|full)$"),
+    from_inventory: bool = Query(False),
+    app: str | None = Query(None),
+    person_id: str | None = Query(None),
     principal: Principal = Depends(require_write("reconcile:run")),
 ) -> dict[str, Any]:
     try:
-        from .connector_store import world_for
+        from .inventory_db import evaluate_from_inventory, sync_world_to_inventory
 
-        world = world_for(db)
-        if world is None:
-            raise HTTPException(status_code=409,
-                                detail="No integration is set up. Add one in Settings > Integrations.")
-        summary = reconcile(db, get_spec(db), world, scope=scope)
+        spec = get_spec(db)
+        if from_inventory:
+            summary = evaluate_from_inventory(db, spec, scope=scope)
+        elif app is not None or person_id is not None:
+            from .connector_store import world_for
+
+            world = world_for(db)
+            if world is None:
+                raise HTTPException(status_code=409,
+                                    detail="No integration is set up. Add one in Settings > Integrations.")
+            sync_world_to_inventory(
+                db,
+                spec,
+                world,
+                scope=scope,
+                apps={app} if app else None,
+                person_ids={person_id} if person_id else None,
+            )
+            db.commit()
+            summary = evaluate_from_inventory(db, spec, scope=scope)
+        else:
+            from .connector_store import world_for
+
+            world = world_for(db)
+            if world is None:
+                raise HTTPException(status_code=409,
+                                    detail="No integration is set up. Add one in Settings > Integrations.")
+            summary = reconcile(db, spec, world, scope=scope)
     except Exception:
         db.rollback()
         raise
@@ -694,6 +720,9 @@ def run_reconcile(
             "status": summary.status,
             "grants": summary.grants,
             "open_findings": summary.open_findings,
+            "from_inventory": from_inventory,
+            "app": app,
+            "person_id": person_id,
         },
         request=request,
     )

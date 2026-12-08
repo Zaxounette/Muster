@@ -199,7 +199,14 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
         if (statusFilter.length > 0 && !statusFilter.includes(sb)) return false
         if (lifecycleFilter.length > 0 && !lifecycleFilter.includes(lb)) return false
         if (!needle) return true
-        return searchKey(p.name).includes(needle) || searchKey(p.email).includes(needle)
+        return (
+          searchKey(p.name).includes(needle) ||
+          searchKey(p.email).includes(needle) ||
+          (p.department ? searchKey(p.department).includes(needle) : false) ||
+          (p.title ? searchKey(p.title).includes(needle) : false) ||
+          (p.standing_privileges ?? []).some((priv) => searchKey(priv).includes(needle)) ||
+          (p.search_attributes ? searchKey(p.search_attributes).includes(needle) : false)
+        )
       })
       .sort((a, b) => sortRank(a) - sortRank(b) || a.name.localeCompare(b.name))
   }, [allPeople, q, statusFilter, lifecycleFilter])
@@ -280,7 +287,7 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
             <Input
               type="search"
               aria-label="Search users"
-              placeholder="Search users…"
+              placeholder="Search users, department, role, or app…"
               value={q}
               onValueChange={(value) => setQ(value)}
             />

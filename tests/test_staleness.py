@@ -78,7 +78,7 @@ def test_a_silent_connector_is_a_root_cause_in_both_products(client, session):
 
 def test_a_stale_account_list_counts_too(session):
     health(session, 1)
-    session.add(Watermark(key="accounts:demo_data", cursor=(utcnow() - timedelta(hours=3)).isoformat()))
+    session.add(Watermark(key="accounts:demo_data", cursor=(utcnow() - timedelta(hours=13)).isoformat()))
     session.commit()
     assert check_staleness(session) == ["demo_data"]
     hops = {h.kind: h.status for h in session.get(Risk, GRANT).steps}

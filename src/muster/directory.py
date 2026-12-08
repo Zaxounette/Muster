@@ -361,7 +361,11 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
 
 
 def _public(item: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in item.items() if k != "rows"}
+    from .person_page import person_summary_fields
+
+    base = {k: v for k, v in item.items() if k != "rows"}
+    base.update(person_summary_fields(item.get("rows", [])))
+    return base
 
 
 def _people_sort_key(p: dict[str, Any]) -> tuple[int, str]:
@@ -423,5 +427,8 @@ def person_detail(key: str = Query(..., min_length=1, max_length=400), db: Sessi
             **({"source_idp": row.source_idp} if row.source_idp else {}),
         })
     # M8 (P5): expected access with its arrival, and open risks, above the accounts.
-    from .person_page import person_story
-    return {**_public(item), "tools": tools, **person_story(db, item.get("person_id"))}
+    from .person_page import build_person_profile, person_story
+
+    story = person_story(db, item.get("person_id"))
+    profile = build_person_profile(item["rows"], story.get("risks"))
+    return {**_public(item), "tools": tools, "profile": profile, **story}

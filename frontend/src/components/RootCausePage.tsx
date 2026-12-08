@@ -298,8 +298,9 @@ export function RootCausePage({
               title={!canRetest ? 'Requires reconcile:run permission' : undefined}
               onClick={() => {
                 setRetesting(true)
+                const retestOpts = group.app && group.app !== 'core' ? { app: group.app } : undefined
                 void api
-                  .reconcile('full')
+                  .reconcile('full', retestOpts)
                   .then(() => {
                     onNotify('ok', 'Retest complete.')
                     setReload((n) => n + 1)

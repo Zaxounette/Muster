@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
@@ -212,6 +213,7 @@ def record_run_evidence_snapshots(
     run_id: str,
     scope: str,
     ran_at: datetime | None = None,
+    observed_at_by_app: Mapping[str, datetime] | None = None,
 ) -> None:
     """Persist 1-row-per-run evidence snapshots at the end of a reconcile pass."""
     from ..status import incident_context
@@ -227,6 +229,7 @@ def record_run_evidence_snapshots(
         if g.get("issue") == "break":
             seen_access_apps.add(g["app"])
         status, evaluated, failing, pending, summary, payload = _current_evidence_payload(db, g)
+        app_obs = observed_at_by_app.get(g["app"], ts) if observed_at_by_app is not None else ts
         db.add(
             TestRunEvidence(
                 tenant=spec.tenant,
@@ -235,6 +238,7 @@ def record_run_evidence_snapshots(
                 test_key=gid,
                 app=g["app"],
                 ran_at=ts,
+                observed_at=app_obs,
                 status=status,
                 evaluated_count=evaluated,
                 failing_count=failing,
@@ -261,6 +265,7 @@ def record_run_evidence_snapshots(
                 )
             ).all()
         )
+        app_obs = observed_at_by_app.get(g_app, ts) if observed_at_by_app is not None else ts
         db.add(
             TestRunEvidence(
                 tenant=spec.tenant,
@@ -269,6 +274,7 @@ def record_run_evidence_snapshots(
                 test_key=f"access:all:{g_app}",
                 app=g_app,
                 ran_at=ts,
+                observed_at=app_obs,
                 status="passing",
                 evaluated_count=cnt,
                 failing_count=0,

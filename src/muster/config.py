@@ -128,13 +128,13 @@ class Settings(BaseSettings):
     bootstrap_admin_email: str = ""
     bootstrap_admin_password: str = ""
 
-    # Cadence tiers, in seconds. Fast covers push/app reads, medium covers IAM
-    # and federation, full is the SLA backstop.
+    # Cadence tiers, in seconds. Fast (2m) covers push/app reads, medium (15m)
+    # covers IAM and federation, full (6h) is the SLA backstop.
     scheduler_enabled: bool = True
     run_on_startup: bool = True
-    tier_fast_seconds: int = 300
+    tier_fast_seconds: int = 120
     tier_medium_seconds: int = 900
-    tier_full_seconds: int = 3600
+    tier_full_seconds: int = 21600
     # Grant history is audit data, so it is kept forever by default. A positive
     # value prunes periods that ended more than this many days ago (open
     # periods are never pruned).

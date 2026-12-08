@@ -23,9 +23,178 @@ from .models import DirectoryAccount, Finding, Grant, Risk, sla_minutes_for
 from .textkeys import email_key
 from .timeutil import iso_z as _iso
 from .timeutil import parse_instant
-from .titles import human_age
+from .titles import human_age, tool_name
 
 OPEN = ("open", "acknowledged")
+_IDP = "idp"
+
+_CANONICAL_ATTRS: dict[str, str] = {
+    "department": "department",
+    "dept": "department",
+    "title": "title",
+    "jobtitle": "title",
+    "manager": "manager",
+    "managerid": "manager",
+    "manageremail": "manager",
+    "workertype": "workerType",
+    "employeetype": "workerType",
+    "location": "location",
+    "office": "location",
+    "hiredate": "hireDate",
+    "startdate": "hireDate",
+    "ou": "ou",
+    "orgunit": "ou",
+    "orgunitpath": "ou",
+    "2sv": "twoStepEnrolled",
+    "2svenrolled": "twoStepEnrolled",
+    "twostepenrolled": "twoStepEnrolled",
+    "isenrolledin2sv": "twoStepEnrolled",
+    "mfa": "twoStepEnrolled",
+    "mfaenrolled": "twoStepEnrolled",
+    "license": "license",
+    "licenses": "license",
+    "sku": "license",
+    "lastlogin": "lastLogin",
+    "lastsignin": "lastLogin",
+    "timezone": "timeZone",
+    "tz": "timeZone",
+}
+
+
+def _attr_norm_key(name: str) -> str:
+    return "".join(ch for ch in name.lower() if ch.isalnum())
+
+
+def _parse_attr_pairs(raw: str | None) -> list[tuple[str, str]]:
+    if not raw:
+        return []
+    try:
+        pairs = json.loads(raw)
+    except ValueError:
+        return []
+    if not isinstance(pairs, list):
+        return []
+    out: list[tuple[str, str]] = []
+    for pair in pairs:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            continue
+        k = str(pair[0]).strip()
+        v = str(pair[1]).strip()
+        if k and v:
+            out.append((k, v))
+    return out
+
+
+def _parse_group_count(raw: str | None) -> int | None:
+    if raw is None:
+        return None
+    try:
+        groups = json.loads(raw)
+    except ValueError:
+        return None
+    return len(groups) if isinstance(groups, list) else None
+
+
+def person_summary_fields(rows: list[DirectoryAccount]) -> dict[str, Any]:
+    """Lightweight cross-tool summary fields for /api/v1/people rows."""
+    ordered = sorted(rows, key=lambda r: (r.app != _IDP, r.app, r.external_id))
+    department = ""
+    title = ""
+    privileges: list[str] = []
+    seen_privs: set[str] = set()
+    search_tokens: list[str] = []
+    seen_tokens: set[str] = set()
+
+    def _add_token(text: str | None) -> None:
+        if not text:
+            return
+        tok = text.strip().lower()
+        if tok and tok not in seen_tokens:
+            seen_tokens.add(tok)
+            search_tokens.append(tok)
+
+    for row in ordered:
+        _add_token(row.app)
+        _add_token(tool_name(row.app))
+        if row.privilege:
+            priv = row.privilege.strip()
+            if priv:
+                if priv not in seen_privs:
+                    seen_privs.add(priv)
+                    privileges.append(priv)
+                _add_token(priv)
+        for key, value in _parse_attr_pairs(row.attributes):
+            norm = _attr_norm_key(key)
+            canonical = _CANONICAL_ATTRS.get(norm)
+            if row.app == _IDP:
+                if canonical == "department" and not department:
+                    department = value
+                elif canonical == "title" and not title:
+                    title = value
+            if norm != "status":
+                _add_token(value)
+
+    return {
+        "department": department,
+        "title": title,
+        "standing_privileges": privileges,
+        "search_attributes": " ".join(search_tokens),
+    }
+
+
+def build_person_profile(rows: list[DirectoryAccount], open_risks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Structured cross-tool directory profile for /api/v1/people/detail."""
+    del open_risks  # Reserved for future risk-enriched profile signals.
+    ordered = sorted(rows, key=lambda r: (r.app != _IDP, r.app, r.external_id))
+    attributes: dict[str, str] = {}
+    standing_privileges: list[dict[str, str]] = []
+    seen_privs: set[tuple[str, str]] = set()
+    linked_apps: list[dict[str, Any]] = []
+    latest_seen: datetime | None = None
+
+    for row in ordered:
+        app_lbl = tool_name(row.app)
+        if row.last_seen is not None and (latest_seen is None or row.last_seen > latest_seen):
+            latest_seen = row.last_seen
+        priv = row.privilege.strip() if row.privilege else None
+        if priv:
+            key_pair = (row.app, priv)
+            if key_pair not in seen_privs:
+                seen_privs.add(key_pair)
+                standing_privileges.append({
+                    "app": row.app,
+                    "app_label": app_lbl,
+                    "privilege": priv,
+                })
+        linked_apps.append({
+            "app": row.app,
+            "app_label": app_lbl,
+            "external_id": row.external_id,
+            "email": row.email,
+            "status": row.status,
+            "privilege": priv,
+            "group_count": _parse_group_count(row.groups),
+            "observed_at": _iso(row.last_seen),
+        })
+        for raw_key, value in _parse_attr_pairs(row.attributes):
+            norm = _attr_norm_key(raw_key)
+            if norm == "status":
+                continue
+            canonical = _CANONICAL_ATTRS.get(norm)
+            if row.app == _IDP:
+                target_key = canonical or raw_key
+                attributes.setdefault(target_key, value)
+            elif canonical:
+                attributes.setdefault(canonical, value)
+            else:
+                attributes.setdefault(f"{row.app}:{raw_key}", value)
+
+    return {
+        "attributes": attributes,
+        "standing_privileges": standing_privileges,
+        "linked_apps": linked_apps,
+        "last_observed_at": _iso(latest_seen),
+    }
 
 
 def _hire_dates(db: Session, emails: set[str], attribute: str) -> dict[str, tuple[datetime, str]]:

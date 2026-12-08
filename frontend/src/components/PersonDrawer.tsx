@@ -19,7 +19,7 @@ import { StatusPill, type StatusTone } from './StatusPill'
 import { TestStatusPill } from './StatusChip'
 import { formatDate, formatDateTime, formatRelative } from '../format'
 import { accountTool, accountToolName, toolForApp } from '../tools'
-import type { PersonAccess, PersonDetail, PersonEntry, PersonTool, ResidualItem } from '../types'
+import type { PersonAccess, PersonDetail, PersonEntry, PersonProfile, PersonTool, ResidualItem } from '../types'
 import { ToolIcon } from './ToolIcon'
 import { appLabel as appName, label } from '../labels'
 
@@ -73,6 +73,120 @@ function attributeLabel(name: string): string {
   if (/\s/.test(name)) return name
   const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+const PROFILE_ATTR_ORDER = [
+  'department',
+  'title',
+  'manager',
+  'workerType',
+  'location',
+  'hireDate',
+  'ou',
+  'twoStepEnrolled',
+  'license',
+  'lastLogin',
+  'timeZone',
+] as const
+
+const PROFILE_ATTR_LABELS: Record<string, string> = {
+  department: 'Department',
+  title: 'Title',
+  manager: 'Manager',
+  workerType: 'Worker type',
+  location: 'Location',
+  hireDate: 'Hire date',
+  ou: 'Org unit',
+  twoStepEnrolled: '2SV enrolled',
+  license: 'License',
+  lastLogin: 'Last sign-in',
+}
+
+function profileAttrLabel(key: string): string {
+  if (PROFILE_ATTR_LABELS[key]) return PROFILE_ATTR_LABELS[key]
+  const colon = key.indexOf(':')
+  if (colon > 0) {
+    const app = key.slice(0, colon)
+    const attr = key.slice(colon + 1)
+    return `${appName(app)} · ${attributeLabel(attr)}`
+  }
+  return attributeLabel(key)
+}
+
+function DirectoryProfile({ profile }: { profile: PersonProfile }) {
+  const attrKeys = Object.keys(profile.attributes)
+    .filter((k) => Boolean(PROFILE_ATTR_LABELS[k]) || k.includes(':'))
+    .sort((a, b) => {
+    const ia = PROFILE_ATTR_ORDER.indexOf(a as (typeof PROFILE_ATTR_ORDER)[number])
+    const ib = PROFILE_ATTR_ORDER.indexOf(b as (typeof PROFILE_ATTR_ORDER)[number])
+    if (ia !== -1 && ib !== -1) return ia - ib
+    if (ia !== -1) return -1
+    if (ib !== -1) return 1
+    return a.localeCompare(b)
+  })
+  const hasContent =
+    attrKeys.length > 0 || profile.standing_privileges.length > 0 || profile.linked_apps.length > 0
+  if (!hasContent) return null
+
+  return (
+    <section className="pane-section">
+      <h3>Directory profile</h3>
+      <div className="pane-tool-block">
+        {profile.standing_privileges.length > 0 && (
+          <div className="pane-tags" aria-label="Standing privileges">
+            {profile.standing_privileges.map((priv) => (
+              <span key={`${priv.app}:${priv.privilege}`} className="tag warn-tag">
+                <span className="pane-tool">
+                  <ToolIcon tool={toolForApp(priv.app)} size={12} />
+                  {priv.privilege} · {priv.app_label}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {attrKeys.length > 0 && (
+          <dl className="pane-attrs">
+            {attrKeys.map((key) => {
+              const value = profile.attributes[key]
+              return (
+                <div key={key} className="pane-attr">
+                  <dt>{profileAttrLabel(key)}</dt>
+                  <dd className="pane-value">{ISO_TIME.test(value) ? formatDateTime(value) : value}</dd>
+                </div>
+              )
+            })}
+          </dl>
+        )}
+
+        {profile.linked_apps.length > 0 && (
+          <ul className="pane-accounts" aria-label="Linked accounts">
+            {profile.linked_apps.map((app) => (
+              <li key={`${app.app}:${app.external_id}`}>
+                <span className="pane-tool">
+                  <ToolIcon tool={accountTool(app.app, '')} size={14} />
+                  {app.app_label}
+                </span>
+                <StatusPill
+                  tone={app.status === 'active' ? 'ok' : 'neutral'}
+                  label={label('account', app.status)}
+                />
+                {app.privilege && <span className="tag warn-tag">{app.privilege}</span>}
+                {app.group_count !== null && app.group_count > 0 && (
+                  <span className="list-sub">
+                    {app.group_count} {app.group_count === 1 ? 'group' : 'groups'}
+                  </span>
+                )}
+                {app.observed_at && (
+                  <span className="list-sub">observed {formatRelative(app.observed_at)}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  )
 }
 
 const RESIDUAL: Record<ResidualItem['status'], { label: string; tone: string }> = {
@@ -262,6 +376,8 @@ export function PersonDrawer({ person, onClose, onOpenIssue, onOpenGrant }: Pers
 
           {data && (
             <>
+              {data.profile && <DirectoryProfile profile={data.profile} />}
+
               <section className="pane-section">
                 <h3>Access · {data.access.length}</h3>
                 {data.access.length === 0 ? (

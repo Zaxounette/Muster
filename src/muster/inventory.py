@@ -507,3 +507,13 @@ def test_connector(
     db.refresh(row)
     response.headers["Cache-Control"] = "no-store"
     return get_connector(plugin_id, db, principal)
+
+
+# Re-export Inventory DB primitives (#114) for callers importing from muster.inventory.
+from .inventory_db import (  # noqa: E402, F401
+    InventoryDbWorld,
+    InventorySyncSummary,
+    evaluate_from_inventory,
+    store_evidence_blob,
+    sync_world_to_inventory,
+)
