@@ -9,22 +9,22 @@ description = "Read-only monitor for birthright access baselines"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
-  "fastapi>=0.115,<1",
-  "uvicorn[standard]>=0.30,<1",
-  "sqlalchemy>=2.0.30,<3",
+  "fastapi>=0.165.1,<1",
+  "uvicorn[standard]>=0.55.0,<1",
+  "sqlalchemy>=2.1.10,<3",
   "alembic>=1.13,<2",
   "pydantic>=2.7,<3",
-  "pydantic-settings>=2.3,<3",
+  "pydantic-settings>=2.16.4,<3",
   "pyyaml>=6.0,<7",
   "psycopg[binary]>=3.1,<4",
   "httpx>=0.29.0,<1",
   "pyjwt[crypto]>=2.8,<3",
   # Imported directly by the connector secret store (Fernet).
-  "cryptography>=42",
+  "cryptography>=51.0.1",
   # Time zone data for HR end dates; slim images have no system zoneinfo.
   "tzdata>=2024.1",
   # IDNA 2008 + UTS #46 for email domains in identity joins; the stdlib codec is IDNA 2003.
-  "idna>=3.7,<4",
+  "idna>=3.21,<4",
   # Argon2id password hashes (OWASP first choice); PHC strings.
   "argon2-cffi>=23.1,<26",
   # Vendor status feeds (RSS/Atom): XML without entity expansion or DTDs.
