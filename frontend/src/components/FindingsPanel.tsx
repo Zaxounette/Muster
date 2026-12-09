@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Input, InputClear, InputGroup } from '@ui-sdk/react/input'
 import { api, errorMessage } from '../api'
-import { formatDateTime, formatRelative, searchKey } from '../format'
-import { appLabel, plural } from '../labels'
+import { searchKey } from '../format'
+import { appLabel } from '../labels'
 import { appName } from '../rootCause'
 import { buildPath, useUrlParam } from '../router'
 import { toolForApp } from '../tools'
@@ -419,7 +419,6 @@ export function FindingsPanel({
                   <th>Integration</th>
                   <th>Kind</th>
                   <th>Status</th>
-                  <th>Evaluated</th>
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>
@@ -468,7 +467,6 @@ export function FindingsPanel({
                             {row.title}
                           </a>
                         </div>
-                        {row.summary && <div className="list-sub">{row.summary}</div>}
                       </td>
                       <td>
                         <span className="tool-cell">
@@ -480,34 +478,11 @@ export function FindingsPanel({
                         <span className="tag">{row.category === 'access' ? 'Access' : 'Risk'}</span>
                       </td>
                       <td>
-                        <div className="test-status-stack">
-                          <TestStatusPill
-                            status={row.status}
-                            phase={row.phase}
-                            overdueMinutes={row.overdue_minutes}
-                          />
-                          {row.last_synced_at && (
-                            <span
-                              className="test-sync-pill"
-                              title={`Last synced ${formatDateTime(row.last_synced_at)}`}
-                            >
-                              Synced {formatRelative(row.last_synced_at)}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="muted">
-                        {row.evaluated_unit === 'resources'
-                          ? row.status === 'failing' || row.status === 'pending'
-                            ? plural(row.affected_count, 'resource')
-                            : row.evaluated_count > 0
-                              ? plural(row.evaluated_count, 'resource')
-                              : '—'
-                          : row.status === 'failing' || row.status === 'pending'
-                            ? `${row.affected_count} of ${row.evaluated_count || row.affected_count}`
-                            : row.evaluated_count > 0
-                              ? plural(row.evaluated_count, 'user')
-                              : '—'}
+                        <TestStatusPill
+                          status={row.status}
+                          phase={row.phase}
+                          overdueMinutes={row.overdue_minutes}
+                        />
                       </td>
                       <td className="align-right">
                         <RowMenu label={`Actions for ${row.title}`} items={actions} />
