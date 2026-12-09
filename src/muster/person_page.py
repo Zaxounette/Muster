@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from .api_queries import get_spec
 from .config import settings
 from .history import history_since, periods_for
-from .models import DirectoryAccount, Finding, Grant, Risk, sla_minutes_for
+from .models import NO_BASELINE, DirectoryAccount, Finding, Grant, Risk, sla_minutes_for
 from .textkeys import email_key
 from .timeutil import iso_z as _iso
 from .timeutil import parse_instant
@@ -222,9 +222,29 @@ def _hire_dates(db: Session, emails: set[str], attribute: str) -> dict[str, tupl
 
 
 
+def _norm_group_key(name: str) -> str:
+    cleaned = name.strip().lower().lstrip("@")
+    if "@" in cleaned:
+        cleaned = cleaned.split("@", 1)[0]
+    return cleaned
+
+
 def person_story(db: Session, person_id: str | None) -> dict[str, Any]:
+    spec = get_spec(db)
+    baseline_groups: dict[str, str] = {}
+    for b in spec.baselines:
+        for t in b.grants:
+            norm = _norm_group_key(t.group)
+            if not norm:
+                continue
+            baseline_groups.setdefault(f"{t.app}:{norm}", b.id)
+            baseline_groups.setdefault(f"{_IDP}:{norm}", b.id)
+
     if not person_id:
-        return {"lifecycle_since": None, "access": [], "risks": []}
+        return {"lifecycle_since": None, "access": [], "risks": [], "baseline_groups": baseline_groups}
+
+    from .groups.grouping import resource_link_for
+
     grants = db.scalars(select(Grant).where(Grant.tenant == settings.tenant, Grant.person_id == person_id)).all()
     history = periods_for(db, [g.id for g in grants])
     started = history_since(db, settings.tenant)
@@ -238,7 +258,6 @@ def person_story(db: Session, person_id: str | None) -> dict[str, Any]:
     # C5's hire date, when the directory has it, starts the clock of an active person's access.
     emails = {email_key(g.person_email) for g in grants if g.person_email}
     hires = _hire_dates(db, emails, settings.hire_date_attribute)
-    spec = get_spec(db)
 
     access = []
     for g in sorted(grants, key=lambda x: (x.result == "conformant", x.app, x.group_name)):
@@ -273,24 +292,69 @@ def person_story(db: Session, person_id: str | None) -> dict[str, Any]:
         if g.result == "drifted" and g.phase == "stuck" and finding is not None and finding.age_minutes is not None:
             sla = sla_minutes_for(g.lifecycle, spec)
             overdue_minutes = max(0, finding.age_minutes - sla) if sla else finding.age_minutes
+        res_label, _res_url, res_type = resource_link_for(
+            spec,
+            app=g.app,
+            baseline_id="" if g.baseline_id == NO_BASELINE else (g.baseline_id or ""),
+            group_name=g.group_name or "",
+            hop_kind=(finding.root_kind or finding.hop_kind) if finding else "",
+            type_id=(finding.type_id or "") if finding else "",
+            kind=finding.kind if finding else "",
+            fallback_resource=g.group_name or "",
+            person_email=g.person_email or "",
+        )
+        issue_id = (finding.group_id or f"f-{finding.id}") if finding else None
+        test_id = issue_id or f"access:all:{g.app}"
         access.append({
-            "grant_id": g.id, "app": g.app, "group": g.group_name, "lifecycle": g.lifecycle,
+            "grant_id": g.id, "app": g.app, "group": g.group_name,
+            "baseline_id": "" if g.baseline_id == NO_BASELINE else (g.baseline_id or ""),
+            "resource": res_label or g.group_name,
+            "resource_type": res_type,
+            "lifecycle": g.lifecycle,
             "result": g.result, "phase": g.phase,
             "overdue_minutes": overdue_minutes,
             "arrived_at": _iso(arrived_at),
             "minutes": minutes, "took": human_age(minutes) if minutes is not None else None,
             "arrived_before_history": before_history or at_first_check,
-            "issue_id": (finding.group_id or f"f-{finding.id}") if finding else None,
+            "issue_id": issue_id,
+            "test_id": test_id,
         })
 
     risks = []
     rows = db.execute(select(Finding, Risk).join(Risk, Risk.id == Finding.risk_id).where(
         Risk.tenant == settings.tenant, Risk.person_id == person_id, Finding.status.in_(OPEN))).all()
     for f, r in sorted(rows, key=lambda fr: fr[0].first_seen):
+        raw_group = r.group_name or ""
+        res_label, _res_url, res_type = resource_link_for(
+            spec,
+            app=r.app,
+            baseline_id="" if r.baseline_id == NO_BASELINE else (r.baseline_id or ""),
+            group_name=raw_group,
+            hop_kind=f.root_kind or f.hop_kind,
+            type_id=f.type_id or "",
+            kind=f.kind,
+            fallback_resource=raw_group or r.label,
+            person_email=r.person_email or "",
+        )
+        if f.type_id == "ungoverned_group_membership" and " · " in raw_group:
+            clean_resource = raw_group.split(" · ", 1)[1].strip()
+        else:
+            clean_resource = res_label or raw_group or r.label
+        issue_id = f.group_id or f"f-{f.id}"
         risks.append({
-            "finding_id": f.id, "issue_id": f.group_id or f"f-{f.id}", "app": r.app, "label": r.label,
+            "finding_id": f.id, "issue_id": issue_id, "test_id": issue_id,
+            "type_id": f.type_id,
+            "app": r.app, "label": r.label,
+            "group": raw_group,
+            "resource": clean_resource,
+            "resource_type": res_type,
             "step": f.hop_name, "first_seen": _iso(f.first_seen),
         })
     since = max((g.lifecycle_since for g in grants
                  if g.lifecycle in ("mover", "leaver") and g.lifecycle_since), default=None)
-    return {"lifecycle_since": _iso(since), "access": access, "risks": risks}
+    return {
+        "lifecycle_since": _iso(since),
+        "access": access,
+        "risks": risks,
+        "baseline_groups": baseline_groups,
+    }

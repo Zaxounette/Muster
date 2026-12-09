@@ -73,6 +73,8 @@ export function FindingsPanel({
   signedIn = false,
   onFocusGroup,
   overview = null,
+  person = null,
+  onClearPerson,
 }: FindingsPanelProps) {
   const [statusParam, setStatusParam] = useUrlParam('status', '')
   const [phaseParam, setPhaseParam] = useUrlParam('phase', '')
@@ -211,6 +213,8 @@ export function FindingsPanel({
         onNotify={onNotify}
         onMutated={onMutated}
         onOpenFindingType={onOpenFindingType}
+        person={person}
+        onClearPerson={onClearPerson}
       />
     )
   }

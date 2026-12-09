@@ -353,6 +353,9 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
         item["lifecycle"] = _lifecycle(item.pop("lifecycles"))
         item["flags"] = flags
         item["account_mark"] = None
+        if not item["person_id"] and item["accounts"]:
+            first_acc = item["accounts"][0]
+            item["person_id"] = f"acct:{first_acc['app']}:{first_acc['external_id']}"[:80]
         item["name"] = item["name"] or item["email"] or item["key"]
         # Where "Open findings" goes: Leavers Watch only when all of the
         # person's open findings are there.
@@ -410,18 +413,33 @@ def list_people(db: Session = Depends(get_db),
 
 
 @router.get("/people/detail")
-def person_detail(key: str = Query(..., min_length=1, max_length=400), db: Session = Depends(get_db),
-                  _: Principal = Depends(require_permission("findings:read"))) -> dict[str, Any]:
+def person_detail(
+    key: str | None = Query(None, min_length=1, max_length=400),
+    person_id: str | None = Query(None, min_length=1, max_length=200),
+    db: Session = Depends(get_db),
+    _: Principal = Depends(require_permission("findings:read")),
+) -> dict[str, Any]:
     """One person: the attributes and the groups or teams each tool reads."""
+    if not key and not person_id:
+        raise HTTPException(status_code=422, detail="key or person_id is required")
     people, _rows = _merge(db)
-    item = people.get(key)
+    item: dict[str, Any] | None = None
+    if person_id:
+        item = next((p for p in people.values() if p.get("person_id") == person_id), None)
+        if item is None:
+            item = people.get(person_id)
+    if item is None and key:
+        item = people.get(key)
+        if item is None:
+            item = next((p for p in people.values() if p.get("person_id") == key), None)
     if item is None:
         raise HTTPException(status_code=404, detail="person not found")
     tools = []
-    for row in sorted(item["rows"], key=lambda r: (r.app != IDP, r.app)):
+    for row in sorted(item["rows"], key=lambda r: (r.app != IDP, r.app, r.external_id)):
         tools.append({
             "app": row.app, "source": row.source, "external_id": row.external_id,
             "status": row.status, "last_seen": iso_z(row.last_seen),
+            "privilege": row.privilege.strip() if row.privilege else None,
             "attributes": [{"name": n, "value": v} for n, v in json.loads(row.attributes or "[]")],
             "groups": None if row.groups is None else json.loads(row.groups),
             **({"source_idp": row.source_idp} if row.source_idp else {}),

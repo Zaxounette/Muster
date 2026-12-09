@@ -31,7 +31,6 @@ import { BrandMark, Wordmark } from './components/BrandMark'
 import type { SetupTarget } from './components/SetupChecklist'
 import { CapabilitiesContext } from './capabilitiesContext'
 import { SetupContext } from './setupContext'
-import { PersonDrawer } from './components/PersonDrawer'
 import { AppToast } from './components/Toast'
 import { formatRelative, formatTenantName } from './format'
 import { useOverview, useSetup, useTestsSummary } from './hooks'
@@ -402,18 +401,13 @@ export default function App() {
       ? 'findings'
       : tab
 
-  /** Users directory: open the tests filtered to this user. */
-  const openPerson = (person: PersonEntry) => {
-    setPersonFilter({
-      id: person.person_id,
-      name: person.name,
-      email: person.email,
-      notInIdp: person.flags.includes('not_in_idp'),
-    })
-    setTab(person.product === 'leavers' ? 'leaver-findings' : 'findings')
-    setRcFocus(null)
+  /** Person profile: open a specific test pre-filtered to this user. */
+  const openTestForPerson = (testId: string, person: PersonFilter) => {
     setPaneFor(null)
     setPaneId(null)
+    setPersonFilter(person)
+    setRcFocus(testId)
+    setTab('findings')
   }
 
   const activeCommercialTab: CommercialSettingsTab | null =
@@ -459,6 +453,7 @@ export default function App() {
     ? { title: activeCommercialTab.title ?? activeCommercialTab.label, subtitle: activeCommercialTab.subtitle ?? '' }
     : { title: PAGES[activeTab].title, subtitle: PAGES[activeTab].subtitle }
   const rcOpen = Boolean(rcFocus) && (activeTab === 'findings' || activeTab === 'leaver-findings')
+  const personOpen = Boolean(urlPerson) && activeTab === 'people'
 
   return (
     <CapabilitiesContext.Provider value={{ capabilities, hasFeature }}>
@@ -484,12 +479,16 @@ export default function App() {
             setCommercialTabId(null)
             setPersonFilter(null)
             setRcFocus(null)
+            setPaneFor(null)
+            setPaneId(null)
             setBaselineEditId(null)
             setTab(next)
           }}
           onNavigateCommercial={(next) => {
             setPersonFilter(null)
             setRcFocus(null)
+            setPaneFor(null)
+            setPaneId(null)
             setBaselineEditId(null)
             setCommercialTabId(next.id)
           }}
@@ -500,8 +499,8 @@ export default function App() {
 
         <main className="main">
           <header className="page-head">
-            {/* On an issue page or full-width baseline editor the detail title is the one H1 (M4, D6). */}
-            {rcOpen || activeBaselineEditId ? (
+            {/* On an issue page, user profile, or full-width baseline editor the detail title is the one H1 (M4, D6). */}
+            {rcOpen || activeBaselineEditId || personOpen ? (
               <div />
             ) : (
               <div>
@@ -570,6 +569,8 @@ export default function App() {
               rcFocus={rcFocus}
               typeFocus={activeTypeFocus}
               personFilter={personFilter}
+              activePersonId={urlPerson}
+              activePersonEntry={paneFor}
               pendingSearch={pendingSearch}
               can={can}
               hasFeature={hasFeature}
@@ -580,6 +581,8 @@ export default function App() {
               setTypeFocus={setTypeFocus}
               setPersonFilter={setPersonFilter}
               setPaneFor={setPaneFor}
+              onClosePerson={closePane}
+              onOpenTestForPerson={openTestForPerson}
               openGrant={openGrant}
               openRootCause={openRootCause}
               openFindingType={openFindingType}
@@ -599,17 +602,6 @@ export default function App() {
           setPersonFilter(null)
           setRcFocus(groupId)
           setTab(leaver ? 'leaver-findings' : 'findings')
-        }}
-      />
-      <PersonDrawer
-        key={paneFor?.key ?? 'none'}
-        person={paneFor}
-        onClose={closePane}
-        onOpenFindings={openPerson}
-        onOpenGrant={openGrant}
-        onOpenIssue={(id) => {
-          closePane()
-          openRootCause('baseline', id)
         }}
       />
       <AccountDrawer

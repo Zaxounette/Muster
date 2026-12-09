@@ -9,6 +9,7 @@ import { CoveragePanel } from './CoveragePanel'
 import { FindingsPanel } from './FindingsPanel'
 import { GrantsPanel } from './GrantsPanel'
 import { PeoplePanel } from './PeoplePanel'
+import { PersonPage } from './PersonPage'
 import { SetupChecklist } from './SetupChecklist'
 import type { SetupTarget } from './SetupChecklist'
 
@@ -28,6 +29,8 @@ interface AppPanelsProps {
   rcFocus: string | null
   typeFocus: string | null
   personFilter: PersonFilter | null
+  activePersonId: string | null
+  activePersonEntry: PersonEntry | null
   pendingSearch: MutableRefObject<string | null>
   can: (permission: string) => boolean
   hasFeature: (feature: string) => boolean
@@ -38,6 +41,8 @@ interface AppPanelsProps {
   setTypeFocus: (id: string | null) => void
   setPersonFilter: (person: PersonFilter | null) => void
   setPaneFor: (person: PersonEntry | null) => void
+  onClosePerson: () => void
+  onOpenTestForPerson: (testId: string, person: PersonFilter) => void
   openGrant: (id: string) => void
   openRootCause: (target: Product, id: string) => void
   openFindingType: (id: string) => void
@@ -60,6 +65,8 @@ export function AppPanels({
   rcFocus,
   typeFocus: _typeFocus,
   personFilter,
+  activePersonId,
+  activePersonEntry,
   pendingSearch: _pendingSearch,
   can,
   hasFeature,
@@ -70,6 +77,8 @@ export function AppPanels({
   setTypeFocus: _setTypeFocus,
   setPersonFilter,
   setPaneFor,
+  onClosePerson,
+  onOpenTestForPerson,
   openGrant,
   openRootCause: _openRootCause,
   openFindingType,
@@ -154,7 +163,17 @@ export function AppPanels({
       )
 
     case 'people':
-      return <PeoplePanel version={version} onOpenPerson={setPaneFor} />
+      return activePersonId ? (
+        <PersonPage
+          personId={activePersonId}
+          initialPerson={activePersonEntry}
+          version={version}
+          onBack={onClosePerson}
+          onOpenTest={onOpenTestForPerson}
+        />
+      ) : (
+        <PeoplePanel version={version} onOpenPerson={setPaneFor} />
+      )
 
     case 'grants':
       return <GrantsPanel version={version} onOpenGrant={openGrant} />

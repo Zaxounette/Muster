@@ -20,6 +20,7 @@ import type {
   FindingGroup,
   FindingGroupMember,
   PassingMember,
+  PersonFilter,
   Product,
   TestEvidenceRun,
 } from '../types'
@@ -52,6 +53,8 @@ interface RootCausePageProps {
   onNotify: (kind: 'ok' | 'error', text: string) => void
   onMutated: () => void
   onOpenFindingType?: (typeId: string) => void
+  person?: PersonFilter | null
+  onClearPerson?: () => void
 }
 
 type UnifiedResultRow =
@@ -82,14 +85,18 @@ export function RootCausePage({
   onOpenRootCause: _onOpenRootCause,
   onNotify,
   onMutated,
+  person,
+  onClearPerson,
 }: RootCausePageProps) {
+  const personSeed = person ? (person.email || person.name || person.id || '') : ''
   const [group, setGroup] = useState<FindingGroup | null>(null)
   const [error, setError] = useState<{ text: string; missing: boolean } | null>(null)
   const [reload, setReload] = useState(0)
   const [retesting, setRetesting] = useState(false)
   const [section, setSection] = useState<SectionTab>('results')
   const [resultFilter, setResultFilter] = useState<ResultFilter>('all')
-  const [memberQuery, setMemberQuery] = useState('')
+  const [memberQuery, setMemberQuery] = useState(personSeed)
+  const [seededKey, setSeededKey] = useState(`${groupId}:${personSeed}`)
   const [memberLimit, setMemberLimit] = useState(50)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [dialog, setDialog] = useState<DialogKind | null>(null)
@@ -98,6 +105,13 @@ export function RootCausePage({
   const [waiverOpen, setWaiverOpen] = useState(false)
   const [toggling, setToggling] = useState(false)
 
+  const currentSeedKey = `${groupId}:${personSeed}`
+  if (currentSeedKey !== seededKey) {
+    setSeededKey(currentSeedKey)
+    setMemberQuery(personSeed)
+    setMemberLimit(50)
+  }
+
   useEffect(() => {
     let cancelled = false
     api
@@ -105,7 +119,6 @@ export function RootCausePage({
       .then((body) => {
         if (cancelled) return
         setGroup(body)
-        setMemberQuery('')
         setMemberLimit(50)
         setSelectedRunId(body.evidence_runs?.[0]?.run_id ?? null)
         setError(null)
@@ -197,7 +210,9 @@ export function RootCausePage({
 
   const matchesMember = (m: FindingGroupMember) =>
     !needle ||
+    (Boolean(person?.id) && needle === personSeed.toLowerCase() && m.person.id === person?.id) ||
     [
+      m.person.id,
       m.person.name,
       m.person.email ?? '',
       formatLifecycle(m.lifecycle),
@@ -218,7 +233,9 @@ export function RootCausePage({
 
   const filteredPassing = needle
     ? passingMembers.filter((pm) =>
+        (Boolean(person?.id) && needle === personSeed.toLowerCase() && pm.person.id === person?.id) ||
         [
+          pm.person.id,
           pm.person.name,
           pm.person.email ?? '',
           formatLifecycle(pm.lifecycle),
@@ -557,6 +574,7 @@ export function RootCausePage({
                       onValueChange={(val) => {
                         setMemberQuery(val)
                         setMemberLimit(50)
+                        if (!val.trim() && person) onClearPerson?.()
                       }}
                     />
                     <InputClear className="search-clear" aria-label="Clear search">

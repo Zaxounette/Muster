@@ -17,14 +17,14 @@ test('connector fields have labels, and an off connector has one status', async 
   await expect(drawer.getByText('Not connected')).toHaveCount(1)
 })
 
-test('the person pane shows one section for each tool, with humanized attribute labels', async ({ page }) => {
+test('the full-page user profile loads standalone with humanized attribute labels and linked accounts', async ({ page }) => {
   await page.goto('/people/u-maya')
-  const pane = page.getByRole('dialog')
-  await pane.getByText('Accounts, attributes and groups').click()
-  await expect(pane.locator('.pane-tool-block').first()).toBeVisible()
-  expect(await pane.locator('.pane-tool-block').count()).toBeGreaterThan(1)
+  const profile = page.locator('.person-page')
+  await expect(profile.getByRole('heading', { level: 1, name: 'Maya Chen' })).toBeVisible()
+  await profile.getByRole('tab', { name: /Attributes/ }).click()
   // EPIC #99: "jobLevel" reads as "Job level", with no raw attribute key ID shown.
-  await expect(pane.getByText('Job level', { exact: true })).toBeVisible()
-  await expect(pane.getByText('jobLevel', { exact: true })).toHaveCount(0)
-  await expect(pane.getByText(/Okta: Active/)).toBeVisible()
+  await expect(profile.getByText('Job level', { exact: true })).toBeVisible()
+  await expect(profile.getByText('jobLevel', { exact: true })).toHaveCount(0)
+  await profile.getByRole('tab', { name: /Accounts/ }).click()
+  await expect(profile.getByText('Okta', { exact: true })).toBeVisible()
 })

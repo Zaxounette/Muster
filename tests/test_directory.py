@@ -158,3 +158,55 @@ def test_connectors_read_attributes_and_groups():
     member = SlackPlugin(SlackConnector("xoxb", client=httpx.Client(transport=httpx.MockTransport(slack)))).accounts()[0]
     assert ("Time zone", "Europe/Paris") in member.attributes and ("Admin", "yes") in member.attributes
     assert member.groups is None  # Free plan: the pane says the groups are not readable
+
+
+
+def test_person_detail_standalone_by_person_id_and_authoritative_test_links(client) -> None:
+    """Standalone /people/detail?person_id=... resolves managed & unmanaged users and every test_id is valid."""
+    run(DemoDataWorld(leavers=True))
+
+    # Managed user (Ana Silva): failing Workspace grant + ungoverned Slack group risk.
+    ana = client.get("/api/v1/people/detail", params={"person_id": "u-ana"})
+    assert ana.status_code == 200
+    ana_body = ana.json()
+    assert ana_body["person_id"] == "u-ana"
+    assert ana_body["access"]
+    assert ana_body["risks"]
+    assert ana_body["baseline_groups"]
+    for row in ana_body["access"]:
+        assert row["resource_type"]
+        assert row["test_id"]
+        grp = client.get(f"/api/v1/finding-groups/{row['test_id']}")
+        assert grp.status_code == 200
+        g_body = grp.json()
+        ids = {m["person"]["id"] for m in g_body["members"]} | {
+            pm["person"]["id"] for pm in g_body.get("passing_members", [])
+        }
+        assert "u-ana" in ids
+    for risk in ana_body["risks"]:
+        assert risk["resource_type"]
+        assert risk["test_id"]
+        grp = client.get(f"/api/v1/finding-groups/{risk['test_id']}")
+        assert grp.status_code == 200
+        g_body = grp.json()
+        assert any(m["person"]["id"] == "u-ana" for m in g_body["members"])
+
+    # Passing grant user (Dan Reyes): passing access rows link to access:all:<app> and include Dan in passing_members.
+    dan = client.get("/api/v1/people/detail", params={"person_id": "u-dan"})
+    assert dan.status_code == 200
+    dan_passing = [a for a in dan.json()["access"] if a["result"] == "conformant"]
+    assert dan_passing
+    for row in dan_passing:
+        assert row["test_id"] == f"access:all:{row['app']}"
+        grp = client.get(f"/api/v1/finding-groups/{row['test_id']}")
+        assert grp.status_code == 200
+        assert any(pm["person"]["id"] == "u-dan" for pm in grp.json().get("passing_members", []))
+
+    # Unmanaged user (Jordan Pike): standalone lookup via acct:... person_id works without email in query.
+    jordan = client.get("/api/v1/people/detail", params={"person_id": "acct:slack:UJPIKE"})
+    assert jordan.status_code == 200
+    assert jordan.json()["flags"] == ["not_in_idp"]
+    assert jordan.json()["risks"]
+    j_grp = client.get(f"/api/v1/finding-groups/{jordan.json()['risks'][0]['test_id']}")
+    assert j_grp.status_code == 200
+    assert any(m["person"]["id"] == "acct:slack:UJPIKE" for m in j_grp.json()["members"])

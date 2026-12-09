@@ -72,6 +72,7 @@ export interface PersonTool {
   external_id: string
   status: string
   last_seen: string
+  privilege?: string | null
   source_idp?: string | null
   attributes: { name: string; value: string }[]
   /** Groups or teams; null when the connector cannot read them. */
@@ -83,7 +84,10 @@ export interface PersonAccess {
   grant_id: string
   app: string
   group: string
-  lifecycle: 'active' | 'mover' | 'leaver'
+  baseline_id?: string
+  resource?: string
+  resource_type?: string
+  lifecycle: 'active' | 'mover' | 'leaver' | 'unmanaged'
   result: string
   phase: string | null
   overdue_minutes?: number | null
@@ -94,13 +98,20 @@ export interface PersonAccess {
   arrived_before_history: boolean
   /** The open issue of this access, if any. */
   issue_id: string | null
+  /** Authoritative Test Detail group ID (failing/pending group_id or passing access:all:<app>). */
+  test_id?: string
 }
 
 export interface PersonRisk {
   finding_id: string
   issue_id: string | null
+  test_id?: string
+  type_id?: string | null
   app: string
   label: string
+  group?: string
+  resource?: string
+  resource_type?: string
   step: string
   first_seen: string
 }
@@ -110,6 +121,7 @@ export interface PersonDetail extends PersonEntry {
   lifecycle_since: string | null
   access: PersonAccess[]
   risks: PersonRisk[]
+  baseline_groups?: Record<string, string>
   profile?: PersonProfile
 }
 

@@ -51,7 +51,7 @@ test('filters and the person pane are in the URL, and legacy URLs normalize to r
   await expect(page.getByRole('button', { name: /^Status/ })).toBeVisible()
 
   await page.goto('/people/u-dan')
-  await expect(page.getByRole('dialog').getByText('dan.reyes@acme.test')).toBeVisible()
+  await expect(page.locator('.person-page').getByText('dan.reyes@acme.test')).toBeVisible()
   // No names or emails in URLs: the person is an id.
   expect(page.url()).not.toContain('@')
 
