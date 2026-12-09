@@ -263,6 +263,7 @@ def _reconcile_locked(
                 join_issues,
                 privilege_unread_issues,
                 rehire_inherited_access_issues,
+                ungoverned_group_membership_issues,
                 unprovisioned_issues,
             )
 
@@ -285,6 +286,11 @@ def _reconcile_locked(
                     "rehire_inherited_access_issues",
                     lambda: rehire_inherited_access_issues(session, spec.tenant, spec),
                     ("rehire_inherited_access",),
+                ),
+                (
+                    "ungoverned_group_membership_issues",
+                    lambda: ungoverned_group_membership_issues(session, spec.tenant, spec),
+                    ("ungoverned_group_membership",),
                 ),
                 ("privilege_unread_issues", lambda: privilege_unread_issues(world), ("admin_role_not_read",)),
                 ("config_unread_issues", lambda: config_unread_issues(unread), ("config_not_read",)),

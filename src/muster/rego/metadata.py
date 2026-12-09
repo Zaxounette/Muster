@@ -55,6 +55,7 @@ class RegoCheckMeta:
     app: str = ""  # default integration/app for custom Rego checks
     executable: bool = False
     test_id: int | None = None
+    default_enabled: bool = True
 
 
 def has_deny_rule(text: str) -> bool:
@@ -147,6 +148,9 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
             raise RegoMetadataError(f"{where}: custom.test_id/code must be an integer in 1..999999")
         test_id = raw_code
 
+    raw_default_enabled = custom.get("default_enabled")
+    default_enabled = True if raw_default_enabled is None else bool(raw_default_enabled)
+
     return RegoCheckMeta(
         id=check_id,
         package=package,
@@ -162,6 +166,7 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
         app=app,
         executable=has_deny_rule(text),
         test_id=test_id,
+        default_enabled=default_enabled,
     )
 
 

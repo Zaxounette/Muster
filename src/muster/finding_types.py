@@ -46,7 +46,7 @@ CORE_USES = frozenset({
     "unexplained_member", "admin_role", "duplicate_app_accounts", "duplicate_people", "email_mismatch",
     "placeholder_email", "extra_app_member", "unused_grant", "admin_role_not_read",
     "attribute_missing", "config_not_read", "unprovisioned_account", "rehire_inherited_access",
-    "subaddress_leaver_shadow", "dormant_active_account",
+    "subaddress_leaver_shadow", "dormant_active_account", "ungoverned_group_membership",
 })
 
 
@@ -70,6 +70,8 @@ class FindingType:
     group: str = ""
     # Optional explicit permanent 6-digit numeric Test ID (1..999999).
     test_id: int | None = None
+    # Whether this check is active by default when no per-tenant CheckSetting exists.
+    default_enabled: bool = True
 
     @property
     def note(self) -> str:
@@ -127,6 +129,7 @@ def _read_rego_entry(path: Path, source: str) -> FindingType:
         meta.short,
         group,
         meta.test_id,
+        meta.default_enabled,
     )
 
 
@@ -301,14 +304,18 @@ def list_finding_types(all: bool = False, _: Principal = Depends(require_permiss
 
 
 def disabled_checks(db: Session | None = None) -> set[str]:
-    """M9: the checks this tenant turned off."""
+    """M9: checks disabled for this tenant (explicitly off, or default_enabled=False and not turned on)."""
     from .config import settings
     from .db import get_session_factory
     from .models import CheckSetting
 
+    defaults_off = {t.id for t in catalog().values() if t.kind == "type" and not t.default_enabled}
+
     def read(session: Session) -> set[str]:
-        return set(session.scalars(select(CheckSetting.type_id).where(
-            CheckSetting.tenant == settings.tenant, CheckSetting.enabled.is_(False))))
+        rows = session.scalars(select(CheckSetting).where(CheckSetting.tenant == settings.tenant)).all()
+        explicit_off = {r.type_id for r in rows if not r.enabled}
+        explicit_on = {r.type_id for r in rows if r.enabled}
+        return (defaults_off - explicit_on) | explicit_off
 
     if db is not None:
         return read(db)
@@ -332,7 +339,7 @@ def set_check_enabled(type_id: str, body: CheckSwitch, request: Request, db: Ses
     if ftype is None or ftype.kind != "type":
         raise HTTPException(status_code=404, detail="no such check")
     row = db.get(CheckSetting, (settings.tenant, type_id))
-    before = row.enabled if row else True
+    before = row.enabled if row is not None else ftype.default_enabled
     if row is None:
         row = CheckSetting(tenant=settings.tenant, type_id=type_id)
         db.add(row)

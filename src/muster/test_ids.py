@@ -123,6 +123,7 @@ BUILTIN_TYPE_IDS: dict[str, int] = {
     "dormant_service_credential": 92,
     "unmanaged_account": 93,
     "connector_stale": 94,
+    "ungoverned_group_membership": 95,
 }
 
 # Synthetic passing access tests (`access:all:<app>`): 201..220

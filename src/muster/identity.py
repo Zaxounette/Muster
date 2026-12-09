@@ -570,3 +570,94 @@ def rehire_inherited_access_issues(
             },
         )))
     return issues
+
+
+def _norm_group_key(name: str) -> str:
+    cleaned = name.strip().lower().lstrip("@")
+    if "@" in cleaned:
+        cleaned = cleaned.split("@", 1)[0]
+    return cleaned
+
+
+def ungoverned_group_membership_issues(
+    session: Session,
+    tenant: str,
+    spec: Spec,
+) -> list[tuple[str, ConfigIssue]]:
+    """Flag active users belonging to any group not declared in any baseline (1 test per tool)."""
+    rows = _rows(session, tenant)
+    if not rows:
+        return []
+
+    idp_by_email: dict[str, str] = {
+        email_key(r.email): r.external_id
+        for r in rows
+        if r.app == IDP and r.email
+    }
+    idp_status_by_email: dict[str, str] = {
+        email_key(r.email): r.status
+        for r in rows
+        if r.app == IDP and r.email
+    }
+
+    all_declared: set[str] = set()
+    declared_by_app: dict[str, set[str]] = defaultdict(set)
+    for baseline in spec.baselines:
+        for target in baseline.grants:
+            norm = _norm_group_key(target.group)
+            if not norm:
+                continue
+            all_declared.add(norm)
+            declared_by_app[target.app].add(norm)
+
+    issues: list[tuple[str, ConfigIssue]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for row in rows:
+        if row.status != ACTIVE or not row.groups:
+            continue
+        em = email_key(row.email)
+        if row.app != IDP and em and em in idp_status_by_email and idp_status_by_email[em] != ACTIVE:
+            # Departed/suspended IdP users are already tracked by leaver exit checks.
+            continue
+        try:
+            raw_groups = json.loads(row.groups)
+        except ValueError:
+            continue
+        if not isinstance(raw_groups, list) or not raw_groups:
+            continue
+
+        allowed = all_declared if row.app == IDP else declared_by_app.get(row.app, set())
+        who = row.email or row.external_id
+        people: tuple[str, ...]
+        if row.app == IDP:
+            people = (row.external_id,)
+        elif em and em in idp_by_email:
+            people = (idp_by_email[em],)
+        else:
+            people = ()
+
+        for g in raw_groups:
+            group_str = str(g).strip()
+            if not group_str:
+                continue
+            norm = _norm_group_key(group_str)
+            if norm in allowed:
+                continue
+            dedup_key = (row.app, who.lower(), group_str.lower())
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+            issues.append((PLUGIN_ID, _issue(
+                "ungoverned_group_membership",
+                f"{who} · {group_str}",
+                f"group {group_str} is not declared in any baseline",
+                app=row.app,
+                people=people,
+                raw={
+                    "app": row.app,
+                    "account_id": row.external_id,
+                    "email": row.email,
+                    "group": group_str,
+                },
+            )))
+    return issues

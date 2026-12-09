@@ -231,7 +231,8 @@ def test_a_finding_type_is_one_root_cause_with_a_row_per_item(client):
                              "Profile mappings that read group membership",
                              "Baseline groups with external members",
                              "Baseline groups that people can join without approval",
-                             "Members that no baseline expects"}
+                             "Members that no baseline expects",
+                             "Group memberships outside any baseline"}
     external = client.get(f"/api/v1/finding-groups/{by_title['Baseline groups with external members']['id']}").json()
     assert "eng-platform" not in external["root"]["detail"] and "partner" not in external["root"]["detail"]
     assert [(m["person"]["name"], m["detail"]) for m in external["members"]] == [

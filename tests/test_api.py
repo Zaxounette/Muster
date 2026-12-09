@@ -13,10 +13,10 @@ def test_overview_matches_evaluated_tenant(client):
     # M1: access only. The 5 S1 and S2 items are risks, not access.
     assert body["grants"]["total"] == 26
     assert body["grants"]["by_result"]["conformant"] > 0
-    assert body["findings"]["open"] == 17
-    assert body["findings"]["by_status"]["open"] == 17
-    # Baseline- and lifecycle-agnostic tests (#82) collapse per-lifecycle/region splits.
-    assert body["findings"]["open_groups"] == 9
+    assert body["findings"]["open"] == 35
+    assert body["findings"]["by_status"]["open"] == 35
+    # Baseline- and lifecycle-agnostic tests (#82) + ungoverned_group_membership (095).
+    assert body["findings"]["open_groups"] == 10
     # Yui's Slack plan has no SCIM: a coverage gap, not a finding.
     assert body["coverage_gaps"] == {"grants": 1, "kinds": 1}
     assert body["findings"]["by_status"]["muted"] == 0
@@ -61,7 +61,7 @@ def test_findings_filters(client):
     systemic = client.get("/api/v1/findings", params={"kind": "systemic"}).json()
     assert systemic["total"] == 6
 
-    slack = client.get("/api/v1/findings", params={"app": "slack"}).json()
+    slack = client.get("/api/v1/findings", params={"app": "slack", "issues": "breaks"}).json()
     assert slack["total"] == 1  # priya (deleted user); yui is a plan gap, not a finding
 
 

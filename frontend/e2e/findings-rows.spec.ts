@@ -18,8 +18,7 @@ test('one toolbar: app with counts, PostureHero, and a search in the URL', async
   await page.getByRole('searchbox', { name: /Search tests/ }).fill('maya')
   await expect(page).toHaveURL(/q=maya/)
   const rows = page.locator('tbody tr')
-  await expect(rows).toHaveCount(1)
-  await expect(rows.first()).toContainText('Push failed')
+  await expect(rows.filter({ hasText: 'Push failed' })).toHaveCount(1)
 
   // PostureHero and single filter bar (no legacy Load again button).
   await expect(page.getByRole('button', { name: 'Load again' })).toHaveCount(0)

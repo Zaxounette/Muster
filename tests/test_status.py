@@ -190,7 +190,7 @@ def test_overview_exposes_vendor_status_and_active_incidents(client):
 
 
 def test_findings_carry_incident_context_only_for_that_app(client):
-    slack = client.get("/api/v1/findings", params={"app": "slack"}).json()
+    slack = client.get("/api/v1/findings", params={"app": "slack", "issues": "breaks"}).json()
     assert slack["total"] == 1  # Yui's plan gap is not a finding
     for finding in slack["findings"]:
         assert finding["vendor_incident"]["app"] == "slack"
