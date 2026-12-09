@@ -7,6 +7,7 @@ import { BaselinesPanel } from './BaselinesPanel'
 import { ConnectorsPanel } from './ConnectorsPanel'
 import { CoveragePanel } from './CoveragePanel'
 import { FindingsPanel } from './FindingsPanel'
+import { GracePeriodsPanel } from './GracePeriodsPanel'
 import { GrantsPanel } from './GrantsPanel'
 import { PeoplePanel } from './PeoplePanel'
 import { PersonPage } from './PersonPage'
@@ -25,6 +26,7 @@ interface AppPanelsProps {
   signInOn: boolean
   noConnector: boolean
   setupData: SetupState | null
+  testsTotal: number | null
   overviewData: Overview | null
   rcFocus: string | null
   typeFocus: string | null
@@ -46,6 +48,7 @@ interface AppPanelsProps {
   openGrant: (id: string) => void
   openRootCause: (target: Product, id: string) => void
   openFindingType: (id: string) => void
+  openGracePeriods: (focusKey?: string | null, fromGroupId?: string | null) => void
   openSetupTarget: (target: SetupTarget) => void
 }
 
@@ -61,6 +64,7 @@ export function AppPanels({
   signInOn: _signInOn,
   noConnector: _noConnector,
   setupData,
+  testsTotal,
   overviewData,
   rcFocus,
   typeFocus: _typeFocus,
@@ -82,6 +86,7 @@ export function AppPanels({
   openGrant,
   openRootCause: _openRootCause,
   openFindingType,
+  openGracePeriods,
   openSetupTarget,
 }: AppPanelsProps) {
   if (activeCommercialTab) {
@@ -106,6 +111,8 @@ export function AppPanels({
       return setupData ? (
         <SetupChecklist
           data={setupData}
+          version={version}
+          testsTotal={testsTotal}
           canAdmin={can('settings:write')}
           onOpen={openSetupTarget}
           onChanged={refresh}
@@ -135,6 +142,7 @@ export function AppPanels({
           onClearPerson={() => setPersonFilter(null)}
           focusGroup={rcFocus}
           onFocusGroup={setRcFocus}
+          onOpenGracePeriods={openGracePeriods}
         />
       )
 
@@ -159,6 +167,7 @@ export function AppPanels({
           onClearPerson={() => setPersonFilter(null)}
           focusGroup={rcFocus}
           onFocusGroup={setRcFocus}
+          onOpenGracePeriods={openGracePeriods}
         />
       )
 
@@ -191,7 +200,24 @@ export function AppPanels({
       )
 
     case 'connectors':
-      return can('connectors:read') ? <ConnectorsPanel version={version} onNotify={notify} /> : null
+      return can('connectors:read') ? (
+        <ConnectorsPanel version={version} onNotify={notify} onMutated={refresh} />
+      ) : null
+
+    case 'grace-periods':
+      return (
+        <GracePeriodsPanel
+          version={version}
+          canWrite={can('spec:write')}
+          hasFeature={hasFeature}
+          onNotify={notify}
+          onSaved={refresh}
+          onOpenTest={(groupId) => {
+            setRcFocus(groupId)
+            setTab('findings')
+          }}
+        />
+      )
 
     case 'baselines':
       return can('spec:read') ? (

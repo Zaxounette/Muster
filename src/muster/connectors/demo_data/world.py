@@ -211,7 +211,7 @@ class DemoDataWorld:
             issues.append(_issue(
                 "gmail_delegate_risk",
                 "benjamin.sisko@acme.test -> billing@acme.test",
-                "deactivated in IdP · path billing@acme.test -> finance-delegates@acme.test -> benjamin.sisko@acme.test",
+                "deactivated in the identity provider · path billing@acme.test -> finance-delegates@acme.test -> benjamin.sisko@acme.test",
                 people=("u-sisko",),
                 raw=raw_json({
                     "mailbox": "billing@acme.test",
@@ -224,7 +224,7 @@ class DemoDataWorld:
             issues.append(_issue(
                 "gmail_forwarding_leaver",
                 "seven.ofnine@acme.test -> seven.personal@gmail.test",
-                "deactivated or unmanaged in IdP · auto-forwarding enabled (leaveInInbox)",
+                "deactivated or unmanaged in the identity provider · auto-forwarding enabled (leaveInInbox)",
                 people=("u-seven",),
                 raw=raw_json({
                     "mailbox": "seven.ofnine@acme.test",
@@ -235,7 +235,7 @@ class DemoDataWorld:
             issues.append(_issue(
                 "calendar_delegate_risk",
                 "benjamin.sisko@acme.test -> exec@acme.test",
-                "deactivated or unmanaged in IdP · writer ACL · path exec@acme.test -> benjamin.sisko@acme.test",
+                "deactivated or unmanaged in the identity provider · writer ACL · path exec@acme.test -> benjamin.sisko@acme.test",
                 people=("u-sisko",),
                 raw=raw_json({
                     "calendar": "exec@acme.test",
@@ -246,7 +246,7 @@ class DemoDataWorld:
             issues.append(_issue(
                 "shared_drive_direct_leaver",
                 "seven.ofnine@acme.test -> Finance Close",
-                "deactivated or unmanaged in IdP · direct organizer on Shared Drive Finance Close",
+                "deactivated or unmanaged in the identity provider · direct organizer on Shared Drive Finance Close",
                 people=("u-seven",),
                 raw=raw_json({
                     "drive": {"id": "0AD-finance", "name": "Finance Close"},
@@ -256,7 +256,7 @@ class DemoDataWorld:
             issues.append(_issue(
                 "workspace_sheet_iam_risk",
                 "benjamin.sisko@acme.test -> Q4 Board Pack",
-                "deactivated or unmanaged in IdP · writer via group finance-viewers@acme.test · "
+                "deactivated or unmanaged in the identity provider · writer via group finance-viewers@acme.test · "
                 "path Q4 Board Pack -> finance-viewers@acme.test -> benjamin.sisko@acme.test",
                 people=("u-sisko",),
                 raw=raw_json({
@@ -379,7 +379,7 @@ class DemoDataWorld:
             issues.append(_issue(
                 "gcp_bucket_iam_risk",
                 "benjamin.sisko@acme.test via legacy-bucket-readers@acme.test · gs://acme-prod-backups",
-                "path acme-prod-backups -> legacy-bucket-readers@acme.test -> benjamin.sisko@acme.test (roles/storage.objectViewer): member is not active in IdP",
+                "path acme-prod-backups -> legacy-bucket-readers@acme.test -> benjamin.sisko@acme.test (roles/storage.objectViewer): member is not active in the identity provider",
                 people=("u-sisko",),
                 raw=raw_json({
                     "project": "prod-data",
@@ -615,7 +615,7 @@ class DemoDataWorld:
             issues.append(_issue(
                 "gcp_sa_resource_iam_risk",
                 "kathryn.janeway@acme.test via eng-platform@acme.test · ci@acme-prod.iam.gserviceaccount.com",
-                "path ci@acme-prod.iam.gserviceaccount.com -> eng-platform@acme.test -> kathryn.janeway@acme.test (roles/iam.serviceAccountTokenCreator): member is not active in IdP",
+                "path ci@acme-prod.iam.gserviceaccount.com -> eng-platform@acme.test -> kathryn.janeway@acme.test (roles/iam.serviceAccountTokenCreator): member is not active in the identity provider",
                 step_kind="app_state",
                 raw=raw_json({"serviceAccount": "ci@acme-prod.iam.gserviceaccount.com",
                               "role": "roles/iam.serviceAccountTokenCreator", "member": "group:eng-platform@acme.test"})))

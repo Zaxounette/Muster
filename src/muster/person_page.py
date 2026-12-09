@@ -290,8 +290,8 @@ def person_story(db: Session, person_id: str | None) -> dict[str, Any]:
         finding = open_by_grant.get(g.id)
         overdue_minutes = None
         if g.result == "drifted" and g.phase == "stuck" and finding is not None and finding.age_minutes is not None:
-            sla = sla_minutes_for(g.lifecycle, spec)
-            overdue_minutes = max(0, finding.age_minutes - sla) if sla else finding.age_minutes
+            sla = sla_minutes_for(g.lifecycle, spec, app=g.app)
+            overdue_minutes = max(0, finding.age_minutes - sla) if sla is not None else finding.age_minutes
         res_label, _res_url, res_type = resource_link_for(
             spec,
             app=g.app,
@@ -304,7 +304,7 @@ def person_story(db: Session, person_id: str | None) -> dict[str, Any]:
             person_email=g.person_email or "",
         )
         issue_id = (finding.group_id or f"f-{finding.id}") if finding else None
-        test_id = issue_id or f"access:all:{g.app}"
+        test_id = issue_id or (f"access:leaver:{g.app}" if g.lifecycle == "leaver" else f"access:active:{g.app}")
         access.append({
             "grant_id": g.id, "app": g.app, "group": g.group_name,
             "baseline_id": "" if g.baseline_id == NO_BASELINE else (g.baseline_id or ""),

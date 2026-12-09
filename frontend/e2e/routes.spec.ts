@@ -27,7 +27,7 @@ test('a root cause link opens that root cause', async ({ page, request }) => {
   const groups = (await (await request.get('/api/v1/finding-groups')).json()).groups as { id: string }[]
   const target = groups[groups.length - 1].id
   await page.goto(`/tests/rc/${target}`)
-  await expect(page.getByRole('heading', { name: 'What happened', exact: true })).toBeVisible()
+  await expect(page.locator('.results-attn-head')).toBeVisible()
 
   // A root cause that does not exist (or closed) says so.
   await page.goto('/tests/rc/rc-does-not-exist')
@@ -56,8 +56,11 @@ test('filters and the person pane are in the URL, and legacy URLs normalize to r
   expect(page.url()).not.toContain('@')
 
   await page.goto('/ui/settings/connectors')
-  await expect(page).toHaveURL(/\/settings\/integrations$/)
+  await expect(page).toHaveURL(/\/integrations$/)
   await expect(page.getByRole('heading', { name: 'Integrations' }).first()).toBeVisible()
+  await page.goto('/settings/slas')
+  await expect(page).toHaveURL(/\/settings\/grace-periods$/)
+  await expect(page.getByRole('heading', { name: 'Grace Period Settings' }).first()).toBeVisible()
   await nav(page, 'Baselines')
   await expect(page).toHaveURL(/\/settings\/baselines$/)
 })

@@ -321,8 +321,8 @@ def list_grants(
         if g.result == "drifted" and g.phase == "stuck":
             age = open_ages.get(g.id)
             if age is not None:
-                sla = sla_minutes_for(g.lifecycle, spec)
-                overdue = max(0, age - sla) if sla else age
+                sla = sla_minutes_for(g.lifecycle, spec, app=g.app)
+                overdue = max(0, age - sla) if sla is not None else age
         item["overdue_minutes"] = overdue
         grants_out.append(item)
     return {
@@ -367,7 +367,7 @@ def get_grant(
     # The top of the drawer (design critique, Next 7): one sentence, the SLA,
     # and the open finding the footer acts on.
     triage = phase_of(grant)
-    data["sla_minutes"] = sla_minutes_for(grant.lifecycle, get_spec(db)) if triage != "no_sla" else None
+    data["sla_minutes"] = sla_minutes_for(grant.lifecycle, get_spec(db), app=grant.app) if triage != "no_sla" else None
     now = utcnow()
     findings = db.scalars(
         select(Finding).where(Finding.grant_id == grant.id, Finding.status != "closed")

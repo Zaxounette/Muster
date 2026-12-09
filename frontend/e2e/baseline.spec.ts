@@ -22,8 +22,12 @@ test('a push failure reported by the IdP is the root cause, with its reason', as
   const cause = page.locator('tbody tr').getByRole('link', { name: 'Push failed' }).first()
   await expect(cause).toBeVisible()
   await cause.click()
-  // Generic summary in What happened; resource-specific details live in Evaluated users.
-  await expect(page.locator('.rcp-summary')).toContainText(/failed to push this group|did not push this group/)
+  // Concise test description below H1, attention bar + How to fix drawer on Results.
+  await expect(page.locator('.rcp-subtitle')).toBeVisible()
+  await expect(page.locator('.results-attn-head')).toContainText(/need(s)? attention/)
+  await page.getByRole('button', { name: /How to fix/ }).click()
+  await expect(page.getByRole('dialog', { name: 'How to fix' })).toBeVisible()
+  await page.getByRole('dialog', { name: 'How to fix' }).getByRole('button', { name: 'Close' }).first().click()
   await expectEnglishTimes(page)
 })
 

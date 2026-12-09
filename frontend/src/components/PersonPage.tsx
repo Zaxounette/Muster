@@ -138,7 +138,7 @@ function buildToolGroups(detail: PersonDetail): ToolGroup[] {
         statusKind,
         statusLabel,
         statusTone,
-        testId: a.test_id || a.issue_id || `access:all:${app}`,
+        testId: a.test_id || a.issue_id || `access:${a.lifecycle === 'leaver' ? 'leaver' : 'active'}:${app}`,
       })
     }
 
@@ -185,7 +185,7 @@ function buildToolGroups(detail: PersonDetail): ToolGroup[] {
             statusKind: 'passing',
             statusLabel: 'Passing',
             statusTone: 'ok',
-            testId: `access:all:${app}`,
+            testId: `access:${detail.lifecycle === 'leaver' ? 'leaver' : 'active'}:${app}`,
           })
         } else {
           rows.push({

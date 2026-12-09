@@ -25,18 +25,35 @@ from ..spec import Spec
 from ..timeutil import iso_z, parse_instant
 
 
+def _access_scenario(group: dict[str, Any]) -> str:
+    gid = str(group.get("id") or "")
+    if gid.startswith("access:leaver:") or group.get("lifecycle") == "leaver":
+        return "leaver"
+    if gid.startswith("access:active:") or group.get("lifecycle") == "active":
+        return "active"
+    return "all"
+
+
 def passing_members_for(db: Session, group: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return conformant Grant rows for the test's app across all baselines and lifecycles."""
+    """Return conformant Grant rows for the test's app and scenario (active vs leaver)."""
     if group.get("issue") != "break":
         return []
     from ..api import get_spec
     from .grouping import resource_link_for
 
     spec = get_spec(db)
+    scen = _access_scenario(group)
+    lc_filter: tuple[str, ...] = (
+        ("leaver",)
+        if scen == "leaver"
+        else ("active", "mover")
+        if scen == "active"
+        else ACCESS_LIFECYCLES
+    )
     stmt = select(Grant).where(
         Grant.tenant == settings.tenant,
         Grant.result == "conformant",
-        Grant.lifecycle.in_(ACCESS_LIFECYCLES),
+        Grant.lifecycle.in_(lc_filter),
     )
     if group.get("app") and group["app"] != "idp":
         stmt = stmt.where(Grant.app == group["app"])
@@ -99,12 +116,29 @@ def logic_for(db: Session, group: dict[str, Any]) -> dict[str, Any]:
             if matching_grants:
                 matched.append({"id": b.id, "when": b.when, "grants": matching_grants})
         rule_word = "1 baseline rule" if len(matched) == 1 else f"{len(matched)} baseline rules"
+        scen = _access_scenario(group)
+        eff_scen = "leaver" if scen == "leaver" else "active"
+        grace_policy_key = (
+            "leaver"
+            if eff_scen == "leaver"
+            else (target_app.lower() if target_app and target_app not in ("idp", "core") else "active")
+        )
+        eff_minutes = sla_minutes_for(eff_scen, spec, app=target_app, step=root_step, type_id=type_id)
+        if scen == "leaver":
+            logic_summary = f"Evaluates {rule_word} for departed users in {app_name}."
+        elif scen == "active":
+            logic_summary = f"Evaluates {rule_word} for active users in {app_name}."
+        else:
+            logic_summary = f"Evaluates {rule_word} across all user lifecycles for {app_name}."
         return {
             "kind": "access",
-            "summary": f"Evaluates {rule_word} across all user lifecycles for {app_name}.",
+            "summary": logic_summary,
             "baselines": matched,
             "sla_policy": {
                 "zero_sla": False,
+                "scenario": eff_scen,
+                "grace_policy_key": grace_policy_key,
+                "effective_minutes": eff_minutes,
                 "floor_minutes": floor_min,
                 "active_minutes": sla_minutes_for("active", spec, app=target_app, step=root_step, type_id=type_id),
                 "leaver_minutes": sla_minutes_for("leaver", spec, app=target_app, step=root_step, type_id=type_id),
@@ -131,6 +165,9 @@ def logic_for(db: Session, group: dict[str, Any]) -> dict[str, Any]:
         "baselines": [],
         "sla_policy": {
             "zero_sla": True,
+            "scenario": "risk",
+            "grace_policy_key": None,
+            "effective_minutes": 0,
             "floor_minutes": 0,
             "active_minutes": 0,
             "leaver_minutes": 0,
@@ -223,11 +260,12 @@ def record_run_evidence_snapshots(
     incidents = incident_context(db)
     grouped = _grouped(db, "all")
     ctx = _build_group_context(db, grouped)
-    seen_access_apps: set[str] = set()
+    seen_access_app_scenarios: set[tuple[str, str]] = set()
     for gid, members in grouped.items():
         g = _group_dict(db, gid, members, incidents, ctx=ctx)
         if g.get("issue") == "break":
-            seen_access_apps.add(g["app"])
+            g_scen = "leaver" if g.get("lifecycle") == "leaver" else "active"
+            seen_access_app_scenarios.add((g["app"], g_scen))
         status, evaluated, failing, pending, summary, payload = _current_evidence_payload(db, g)
         app_obs = observed_at_by_app.get(g["app"], ts) if observed_at_by_app is not None else ts
         db.add(
@@ -248,30 +286,32 @@ def record_run_evidence_snapshots(
             )
         )
 
-    conformant_apps = {
-        a
-        for (a,) in db.execute(
-            select(Grant.app).where(Grant.tenant == spec.tenant, Grant.result == "conformant").distinct()
-        ).all()
-        if a and a not in seen_access_apps
-    }
-    for g_app in sorted(conformant_apps):
-        cnt = len(
-            db.scalars(
-                select(Grant.id).where(
-                    Grant.tenant == spec.tenant,
-                    Grant.app == g_app,
-                    Grant.result == "conformant",
-                )
-            ).all()
-        )
+    conformant_counts: dict[tuple[str, str], int] = {}
+    for g_app, g_lc, cnt in db.execute(
+        select(Grant.app, Grant.lifecycle, func.count())
+        .where(Grant.tenant == spec.tenant, Grant.result == "conformant")
+        .group_by(Grant.app, Grant.lifecycle)
+    ).all():
+        if not g_app or cnt <= 0:
+            continue
+        scen = "leaver" if g_lc == "leaver" else "active"
+        conformant_counts[(g_app, scen)] = conformant_counts.get((g_app, scen), 0) + int(cnt)
+
+    for (g_app, scen), cnt in sorted(conformant_counts.items()):
+        if (g_app, scen) in seen_access_app_scenarios:
+            continue
         app_obs = observed_at_by_app.get(g_app, ts) if observed_at_by_app is not None else ts
+        detail_text = (
+            f"All {cnt} evaluated leaver grants confirmed removed."
+            if scen == "leaver"
+            else f"All {cnt} evaluated active grants match expected baseline state."
+        )
         db.add(
             TestRunEvidence(
                 tenant=spec.tenant,
                 run_id=run_id,
                 scope=scope,
-                test_key=f"access:all:{g_app}",
+                test_key=f"access:{scen}:{g_app}",
                 app=g_app,
                 ran_at=ts,
                 observed_at=app_obs,
@@ -284,8 +324,8 @@ def record_run_evidence_snapshots(
                     "observations": [{
                         "resource": g_app,
                         "baseline_id": "",
-                        "step_name": "Baseline verification",
-                        "detail": f"All {cnt} evaluated grants match expected baseline state.",
+                        "step_name": "Leaver offboarding verification" if scen == "leaver" else "Baseline verification",
+                        "detail": detail_text,
                         "evidence": "direct API verification read · 0 drift",
                         "note": None,
                         "raw": None,
@@ -323,7 +363,7 @@ def evidence_runs_for(db: Session, group: dict[str, Any]) -> list[dict[str, Any]
     keys = [test_id]
     if test_id.startswith("access:"):
         parts = test_id.split(":", 2)
-        if len(parts) == 3:
+        if len(parts) == 3 and parts[1] in ("active", "all"):
             keys.append(f"access:all:{parts[2]}")
 
     rows = db.scalars(
@@ -476,6 +516,11 @@ def sla_history_for(
         grant_stmt = select(Grant.id).where(Grant.tenant == settings.tenant)
         if group.get("app") and group["app"] != "idp":
             grant_stmt = grant_stmt.where(Grant.app == group["app"])
+        scen = _access_scenario(group)
+        if scen == "leaver":
+            grant_stmt = grant_stmt.where(Grant.lifecycle == "leaver")
+        elif scen == "active":
+            grant_stmt = grant_stmt.where(Grant.lifecycle.in_(("active", "mover")))
         grant_ids = set(db.scalars(grant_stmt).all())
         for m in group.get("members") or []:
             if m.get("grant_id"):

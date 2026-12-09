@@ -7,7 +7,7 @@ test('a leaver: access that remains, consolidated into People filters', async ({
   const marco = page.locator('.person-tr', { hasText: 'William Riker' })
   await expect(marco).toBeVisible()
   await expect(marco.getByText('Offboarding', { exact: true })).toBeVisible()
-  await expect(marco.getByText(/\d+ issues?/)).toBeVisible()
+  await expect(marco.getByText('Failing', { exact: true })).toBeVisible()
   await expectEnglishTimes(page)
 })
 

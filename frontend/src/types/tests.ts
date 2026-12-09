@@ -21,6 +21,8 @@ export interface UnifiedTestRow {
   oldest_age_minutes: number | null
   overdue_minutes?: number
   sla_minutes: number | null
+  grace_policy_key?: string | null
+  grace_minutes?: number | null
   can_toggle: boolean
   enabled: boolean
   detail_route: string
@@ -136,6 +138,9 @@ export interface PassingMember {
 
 export interface TestSlaPolicy {
   zero_sla: boolean
+  scenario?: 'active' | 'leaver' | 'risk'
+  grace_policy_key?: string | null
+  effective_minutes?: number | null
   floor_minutes: number | null
   active_minutes: number | null
   mover_minutes: number | null
@@ -234,6 +239,7 @@ export interface FindingGroup {
   /** The SLA window that applies (joiner, leaver or mover); null with no SLA. */
   sla_minutes: number | null
   overdue_minutes?: number
+  lifecycle?: string | null
   lifecycles?: string[]
   root: {
     kind: string
@@ -328,4 +334,44 @@ export interface RemediationLinkView {
   label: string
   added_by: string
   added_at: string
+}
+
+export interface GracePeriodTestRef {
+  id: string
+  test_number: number
+  display_id: string
+  title: string
+  app: string
+  app_label: string
+  lifecycle: string
+  status: string
+  affected_count: number
+  evaluated_count: number
+  detail_route: string
+}
+
+export interface GracePeriodCoreEntry {
+  key: 'active' | 'leaver' | string
+  label: string
+  minutes: number
+  floor_minutes: number | null
+  tests: GracePeriodTestRef[]
+}
+
+export interface GracePeriodConnectorEntry {
+  key: string
+  label: string
+  configured_minutes: number | null
+  effective_minutes: number
+  inherits_default: boolean
+  floor_minutes: number | null
+  tests: GracePeriodTestRef[]
+}
+
+export interface GracePeriodsResponse {
+  sla_minutes: number
+  leaver_sla_minutes: number
+  connector_grace_minutes: Record<string, number>
+  core: GracePeriodCoreEntry[]
+  connectors: GracePeriodConnectorEntry[]
 }

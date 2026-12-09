@@ -191,13 +191,14 @@ def test_person_detail_standalone_by_person_id_and_authoritative_test_links(clie
         g_body = grp.json()
         assert any(m["person"]["id"] == "u-sulu" for m in g_body["members"])
 
-    # Passing grant user (Geordi La Forge): passing access rows link to access:all:<app> and include Dan in passing_members.
+    # Passing grant user (Geordi La Forge): passing access rows link to scenario-split access:active:<app> and include Geordi in passing_members.
     dan = client.get("/api/v1/people/detail", params={"person_id": "u-geordi"})
     assert dan.status_code == 200
     dan_passing = [a for a in dan.json()["access"] if a["result"] == "conformant"]
     assert dan_passing
     for row in dan_passing:
-        assert row["test_id"] == f"access:all:{row['app']}"
+        expected_scen = "leaver" if row["lifecycle"] == "leaver" else "active"
+        assert row["test_id"] == f"access:{expected_scen}:{row['app']}"
         grp = client.get(f"/api/v1/finding-groups/{row['test_id']}")
         assert grp.status_code == 200
         assert any(pm["person"]["id"] == "u-geordi" for pm in grp.json().get("passing_members", []))

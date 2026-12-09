@@ -29,6 +29,7 @@ export type CommercialSlotName =
   | 'account_owner_panel'
   | 'baselines_spec_lock'
   | 'issue_waiver_dialog'
+  | 'grace_periods_editor'
 
 export type CommercialSlotRenderer = (props: Record<string, unknown>) => ReactNode
 

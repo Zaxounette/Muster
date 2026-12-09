@@ -9,7 +9,7 @@ import {
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { ApiError, api, errorMessage } from '../api'
 import { getSlot } from '../extensions'
-import { formatDateTime, formatRelative } from '../format'
+import { formatDateTime, formatGraceDuration, formatRelative, initials } from '../format'
 import { baselineName, plural } from '../labels'
 import { DONE, appName, groupActions, groupTitle } from '../rootCause'
 import { buildPath, inApp } from '../router'
@@ -27,6 +27,7 @@ import type {
 import { safeHttpUrl } from '../url'
 import { ActionDialog } from './ActionDialog'
 import { AddToBaselineDialog } from './AddToBaselineDialog'
+import { HowToFixDrawer } from './HowToFixDrawer'
 import { LinkDialog } from './LinkDialog'
 import { RawResponse } from './RawResponse'
 import { StatusChip, TestStatusPill } from './StatusChip'
@@ -53,6 +54,7 @@ interface RootCausePageProps {
   onNotify: (kind: 'ok' | 'error', text: string) => void
   onMutated: () => void
   onOpenFindingType?: (typeId: string) => void
+  onOpenGracePeriods?: (focusKey?: string | null, fromGroupId?: string | null) => void
   person?: PersonFilter | null
   onClearPerson?: () => void
 }
@@ -85,6 +87,7 @@ export function RootCausePage({
   onOpenRootCause: _onOpenRootCause,
   onNotify,
   onMutated,
+  onOpenGracePeriods,
   person,
   onClearPerson,
 }: RootCausePageProps) {
@@ -104,6 +107,7 @@ export function RootCausePage({
   const [linking, setLinking] = useState(false)
   const [waiverOpen, setWaiverOpen] = useState(false)
   const [toggling, setToggling] = useState(false)
+  const [fixOpen, setFixOpen] = useState(false)
 
   const currentSeedKey = `${groupId}:${personSeed}`
   if (currentSeedKey !== seededKey) {
@@ -292,6 +296,39 @@ export function RootCausePage({
   const ruleUpdated = group.finding_type?.updated ?? group.logic?.check?.updated ?? ''
   const ruleTypeId = group.finding_type?.id ?? group.logic?.check?.type_id ?? group.type_id ?? group.kind
   const slaPolicy = group.logic?.sla_policy
+  const isLeaverScenario =
+    group.lifecycle === 'leaver' ||
+    slaPolicy?.scenario === 'leaver' ||
+    (group.lifecycles?.length === 1 && group.lifecycles[0] === 'leaver')
+  const effectiveGraceMinutes =
+    slaPolicy?.effective_minutes ??
+    (isLeaverScenario ? slaPolicy?.leaver_minutes : slaPolicy?.active_minutes) ??
+    group.sla_minutes ??
+    null
+  const gracePolicyKey =
+    slaPolicy?.grace_policy_key ?? (isLeaverScenario ? 'leaver' : group.app || 'active')
+  const showGraceHeader = group.issue === 'break' && Boolean(slaPolicy) && !slaPolicy?.zero_sla
+  const graceFromId = group.display_id || group.id
+  const graceHref = `${buildPath(null, 'grace-periods')}?focus=${encodeURIComponent(gracePolicyKey)}&from=${encodeURIComponent(graceFromId)}`
+  const attentionCount = affectedMembers.length || scopeMembers.length
+  const hasFixGuidance =
+    !isDeactivatedState &&
+    (!isPassingState || (group.fix ?? []).length > 0 || (group.remedy?.steps ?? []).length > 0)
+
+  const runRetest = () => {
+    setRetesting(true)
+    const retestOpts = group.app && group.app !== 'core' ? { app: group.app } : undefined
+    void api
+      .reconcile('full', retestOpts)
+      .then(() => {
+        onNotify('ok', 'Retest complete.')
+        setReload((n) => n + 1)
+        onMutated()
+      })
+      .catch((err: unknown) => onNotify('error', errorMessage(err)))
+      .finally(() => setRetesting(false))
+  }
+
   const ruleFixSteps =
     group.finding_type?.fix && group.finding_type.fix.length > 0
       ? group.finding_type.fix
@@ -305,30 +342,12 @@ export function RootCausePage({
 
       <header className="rcp-head">
         <div className="rcp-title-row">
-          <h1 className="rcp-title">{groupTitle(group)}</h1>
+          <div className="rcp-title-block">
+            <h1 className="rcp-title">{groupTitle(group)}</h1>
+            {plainDescription && <p className="rcp-subtitle">{plainDescription}</p>}
+          </div>
 
           <div className="rcp-actions">
-            <button
-              type="button"
-              className="btn"
-              disabled={!canRetest || retesting}
-              title={!canRetest ? 'Requires reconcile:run permission' : undefined}
-              onClick={() => {
-                setRetesting(true)
-                const retestOpts = group.app && group.app !== 'core' ? { app: group.app } : undefined
-                void api
-                  .reconcile('full', retestOpts)
-                  .then(() => {
-                    onNotify('ok', 'Retest complete.')
-                    setReload((n) => n + 1)
-                    onMutated()
-                  })
-                  .catch((err: unknown) => onNotify('error', errorMessage(err)))
-                  .finally(() => setRetesting(false))
-              }}
-            >
-              {retesting ? 'Retesting…' : 'Retest now'}
-            </button>
             {canWrite && actions.includes('acknowledge') && (
               <button type="button" className="btn" onClick={() => setDialog('acknowledge')}>
                 Acknowledge
@@ -391,29 +410,66 @@ export function RootCausePage({
             <StatusChip kind="status" value={group.status} />
           )}
 
+          <span
+            className="rcp-fact"
+            title={group.last_synced_at ? `Last synced ${formatDateTime(group.last_synced_at)}` : 'Not synced yet'}
+          >
+            <span className="muted">
+              {group.last_synced_at ? `Last synced ${formatRelative(group.last_synced_at)}` : 'Not synced yet'}
+            </span>
+            <button
+              type="button"
+              className="inline-retest-btn"
+              aria-label="Retest now"
+              disabled={!canRetest || retesting}
+              title={!canRetest ? 'Requires reconcile:run permission' : retesting ? 'Retesting…' : 'Retest now'}
+              onClick={runRetest}
+            >
+              ↻
+            </button>
+          </span>
+
+          {!isSyntheticTest && (
+            <span className="rcp-fact">
+              {owner ? (
+                <>
+                  <span className="owner-avatar" aria-hidden="true">
+                    {initials(owner)}
+                  </span>
+                  <span>{owner}</span>
+                </>
+              ) : canWrite && actions.includes('assign') ? (
+                <>
+                  <span className="muted">Owner:</span>{' '}
+                  <button type="button" className="link-btn" onClick={() => setDialog('assign')}>
+                    Unassigned (Assign)
+                  </button>
+                </>
+              ) : (
+                <span className="muted">Owner: Unassigned</span>
+              )}
+            </span>
+          )}
+
           <span className="rcp-fact tool-cell">
             <ToolIcon tool={toolForApp(group.app)} size={15} />
             <span>{appName(group.app)}</span>
           </span>
 
-          <span
-            className="rcp-sync-pill"
-            title={group.last_synced_at ? `Last synced ${formatDateTime(group.last_synced_at)}` : 'Not synced yet'}
-          >
-            {group.last_synced_at ? `Synced ${formatRelative(group.last_synced_at)}` : 'Not synced yet'}
-          </span>
-
-          {!isSyntheticTest && (
+          {showGraceHeader && (
             <span className="rcp-fact">
-              <span className="muted">Owner:</span>{' '}
-              {owner ? (
-                <strong>{owner}</strong>
-              ) : canWrite && actions.includes('assign') ? (
-                <button type="button" className="link-btn" onClick={() => setDialog('assign')}>
-                  Unassigned (Assign)
-                </button>
+              <span className="muted">Grace period:</span>
+              {onOpenGracePeriods ? (
+                <a
+                  href={graceHref}
+                  className="link-btn"
+                  title="Open Grace Period Settings"
+                  onClick={inApp(() => onOpenGracePeriods(gracePolicyKey, graceFromId))}
+                >
+                  {formatGraceDuration(effectiveGraceMinutes)}
+                </a>
               ) : (
-                <span className="muted">Unassigned</span>
+                <span>{formatGraceDuration(effectiveGraceMinutes)}</span>
               )}
             </span>
           )}
@@ -482,16 +538,7 @@ export function RootCausePage({
         </TabsList>
 
         <TabsPanel value="results" className="rcp-panel">
-          {isPassingState ? (
-            <section className="card rcp-card rcp-calm-ok" aria-labelledby="rcp-status-head">
-              <h2 className="rcp-label" id="rcp-status-head">
-                Passing
-              </h2>
-              <p className="rcp-summary">
-                {(group.what_happened ?? [group.summary ?? 'All evaluated items pass this test.']).join(' ')}
-              </p>
-            </section>
-          ) : isDeactivatedState ? (
+          {isDeactivatedState && (
             <section className="card rcp-card rcp-calm-off" aria-labelledby="rcp-status-head">
               <h2 className="rcp-label" id="rcp-status-head">
                 Deactivated
@@ -500,37 +547,64 @@ export function RootCausePage({
                 This test is deactivated and does not run during sync. {plainDescription}
               </p>
             </section>
-          ) : isPendingState ? (
-            <section className="card rcp-card rcp-calm-warn" aria-labelledby="rcp-status-head">
-              <h2 className="rcp-label" id="rcp-status-head">
-                Pending (within grace window)
-              </h2>
-              <p className="rcp-summary">
-                Expected changes are still inside the grace window. Muster re-checks automatically and marks this test
-                Passing as soon as observed state converges.
-              </p>
-            </section>
-          ) : (
-            <section className="card rcp-card rcp-issue" aria-labelledby="rcp-what">
-              <h2 className="rcp-label" id="rcp-what">
-                What happened
-              </h2>
-              <p className="rcp-summary">{(group.what_happened ?? [group.summary]).join(' ')}</p>
-
-              {(group.fix ?? []).length > 0 && (
-                <div className="rcp-fix">
-                  <h3>How to fix</h3>
-                  <ol>
-                    {(group.fix ?? []).map((step) => (
-                      <li key={step}>{step}</li>
-                    ))}
-                  </ol>
-                </div>
-              )}
-            </section>
           )}
 
           <section className="card rcp-people" aria-labelledby="rcp-people">
+            {!isDeactivatedState && (
+              <div className="results-attn-head">
+                <span className="results-attn-title">
+                  {isPassingState ? (
+                    <>
+                      <StatusPill tone="ok" label="Passing" />
+                      <span>
+                        {totalResultsCount > 0
+                          ? `All ${totalResultsCount} evaluated ${totalResultsCount === 1 ? 'item passes' : 'items pass'}`
+                          : 'All evaluated items pass'}
+                      </span>
+                    </>
+                  ) : isPendingState ? (
+                    <>
+                      <StatusPill tone="warn" label="Pending" />
+                      <span>
+                        {plural(pendingMembers.length || attentionCount, 'item')} within grace window
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <svg
+                        className="attn-icon"
+                        viewBox="0 0 20 20"
+                        width="18"
+                        height="18"
+                        aria-hidden="true"
+                      >
+                        <path d="M10 1.8 18.2 10 10 18.2 1.8 10 10 1.8Z" fill="currentColor" />
+                        <path
+                          d="M10 6.2v4.6M10 13.6h.01"
+                          stroke="var(--panel)"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <span>
+                        {plural(attentionCount, 'item')} {attentionCount === 1 ? 'needs' : 'need'} attention
+                      </span>
+                    </>
+                  )}
+                </span>
+                {hasFixGuidance && (
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => setFixOpen(true)}
+                  >
+                    <span>How to fix</span>
+                    <span aria-hidden="true">⇥</span>
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="rcp-people-head">
               <h2 id="rcp-people">
                 {group.kind === 'unmanaged_account'
@@ -808,10 +882,8 @@ export function RootCausePage({
               )}
               {slaPolicy && !slaPolicy.zero_sla && (
                 <div>
-                  <dt>Grace windows</dt>
-                  <dd>
-                    Active {slaPolicy.active_minutes}m · Leaver {slaPolicy.leaver_minutes}m
-                  </dd>
+                  <dt>Grace period</dt>
+                  <dd>{formatGraceDuration(effectiveGraceMinutes)}</dd>
                 </div>
               )}
               {ruleDefinedIn && (
@@ -1130,6 +1202,27 @@ export function RootCausePage({
           })()}
         </TabsPanel>
       </Tabs>
+
+      <HowToFixDrawer
+        open={fixOpen}
+        group={group}
+        attentionCount={attentionCount}
+        isLeaverScenario={isLeaverScenario}
+        effectiveGraceMinutes={effectiveGraceMinutes}
+        canEditSpec={canEditSpec}
+        canRetest={canRetest}
+        retesting={retesting}
+        onClose={() => setFixOpen(false)}
+        onRetest={runRetest}
+        onAddToBaseline={
+          canEditSpec && group.members.length > 0
+            ? () => {
+                setFixOpen(false)
+                setAddToBaseline(true)
+              }
+            : undefined
+        }
+      />
 
       {dialog && (
         <ActionDialog

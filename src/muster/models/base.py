@@ -95,12 +95,13 @@ def sla_minutes_for(
     type_id: str = "",
 ) -> int | None:
     """Effective grace window (minutes) for a lifecycle, bounded by tool/step minimum floor when calibrated."""
+    conn_grace = spec.connector_grace_minutes.get(app.lower()) if app else None
     if lifecycle == "leaver":
-        base = spec.leaver_sla_minutes
+        base = max(spec.leaver_sla_minutes, conn_grace) if conn_grace is not None else spec.leaver_sla_minutes
     elif lifecycle == "mover":
         base = spec.mover_overlap_minutes
     elif lifecycle == "active":
-        base = spec.sla_minutes
+        base = conn_grace if conn_grace is not None else spec.sla_minutes
     else:
         return None
     floor = sla_floor_for(app=app, step=step, type_id=type_id)

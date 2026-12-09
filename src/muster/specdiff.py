@@ -230,6 +230,8 @@ def diff_specs(current: Spec, proposed: Spec, people: list[Person],
             "changed": bool(gains or losses or moved
                             or any(b["change"] != "unchanged" for b in baselines)
                             or current.sla_minutes != proposed.sla_minutes
+                            or current.leaver_sla_minutes != proposed.leaver_sla_minutes
+                            or current.connector_grace_minutes != proposed.connector_grace_minutes
                             or current.tenant != proposed.tenant),
         },
         "baselines": baselines,

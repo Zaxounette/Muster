@@ -14,7 +14,7 @@ test('a test can be deactivated and activated in place on the Tests page', async
   await expect(page.getByText(/Open issues close on the next sync/).first()).toBeVisible()
 
   // Filter by Status: Deactivated (deactivated tests are hidden by default).
-  await page.getByRole('button', { name: /^Status\b/ }).click()
+  await page.locator('.toolbar').getByRole('button', { name: /^Status\b/ }).click()
   await page.getByRole('option', { name: /Deactivated/ }).click()
   await page.keyboard.press('Escape')
   await expect(row).toBeVisible()
@@ -68,8 +68,8 @@ test('a test opens full-width Test Detail with Results, Evidence, and History ta
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Tests' }).click()
   await expect(page).toHaveURL(/\/tests$/)
   await page.getByRole('button', { name: /^Lifecycle\b/ }).click()
-  await expect(page.getByRole('option', { name: 'Active' })).toBeVisible()
-  await expect(page.getByRole('option', { name: 'Leavers' })).toBeVisible()
+  await expect(page.getByRole('option', { name: /^Active/ })).toBeVisible()
+  await expect(page.getByRole('option', { name: /^Leavers/ })).toBeVisible()
   await expect(page.getByRole('option', { name: /Mover/i })).toHaveCount(0)
   await page.keyboard.press('Escape')
 })
@@ -80,9 +80,11 @@ test('a root cause shows its issue summary on Results and full logic on Evidence
   const push = groups.find((g: { kind: string }) => g.kind === 'systemic')
 
   await page.goto(`/tests/rc/${push.id}`)
-  const card = page.locator('.rcp-issue')
-  await expect(card).toContainText('What happened')
-  await expect(card).toContainText('How to fix')
+  await expect(page.locator('.results-attn-head')).toContainText(/need(s)? attention/)
+  await page.getByRole('button', { name: /How to fix/ }).click()
+  await expect(page.getByRole('dialog', { name: 'How to fix' })).toBeVisible()
+  await page.getByRole('dialog', { name: 'How to fix' }).getByRole('button', { name: 'Close' }).first().click()
+  await expect(page.getByRole('dialog', { name: 'How to fix' })).toHaveCount(0)
   await expect(page.locator('.rcp-rail')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'About this test' })).toHaveCount(0)
 

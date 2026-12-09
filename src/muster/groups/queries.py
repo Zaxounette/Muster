@@ -247,15 +247,15 @@ def _related(db: Session, group: dict[str, Any], incidents: dict[str, Any]) -> l
 _STATUS_ORDER = {"failing": 0, "pending": 1, "not_provable": 2, "passing": 3, "deactivated": 4}
 _ACCESS_TITLES = {
     "all": "Baseline access",
-    "active": "Baseline access",
-    "mover": "Baseline access",
-    "leaver": "Baseline access",
+    "active": "Active baseline access",
+    "mover": "Active baseline access",
+    "leaver": "Leaver offboarding access",
 }
 _ACCESS_TYPE_IDS = {
     "all": "baseline_access",
     "active": "baseline_access",
     "mover": "baseline_access",
-    "leaver": "baseline_access",
+    "leaver": "leaver_access",
 }
 _NOT_PROVABLE_TYPES = frozenset({"config_not_read", "admin_role_not_read", "connector_stale"})
 _LEAVER_RISK_TYPES = frozenset({
@@ -356,24 +356,28 @@ def list_unified_tests(
     for app_id, cnt in acct_by_app.items():
         eval_by_app.setdefault(app_id, cnt)
 
-    conformant_by_app_lc: dict[str, dict[str, int]] = {}
+    conformant_by_app_scen: dict[tuple[str, str], int] = {}
     for g_app, g_lc, cnt in db.execute(
         select(Grant.app, Grant.lifecycle, func.count())
         .where(Grant.tenant == settings.tenant, Grant.result == "conformant")
         .group_by(Grant.app, Grant.lifecycle)
     ).all():
-        if cnt > 0:
-            conformant_by_app_lc.setdefault(g_app, {})[g_lc] = int(cnt)
+        if cnt > 0 and g_app:
+            scen = "leaver" if g_lc == "leaver" else "active"
+            conformant_by_app_scen[(g_app, scen)] = conformant_by_app_scen.get((g_app, scen), 0) + int(cnt)
+
+    from ..models import sla_minutes_for
 
     items: list[dict[str, Any]] = []
-    open_access_apps: set[str] = set()
+    open_access_app_scenarios: set[tuple[str, str]] = set()
 
     off = disabled_checks(db)
     all_types = catalog()
     for g in group_dicts:
         if g["issue"] != "break":
             continue
-        open_access_apps.add(g["app"])
+        scen = "leaver" if g.get("lifecycle") == "leaver" else "active"
+        open_access_app_scenarios.add((g["app"], scen))
         is_unprovable = g["kind"] == "unverifiable" or (g.get("root") or {}).get("status") == "unk"
         row_status = (
             "not_provable"
@@ -384,9 +388,21 @@ def list_unified_tests(
         )
         t_id = str(g.get("type_id") or g["kind"])
         ftype_a = all_types.get(t_id)
-        app_conf_lcs = set(conformant_by_app_lc.get(g["app"], {}).keys())
-        item_lcs = sorted(set(g.get("lifecycles") or []) | app_conf_lcs)
-        app_pass_cnt = sum(conformant_by_app_lc.get(g["app"], {}).values())
+        app_pass_cnt = conformant_by_app_scen.get((g["app"], scen), 0)
+        grace_policy_key = (
+            "leaver"
+            if scen == "leaver"
+            else (g["app"].lower() if g["app"] and g["app"] not in ("idp", "core") else "active")
+        )
+        grace_minutes = g.get("grace_minutes")
+        if grace_minutes is None:
+            grace_minutes = sla_minutes_for(
+                scen,
+                ctx.spec,
+                app=g["app"],
+                step=str((g.get("root") or {}).get("kind") or ""),
+                type_id=t_id,
+            )
         items.append({
             "id": g["id"],
             "test_number": g["test_number"],
@@ -394,8 +410,8 @@ def list_unified_tests(
             "type_id": t_id,
             "title": g["title"],
             "category": "access",
-            "lifecycle": g["lifecycle"],
-            "lifecycles": item_lcs,
+            "lifecycle": scen,
+            "lifecycles": [scen],
             "app": g["app"],
             "app_label": _disp_label(g["app"]),
             "status": row_status,
@@ -405,6 +421,8 @@ def list_unified_tests(
             "oldest_age_minutes": g["oldest_age_minutes"],
             "overdue_minutes": g.get("overdue_minutes", 0),
             "sla_minutes": g["sla_minutes"],
+            "grace_policy_key": grace_policy_key,
+            "grace_minutes": grace_minutes,
             "can_toggle": False,
             "enabled": True,
             "detail_route": f"/rc/{g['display_id']}",
@@ -426,24 +444,33 @@ def list_unified_tests(
             + f" {g.get('group') or ''} {test_id_search_tokens(g['test_number'])}",
         })
 
-    for g_app, lc_counts in sorted(conformant_by_app_lc.items()):
-        if g_app in open_access_apps:
+    for (g_app, scen), cnt in sorted(conformant_by_app_scen.items()):
+        if (g_app, scen) in open_access_app_scenarios or cnt <= 0:
             continue
-        cnt = sum(lc_counts.values())
-        if cnt <= 0:
-            continue
-        app_lbl = plugin_app_label(g_app)
-        t_num = test_number_for_passing_access(g_app)
+        app_lbl = _disp_label(g_app)
+        t_num = test_number_for_passing_access(g_app, scenario=scen)
         disp_id = format_test_id(t_num)
+        grace_policy_key = (
+            "leaver"
+            if scen == "leaver"
+            else (g_app.lower() if g_app not in ("idp", "core") else "active")
+        )
+        grace_minutes = sla_minutes_for(scen, ctx.spec, app=g_app)
+        title = _ACCESS_TITLES[scen]
+        summary_text = (
+            f"Verifies that departed users lose access in {app_lbl}."
+            if scen == "leaver"
+            else f"Verifies that active users hold expected baseline access in {app_lbl}."
+        )
         items.append({
-            "id": f"access:all:{g_app}",
+            "id": f"access:{scen}:{g_app}",
             "test_number": t_num,
             "display_id": disp_id,
-            "type_id": "baseline_access",
-            "title": "Baseline access",
+            "type_id": _ACCESS_TYPE_IDS[scen],
+            "title": title,
             "category": "access",
-            "lifecycle": "all",
-            "lifecycles": sorted(lc_counts.keys()),
+            "lifecycle": scen,
+            "lifecycles": [scen],
             "app": g_app,
             "app_label": app_lbl,
             "status": "passing",
@@ -452,12 +479,14 @@ def list_unified_tests(
             "evaluated_count": int(cnt),
             "oldest_age_minutes": None,
             "overdue_minutes": 0,
-            "sla_minutes": None,
+            "sla_minutes": grace_minutes,
+            "grace_policy_key": grace_policy_key,
+            "grace_minutes": grace_minutes,
             "can_toggle": False,
             "enabled": True,
             "detail_route": f"/rc/{disp_id}",
             "owners": [],
-            "summary": f"Verifies that users hold expected baseline access and departed users lose access in {app_lbl}.",
+            "summary": summary_text,
             "group": "",
             "_members_text": test_id_search_tokens(t_num),
         })
@@ -509,6 +538,8 @@ def list_unified_tests(
                 "oldest_age_minutes": g["oldest_age_minutes"],
                 "overdue_minutes": g.get("overdue_minutes", g["oldest_age_minutes"] or 0),
                 "sla_minutes": g["sla_minutes"],
+                "grace_policy_key": None,
+                "grace_minutes": 0,
                 "can_toggle": bool(ftype and ftype.kind == "type"),
                 "enabled": enabled,
                 "detail_route": f"/rc/{g['display_id']}",
@@ -576,6 +607,8 @@ def list_unified_tests(
                 "oldest_age_minutes": None,
                 "overdue_minutes": 0,
                 "sla_minutes": None,
+                "grace_policy_key": None,
+                "grace_minutes": 0,
                 "can_toggle": True,
                 "enabled": enabled,
                 "detail_route": f"/rc/{disp_id}",
@@ -677,20 +710,51 @@ def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
     _, lc, g_app = parts
     if lc not in _ACCESS_TITLES or not g_app:
         return None
+    from ..api import get_spec
     from ..connectors.plugin import app_label as plugin_app_label
+    from ..connectors.plugin import idp_label
+    from ..models import sla_minutes_for
     from ..test_ids import format_test_id, test_number_for_passing_access
     from .detail import evidence_runs_for, last_synced_by_app, logic_for, passing_members_for, sla_history_for
 
-    app_lbl = plugin_app_label(g_app)
+    app_lbl = "Core" if g_app == "core" else idp_label() if g_app == "idp" else plugin_app_label(g_app)
+    scen = "leaver" if lc == "leaver" else ("all" if lc == "all" else "active")
+    eff_scen = "leaver" if scen == "leaver" else "active"
     title = _ACCESS_TITLES[lc]
     t_id = _ACCESS_TYPE_IDS[lc]
-    t_num = test_number_for_passing_access(g_app)
+    t_num = test_number_for_passing_access(g_app, scenario=eff_scen)
+    spec = get_spec(db)
+    grace_policy_key = (
+        "leaver"
+        if eff_scen == "leaver"
+        else (g_app.lower() if g_app not in ("idp", "core") else "active")
+    )
+    grace_minutes = sla_minutes_for(eff_scen, spec, app=g_app)
+    lifecycles = (
+        ["leaver"]
+        if scen == "leaver"
+        else ["active"]
+        if scen == "active"
+        else ["active", "leaver"]
+    )
+    if scen == "leaver":
+        line_text = f"All evaluated departed users have lost access in {app_lbl}."
+        summary_text = f"Verifies that departed users lose access in {app_lbl}."
+        what_text = f"All evaluated leaver offboarding checks in {app_lbl} are passing."
+    elif scen == "active":
+        line_text = f"All evaluated active {app_lbl} grants match expected baselines."
+        summary_text = f"Verifies that active users hold expected baseline access in {app_lbl}."
+        what_text = f"All evaluated active baseline access checks in {app_lbl} are passing."
+    else:
+        line_text = f"All evaluated {app_lbl} grants match expected baselines."
+        summary_text = f"Verifies that users hold expected baseline access and departed users lose access in {app_lbl}."
+        what_text = f"All evaluated access checks in {app_lbl} are passing."
     group: dict[str, Any] = {
         "id": gid,
         "test_number": t_num,
         "display_id": format_test_id(t_num),
         "title": title,
-        "line": f"All evaluated {app_lbl} grants match expected baselines.",
+        "line": line_text,
         "root": {
             "kind": "baseline",
             "name": title,
@@ -706,13 +770,15 @@ def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
         "app_label": app_lbl,
         "group": "",
         "baseline_id": "",
-        "lifecycles": ["active", "leaver"],
+        "lifecycles": lifecycles,
         "chain": "",
         "kind": t_id,
         "issue": "break",
-        "lifecycle": "all",
+        "lifecycle": scen,
         "phase": "no_sla",
-        "sla_minutes": None,
+        "sla_minutes": grace_minutes,
+        "grace_policy_key": grace_policy_key,
+        "grace_minutes": grace_minutes,
         "overdue_minutes": 0,
         "type_id": t_id,
         "status": "passing",
@@ -736,10 +802,8 @@ def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
     group["passing_members"] = passing
     group["passing_count"] = len(passing)
     group["blast_radius"] = {"affected": 0, "expected": len(passing)}
-    group["summary"] = (
-        f"Verifies that users hold expected baseline access and departed users lose access in {app_lbl}."
-    )
-    group["what_happened"] = [f"All evaluated access checks in {app_lbl} are passing."]
+    group["summary"] = summary_text
+    group["what_happened"] = [what_text]
     group["fix"] = []
     group["logic"] = logic_for(db, group)
     group["evidence_runs"] = evidence_runs_for(db, group)
@@ -948,5 +1012,108 @@ def get_unified_test_detail(
     principal: Principal = Depends(require_permission("findings:read")),
 ) -> dict[str, Any]:
     return get_group(gid=test_id, db=db, principal=principal)
+
+
+@router.get("/grace-periods")
+def list_grace_periods(
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_permission("findings:read")),
+) -> dict[str, Any]:
+    """Return core and per-connector grace period policies with their single-policy Access tests."""
+    from ..api import get_spec
+    from ..connector_store import effective_settings
+    from ..connectors.plugin import app_label as plugin_app_label
+    from ..connectors.plugin import discover_plugins, selected_ids
+    from ..models import sla_floor_for, sla_minutes_for
+
+    spec = get_spec(db)
+    all_access = list_unified_tests(
+        db=db,
+        lifecycle="all",
+        status="all",
+        phase=None,
+        app=None,
+        kind="access",
+        q=None,
+        principal=principal,
+    )
+    tests_by_policy: dict[str, list[dict[str, Any]]] = {}
+    for it in all_access.get("items") or []:
+        if it.get("category") != "access":
+            continue
+        pkey = str(it.get("grace_policy_key") or "active")
+        tests_by_policy.setdefault(pkey, []).append({
+            "id": it["id"],
+            "test_number": it["test_number"],
+            "display_id": it["display_id"],
+            "title": it["title"],
+            "app": it["app"],
+            "app_label": it["app_label"],
+            "lifecycle": it["lifecycle"],
+            "status": it["status"],
+            "affected_count": it["affected_count"],
+            "evaluated_count": it["evaluated_count"],
+            "detail_route": it["detail_route"],
+        })
+
+    core = [
+        {
+            "key": "active",
+            "label": "Active access",
+            "minutes": spec.sla_minutes,
+            "floor_minutes": None,
+            "tests": tests_by_policy.get("active", []),
+        },
+        {
+            "key": "leaver",
+            "label": "Leaver offboarding",
+            "minutes": spec.leaver_sla_minutes,
+            "floor_minutes": None,
+            "tests": tests_by_policy.get("leaver", []),
+        },
+    ]
+
+    eff = effective_settings(db)
+    plugins = discover_plugins()
+    connector_apps: set[str] = set()
+    for pid in selected_ids(eff):
+        p_spec = plugins.get(pid)
+        if p_spec is not None:
+            for a in p_spec.apps:
+                if a not in ("idp", "core"):
+                    connector_apps.add(a.lower())
+    for b in spec.baselines:
+        for t in b.grants:
+            if t.app and t.app not in ("idp", "core"):
+                connector_apps.add(t.app.lower())
+    for a in spec.connector_grace_minutes:
+        if a not in ("idp", "core"):
+            connector_apps.add(a.lower())
+    for pkey in tests_by_policy:
+        if pkey not in ("active", "leaver", "idp", "core"):
+            connector_apps.add(pkey)
+
+    connectors: list[dict[str, Any]] = []
+    for c_app in sorted(connector_apps):
+        configured = spec.connector_grace_minutes.get(c_app)
+        floor_min = sla_floor_for(app=c_app)
+        eff_min = sla_minutes_for("active", spec, app=c_app)
+        connectors.append({
+            "key": c_app,
+            "label": plugin_app_label(c_app),
+            "configured_minutes": configured,
+            "effective_minutes": eff_min if eff_min is not None else spec.sla_minutes,
+            "inherits_default": configured is None,
+            "floor_minutes": floor_min,
+            "tests": tests_by_policy.get(c_app, []),
+        })
+
+    return {
+        "sla_minutes": spec.sla_minutes,
+        "leaver_sla_minutes": spec.leaver_sla_minutes,
+        "connector_grace_minutes": dict(spec.connector_grace_minutes),
+        "core": core,
+        "connectors": connectors,
+    }
 
 

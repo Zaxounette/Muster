@@ -98,6 +98,13 @@ export interface ConnectorBootstrap {
   notes?: string[]
 }
 
+export interface ConnectorVerificationTest {
+  id?: string
+  title: string
+  kind: 'Access' | 'Risk' | string
+  lifecycle?: 'active' | 'leaver' | string
+}
+
 export interface Connector {
   id: string
   label: string
@@ -110,6 +117,8 @@ export interface Connector {
   provides: string[]
   requires: string[]
   apps: string[]
+  /** Verification tests powered or unlocked by this connector (optional from API). */
+  tests?: ConnectorVerificationTest[]
   /** name is the variable (MUSTER_...); label is the plugin's human label. */
   settings: { name: string; label?: string; required: boolean; configured: boolean }[]
   status: ConnectorStatus

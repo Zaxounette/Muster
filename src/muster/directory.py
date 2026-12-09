@@ -28,7 +28,17 @@ from .config import settings
 from .connectors.base import Person, World
 from .db import get_db
 from .evaluate import GrantResult, HopResult, LeaverInput
-from .models import ACCESS_LIFECYCLES, NO_BASELINE, DirectoryAccount, Finding, Grant, Risk, Watermark, utcnow
+from .models import (
+    ACCESS_LIFECYCLES,
+    NO_BASELINE,
+    DirectoryAccount,
+    Finding,
+    Grant,
+    Risk,
+    Watermark,
+    sla_minutes_for,
+    utcnow,
+)
 from .redaction import redact
 from .redaction import redact as redact_full
 from .security import Principal, require_permission
@@ -186,12 +196,13 @@ def account_exit_results(session: Session, spec: Spec, leavers: list[LeaverInput
                     raw=row.raw,
                 ),
             )
+            leaver_sla = sla_minutes_for("leaver", spec, app=row.app)
             results.append(GrantResult(
                 id=f"{spec.tenant}:{ACCOUNT}:{row.app}:{person.id}", baseline_id=NO_BASELINE,
                 person_id=person.id, person_name=person.name, person_email=person.email,
                 app=row.app, group=ACCOUNT, chain=f"{row.app} account",
                 result="drifted" if active else "conformant",
-                phase=("transient" if age < spec.leaver_sla_minutes else "stuck") if active else None,
+                phase=("transient" if (leaver_sla is not None and age < leaver_sla) else "stuck") if active else None,
                 region=None, verification="app_presence", expected="removed",
                 actual="access remains" if active else "removed", age_minutes=age,
                 hops=hops, lifecycle="leaver",
