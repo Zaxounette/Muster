@@ -796,15 +796,13 @@ export function RootCausePage({
                   </span>
                 </dd>
               </div>
-              {slaPolicy && (
+              {slaPolicy && (slaPolicy.zero_sla || (slaPolicy.floor_minutes != null && slaPolicy.floor_minutes > 0)) && (
                 <div>
                   <dt>Minimum floor</dt>
                   <dd>
                     {slaPolicy.zero_sla
                       ? '0 min (immediate check)'
-                      : slaPolicy.floor_minutes != null && slaPolicy.floor_minutes > 0
-                        ? `${slaPolicy.floor_minutes} min (${appName(group.app)} floor)`
-                        : 'Unknown'}
+                      : `${slaPolicy.floor_minutes} min (${appName(group.app)} floor)`}
                   </dd>
                 </div>
               )}
