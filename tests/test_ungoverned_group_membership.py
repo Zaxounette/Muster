@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import patch
 
+from sqlalchemy import delete
+
 from muster import finding_types
 from muster.models import CheckSetting
 from muster.test_ids import BUILTIN_TYPE_IDS
@@ -45,10 +47,10 @@ def test_default_enabled_false_architecture_turns_check_off_unless_explicitly_en
     from muster.db import get_session_factory
 
     with patch.object(finding_types, "catalog", return_value=patched_catalog):
-        # Clean any explicit CheckSetting first
+        # Clean any explicit CheckSetting first so default_enabled=False governs.
         with get_session_factory()() as db:
-            row = db.get(CheckSetting, (finding_types.get("ungoverned_group_membership").id, "x"))
-            del row
+            db.execute(delete(CheckSetting).where(CheckSetting.type_id == "ungoverned_group_membership"))
+            db.commit()
         assert "ungoverned_group_membership" in finding_types.disabled_checks()
 
         # Turning it ON explicitly via API overrides default_enabled=False

@@ -57,7 +57,7 @@ def test_a_root_cause_carries_its_ticket_links(client):
 def test_closed_at_is_set_on_close_and_cleared_on_open():
     class InesRemoved(DemoDataWorld):
         def idp_group(self, group: str) -> set[str]:
-            return super().idp_group(group) - ({"u-ines"} if group == "people-ops" else set())
+            return super().idp_group(group) - ({"u-troi"} if group == "people-ops" else set())
 
     def ines() -> Finding:
         return next(f for f in session.scalars(select(Finding).where(Finding.type_id == "unexplained_member")))

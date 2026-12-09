@@ -58,7 +58,7 @@ def test_people_list_includes_unified_summary_fields(client):
                 ["department", "Engineering"],
                 ["title", "Staff Security Engineer"],
                 ["workerType", "Full-Time"],
-                ["manager", "ada.lovelace@acme.test"],
+                ["manager", "khan.noonien@acme.test"],
             ]),
             groups=json.dumps(["eng-security", "all-staff"]),
             privilege="Super Admin",
@@ -130,7 +130,7 @@ def test_person_detail_returns_structured_cross_tool_profile(client):
     t_new = datetime(2026, 12, 1, 14, 45, 0)
     email = "sam.okafor@acme.test"
     ids = [
-        f"{tenant}:okta:idp:idp:u-sam",
+        f"{tenant}:okta:idp:idp:u-picard",
         f"{tenant}:workspace:workspace:ws-sam",
         f"{tenant}:gcp:gcp:gcp-sam",
     ]
@@ -141,7 +141,7 @@ def test_person_detail_returns_structured_cross_tool_profile(client):
             source="okta:idp",
             source_idp="okta",
             app="idp",
-            external_id="u-sam",
+            external_id="u-picard",
             email=email,
             name="Sam Okafor",
             status="active",

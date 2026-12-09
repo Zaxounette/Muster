@@ -54,8 +54,8 @@ class DemoDataWorld:
         return {"workspace", "slack", "gcp"}
 
     def people(self) -> list[Person]:
-        # S7 (lifecycle demo): Sam (People Ops) is an admin in the IdP.
-        return [replace(p, raw=okta_user(p), privilege="Super Administrator" if self._leavers and p.id == "u-sam" else None)
+        # S7 (lifecycle demo): Picard (People Ops) is an admin in the IdP.
+        return [replace(p, raw=okta_user(p), privilege="Super Administrator" if self._leavers and p.id == "u-picard" else None)
                 for p in self._people.values()]
 
     def account_sources(self) -> list[tuple[str, DemoDataWorld]]:
@@ -79,8 +79,8 @@ class DemoDataWorld:
         """Workspace and Slack accounts for the people directory.
 
         Every person has both. A leaver's Workspace account is suspended; the
-        Slack account stays active where the exit has not reached Slack (Marco
-        through a baseline, Elif outside any baseline). With the lifecycle
+        Slack account stays active where the exit has not reached Slack (Riker
+        through a baseline, Janeway outside any baseline). With the lifecycle
         demo on, two accounts are not in the IdP: a Slack guest and a shared
         mailbox.
         """
@@ -102,13 +102,13 @@ class DemoDataWorld:
                 raw_json({"kind": "admin#directory#user", "primaryEmail": p.email, "suspended": not active}),
                 attributes=attribute_pairs({
                     "Org unit": f"/{dept}" if dept else "/", "Department": dept,
-                    "Admin": p.id == "u-sam", "2-step verification on": p.id not in {"u-yui", "u-omar"},
+                    "Admin": p.id == "u-picard", "2-step verification on": p.id not in {"u-seven", "u-worf"},
                     "2-step verification enforced": True, "Created": "2024-03-04T09:00:00.000Z",
                     "Last sign-in": "2026-11-14T08:12:00.000Z" if active else "2026-11-13T17:40:00.000Z",
                     "Suspended": not active,
                 }),
                 groups=tuple(sorted(ws_groups.get(p.id, []))),
-                privilege="super admin" if self._leavers and p.id == "u-sam" and active else None,
+                privilege="super admin" if self._leavers and p.id == "u-picard" and active else None,
             ))
             slack_active = active or p.id in slack_kept
             on_call = p.id in IDP_GROUPS.get("emea-oncall", set())
@@ -120,34 +120,34 @@ class DemoDataWorld:
                 attributes=attribute_pairs({
                     "Title": f"{dept} · {p.attributes.get('jobLevel', '')}".strip(" ·"),
                     "Time zone": tz.get(str(p.attributes.get("region")), "UTC"),
-                    "Admin": p.id == "u-sam", "Owner": False,
+                    "Admin": p.id == "u-picard", "Owner": False,
                     "Guest": p.attributes.get("workerType") == "Contractor",
                     # No 2FA: Slack returns has_2fa to admins only, never to a bot
                     # token (seen on a real tenant, 2026-11-15).
                     "Deactivated": not slack_active,
                 }),
                 groups=tuple(["@emea-oncall"] if on_call else []) + (("@all-staff",) if slack_active else ()),
-                privilege="admin" if self._leavers and p.id == "u-sam" and slack_active else None,
+                privilege="admin" if self._leavers and p.id == "u-picard" and slack_active else None,
             ))
         if self._leavers:
             out.append(Account(
-                "slack", "UJPIKE", "jordan.pike@partner.test", "Jordan Pike", "active",
-                raw_json({"id": "UJPIKE", "is_restricted": True,
-                          "profile": {"email": "jordan.pike@partner.test", "real_name": "Jordan Pike"}}),
+                "slack", "UQUARK", "quark.ferengi@partner.test", "Quark Ferengi", "active",
+                raw_json({"id": "UQUARK", "is_restricted": True,
+                          "profile": {"email": "quark.ferengi@partner.test", "real_name": "Quark Ferengi"}}),
                 attributes=attribute_pairs({"Title": "Partner agency", "Guest": True, "Time zone": "Europe/London"}),
                 groups=("@all-staff",),
             ))
-            # S6: Kofi's Slack account kept his old email (the join breaks), and
-            # Omar has a second Slack account with his email in other letter case.
+            # S6: Bashir's Slack account kept his old email (the join breaks), and
+            # Worf has a second Slack account with his email in other letter case.
             out.append(Account(
-                "slack", "UKOFIOLD", "kofi.m@acme.test", "Kofi Mensah", "active",
-                raw_json({"id": "UKOFIOLD", "profile": {"email": "kofi.m@acme.test", "real_name": "Kofi Mensah"}}),
+                "slack", "UBASHIROLD", "julian.b@acme.test", "Julian Bashir", "active",
+                raw_json({"id": "UBASHIROLD", "profile": {"email": "julian.b@acme.test", "real_name": "Julian Bashir"}}),
                 attributes=attribute_pairs({"Title": "Support · L1", "Guest": False}),
                 groups=("@all-staff",),
             ))
             out.append(Account(
-                "slack", "UOMAR2", "Omar.Haddad@acme.test", "Omar H.", "active",
-                raw_json({"id": "UOMAR2", "profile": {"email": "Omar.Haddad@acme.test", "real_name": "Omar H."}}),
+                "slack", "UWORF2", "Worf.Rozhenko@acme.test", "Worf R.", "active",
+                raw_json({"id": "UWORF2", "profile": {"email": "Worf.Rozhenko@acme.test", "real_name": "Worf R."}}),
                 attributes=attribute_pairs({"Title": "Support · L1", "Guest": False}),
                 groups=("@all-staff",),
             ))
@@ -165,7 +165,7 @@ class DemoDataWorld:
         if "region" in context.attributes:
             issues.append(_issue(
                 "custom_type_attribute", "user type Contractor", "no region (read by emea-oncall, sales-emea)",
-                people=("u-yui",),
+                people=("u-seven",),
                 raw=raw_json({"type": {"name": "contractor", "displayName": "Contractor"}, "missing": ["region"]})))
         issues.append(_issue(
             "mapping_group_expression", "mapping Okta to Slack", "properties: title",
@@ -173,10 +173,10 @@ class DemoDataWorld:
         google = {g for app, path, g in context.grants if app == "workspace" or (app == "gcp" and path != "federation")}
         if "eng-platform" in google:
             issues.append(_issue(
-                "group_external_members", "jo@partner.example", "in eng-platform@acme.test · the group has a GCP binding · Google classifies the group as "
+                "group_external_members", "elim.garak@partner.example", "in eng-platform@acme.test · the group has a GCP binding · Google classifies the group as "
                 "external (since Q2 2026); adding more external members fails",
                 raw=raw_json({"group": "eng-platform@acme.test",
-                              "member": {"email": "jo@partner.example", "type": "USER", "role": "MEMBER"}})))
+                              "member": {"email": "elim.garak@partner.example", "type": "USER", "role": "MEMBER"}})))
         if "emea-oncall" in google:
             issues.append(_issue(
                 "group_self_join", "emea-oncall@acme.test", "whoCanJoin ALL_IN_DOMAIN_CAN_JOIN",
@@ -184,10 +184,10 @@ class DemoDataWorld:
                               "allowExternalMembers": "false"})))
         if "eng-platform" in google:
             issues.append(_issue(
-                "group_unexpected_owner", "ada.lovelace@acme.test",
+                "group_unexpected_owner", "khan.noonien@acme.test",
                 "holds OWNER role in eng-platform@acme.test · the group has a GCP binding",
                 raw=raw_json({"group": "eng-platform@acme.test",
-                              "member": {"email": "ada.lovelace@acme.test", "type": "USER", "role": "OWNER"}})))
+                              "member": {"email": "khan.noonien@acme.test", "type": "USER", "role": "OWNER"}})))
         if "contractors" in google:
             issues.append(_issue(
                 "group_is_dynamic", "contractors@acme.test",
@@ -210,70 +210,70 @@ class DemoDataWorld:
         if self._leavers:
             issues.append(_issue(
                 "gmail_delegate_risk",
-                "gustavo.lima@acme.test -> billing@acme.test",
-                "deactivated in IdP · path billing@acme.test -> finance-delegates@acme.test -> gustavo.lima@acme.test",
-                people=("u-gus",),
+                "benjamin.sisko@acme.test -> billing@acme.test",
+                "deactivated in IdP · path billing@acme.test -> finance-delegates@acme.test -> benjamin.sisko@acme.test",
+                people=("u-sisko",),
                 raw=raw_json({
                     "mailbox": "billing@acme.test",
                     "delegate": {"delegateEmail": "finance-delegates@acme.test", "verificationStatus": "accepted"},
                     "group": "finance-delegates@acme.test",
-                    "path": "billing@acme.test -> finance-delegates@acme.test -> gustavo.lima@acme.test",
-                    "resolved_members": ["gustavo.lima@acme.test", "priya.nair@acme.test"],
+                    "path": "billing@acme.test -> finance-delegates@acme.test -> benjamin.sisko@acme.test",
+                    "resolved_members": ["benjamin.sisko@acme.test", "kira.nerys@acme.test"],
                 }),
             ))
             issues.append(_issue(
                 "gmail_forwarding_leaver",
-                "yui.tanaka@acme.test -> yui.personal@gmail.test",
+                "seven.ofnine@acme.test -> seven.personal@gmail.test",
                 "deactivated or unmanaged in IdP · auto-forwarding enabled (leaveInInbox)",
-                people=("u-yui",),
+                people=("u-seven",),
                 raw=raw_json({
-                    "mailbox": "yui.tanaka@acme.test",
-                    "auto_forwarding": {"enabled": True, "emailAddress": "yui.personal@gmail.test", "disposition": "leaveInInbox"},
-                    "forwarding_addresses": [{"forwardingEmail": "yui.personal@gmail.test", "verificationStatus": "accepted"}],
+                    "mailbox": "seven.ofnine@acme.test",
+                    "auto_forwarding": {"enabled": True, "emailAddress": "seven.personal@gmail.test", "disposition": "leaveInInbox"},
+                    "forwarding_addresses": [{"forwardingEmail": "seven.personal@gmail.test", "verificationStatus": "accepted"}],
                 }),
             ))
             issues.append(_issue(
                 "calendar_delegate_risk",
-                "gustavo.lima@acme.test -> exec@acme.test",
-                "deactivated or unmanaged in IdP · writer ACL · path exec@acme.test -> gustavo.lima@acme.test",
-                people=("u-gus",),
+                "benjamin.sisko@acme.test -> exec@acme.test",
+                "deactivated or unmanaged in IdP · writer ACL · path exec@acme.test -> benjamin.sisko@acme.test",
+                people=("u-sisko",),
                 raw=raw_json({
                     "calendar": "exec@acme.test",
-                    "acl": {"scope": {"type": "user", "value": "gustavo.lima@acme.test"}, "role": "writer"},
-                    "path": "exec@acme.test -> gustavo.lima@acme.test",
+                    "acl": {"scope": {"type": "user", "value": "benjamin.sisko@acme.test"}, "role": "writer"},
+                    "path": "exec@acme.test -> benjamin.sisko@acme.test",
                 }),
             ))
             issues.append(_issue(
                 "shared_drive_direct_leaver",
-                "yui.tanaka@acme.test -> Finance Close",
+                "seven.ofnine@acme.test -> Finance Close",
                 "deactivated or unmanaged in IdP · direct organizer on Shared Drive Finance Close",
-                people=("u-yui",),
+                people=("u-seven",),
                 raw=raw_json({
                     "drive": {"id": "0AD-finance", "name": "Finance Close"},
-                    "permission": {"id": "p-yui", "type": "user", "role": "organizer", "emailAddress": "yui.tanaka@acme.test"},
+                    "permission": {"id": "p-seven", "type": "user", "role": "organizer", "emailAddress": "seven.ofnine@acme.test"},
                 }),
             ))
             issues.append(_issue(
                 "workspace_sheet_iam_risk",
-                "gustavo.lima@acme.test -> Q4 Board Pack",
+                "benjamin.sisko@acme.test -> Q4 Board Pack",
                 "deactivated or unmanaged in IdP · writer via group finance-viewers@acme.test · "
-                "path Q4 Board Pack -> finance-viewers@acme.test -> gustavo.lima@acme.test",
-                people=("u-gus",),
+                "path Q4 Board Pack -> finance-viewers@acme.test -> benjamin.sisko@acme.test",
+                people=("u-sisko",),
                 raw=raw_json({
                     "sheet": {"id": "1SheetQ4", "name": "Q4 Board Pack",
                               "mimeType": "application/vnd.google-apps.spreadsheet"},
                     "permission": {"type": "group", "role": "writer", "emailAddress": "finance-viewers@acme.test"},
                     "group": "finance-viewers@acme.test",
-                    "path": "Q4 Board Pack -> finance-viewers@acme.test -> gustavo.lima@acme.test",
+                    "path": "Q4 Board Pack -> finance-viewers@acme.test -> benjamin.sisko@acme.test",
                 }),
             ))
             issues.append(_issue(
                 "rehire_inherited_access",
-                "workspace account priya.nair@acme.test",
+                "workspace account kira.nerys@acme.test",
                 "IdP account created 180d after Google Workspace account; retains non-baseline groups: legacy-finance@acme.test",
-                people=("u-priya",),
+                people=("u-kira",),
                 raw=raw_json({
-                    "email": "priya.nair@acme.test",
+                    "email": "kira.nerys@acme.test",
                     "app": "workspace",
                     "non_baseline_groups": ["legacy-finance@acme.test"],
                 }),
@@ -303,16 +303,16 @@ class DemoDataWorld:
             issues.append(_issue(
                 "slack_guest_orphaned_sponsor",
                 "orphan.guest@partner.example",
-                "active single-channel guest invited by gustavo.lima@acme.test: sponsor deactivated in Slack",
-                people=("u-gus",),
-                raw=raw_json({"guest": {"id": "U-GUEST-3"}, "sponsor_id": "U-GUS"}),
+                "active single-channel guest invited by benjamin.sisko@acme.test: sponsor deactivated in Slack",
+                people=("u-sisko",),
+                raw=raw_json({"guest": {"id": "U-GUEST-3"}, "sponsor_id": "U-SISKO"}),
             ))
             issues.append(_issue(
                 "slack_inactive_admin_role",
-                "gustavo.lima@acme.test",
+                "benjamin.sisko@acme.test",
                 "deactivated Slack account still holds admin flag(s)",
-                people=("u-gus",),
-                raw=raw_json({"id": "U-GUS", "deleted": True, "is_admin": True, "profile": {"email": "gustavo.lima@acme.test"}}),
+                people=("u-sisko",),
+                raw=raw_json({"id": "U-SISKO", "deleted": True, "is_admin": True, "profile": {"email": "benjamin.sisko@acme.test"}}),
             ))
             issues.append(_issue(
                 "slack_primary_owner_unmanaged",
@@ -331,11 +331,11 @@ class DemoDataWorld:
             ))
             issues.append(_issue(
                 "unapproved_wide_oauth_grant",
-                "Unverified Mail Exporter (priya.nair@acme.test)",
+                "Unverified Mail Exporter (kira.nerys@acme.test)",
                 "active user holds unapproved wide OAuth grant · client 999888777.apps.googleusercontent.com · scopes: mail.google.com",
-                people=("u-priya",),
+                people=("u-kira",),
                 raw=raw_json({
-                    "user": "priya.nair@acme.test",
+                    "user": "kira.nerys@acme.test",
                     "token": {
                         "clientId": "999888777.apps.googleusercontent.com",
                         "displayText": "Unverified Mail Exporter",
@@ -355,38 +355,38 @@ class DemoDataWorld:
             ))
             issues.append(_issue(
                 "gcp_hmac_key_leaver_or_aged",
-                "gustavo.lima@acme.test · prod-data",
-                "active GCS HMAC key GOOG1E... is 240d old and owned by inactive user gustavo.lima@acme.test",
-                people=("u-gus",),
+                "benjamin.sisko@acme.test · prod-data",
+                "active GCS HMAC key GOOG1E... is 240d old and owned by inactive user benjamin.sisko@acme.test",
+                people=("u-sisko",),
                 raw=raw_json({
                     "accessId": "GOOG1E12345",
-                    "serviceAccountEmail": "gustavo.lima@acme.test",
+                    "serviceAccountEmail": "benjamin.sisko@acme.test",
                     "state": "ACTIVE",
                     "projectId": "prod-data",
                 }),
             ))
             issues.append(_issue(
                 "gcp_project_ssh_metadata_key",
-                "gustavo.lima · prod-data",
-                "project-wide Compute ssh-keys entry for gustavo.lima bypasses IAM and persists after offboarding",
-                people=("u-gus",),
+                "benjamin.sisko · prod-data",
+                "project-wide Compute ssh-keys entry for benjamin.sisko bypasses IAM and persists after offboarding",
+                people=("u-sisko",),
                 raw=raw_json({
                     "project": "prod-data",
                     "metadata_key": "ssh-keys",
-                    "entry": "gustavo.lima:ssh-rsa AAAAB3Nza...",
+                    "entry": "benjamin.sisko:ssh-rsa AAAAB3Nza...",
                 }),
             ))
             issues.append(_issue(
                 "gcp_bucket_iam_risk",
-                "gustavo.lima@acme.test via legacy-bucket-readers@acme.test · gs://acme-prod-backups",
-                "path acme-prod-backups -> legacy-bucket-readers@acme.test -> gustavo.lima@acme.test (roles/storage.objectViewer): member is not active in IdP",
-                people=("u-gus",),
+                "benjamin.sisko@acme.test via legacy-bucket-readers@acme.test · gs://acme-prod-backups",
+                "path acme-prod-backups -> legacy-bucket-readers@acme.test -> benjamin.sisko@acme.test (roles/storage.objectViewer): member is not active in IdP",
+                people=("u-sisko",),
                 raw=raw_json({
                     "project": "prod-data",
                     "bucket": "acme-prod-backups",
                     "role": "roles/storage.objectViewer",
                     "member": "group:legacy-bucket-readers@acme.test",
-                    "path": "acme-prod-backups -> legacy-bucket-readers@acme.test -> gustavo.lima@acme.test",
+                    "path": "acme-prod-backups -> legacy-bucket-readers@acme.test -> benjamin.sisko@acme.test",
                 }),
             ))
         # #216: Okta group push, APP_GROUP, and group priority traps.
@@ -405,12 +405,12 @@ class DemoDataWorld:
             ))
         issues.append(_issue(
             "app_group_priority_conflict",
-            "Google Workspace · nora.becker@acme.test",
+            "Google Workspace · beverly.crusher@acme.test",
             "conflicting orgUnitPath across eng-platform, support-l1; priority eng-platform wins",
-            people=("u-nora",),
+            people=("u-crusher",),
             raw=raw_json({
                 "app": "Google Workspace",
-                "user": "nora.becker@acme.test",
+                "user": "beverly.crusher@acme.test",
                 "conflicts": ["orgUnitPath"],
                 "groups": [
                     {"id": "00g-eng", "name": "eng-platform", "priority": 1, "profile": {"orgUnitPath": "/Engineering"}},
@@ -426,21 +426,21 @@ class DemoDataWorld:
                 raw=raw_json({"app": {"id": "0oa-hr-demo", "name": "HR system (demo)"},
                               "events": hr_import_events(utcnow())})))
             issues.append(_issue(
-                "active_after_termination", "yui.tanaka@acme.test",
-                f"end date {HR_ATTRIBUTES['u-yui']['terminationDate']} (Asia/Singapore); still active 2 days after it",
-                people=("u-yui",), raw=raw_json(HR_ATTRIBUTES["u-yui"])))
+                "active_after_termination", "seven.ofnine@acme.test",
+                f"end date {HR_ATTRIBUTES['u-seven']['terminationDate']} (Asia/Singapore); still active 2 days after it",
+                people=("u-seven",), raw=raw_json(HR_ATTRIBUTES["u-seven"])))
             issues.append(_issue(
-                "termination_lag", "gustavo.lima@acme.test",
-                f"end date {HR_ATTRIBUTES['u-gus']['terminationDate']} (Australia/Sydney); deactivated 18 hours after it",
-                people=("u-gus",), raw=raw_json(HR_ATTRIBUTES["u-gus"])))
+                "termination_lag", "benjamin.sisko@acme.test",
+                f"end date {HR_ATTRIBUTES['u-sisko']['terminationDate']} (Australia/Sydney); deactivated 18 hours after it",
+                people=("u-sisko",), raw=raw_json(HR_ATTRIBUTES["u-sisko"])))
             issues.append(_issue(
-                "suspended_split_brain", "gustavo.lima@acme.test",
+                "suspended_split_brain", "benjamin.sisko@acme.test",
                 "active in workspace while suspended in Okta",
-                people=("u-gus",), raw=raw_json({"status": "suspended", "active_apps": ["workspace"]})))
+                people=("u-sisko",), raw=raw_json({"status": "suspended", "active_apps": ["workspace"]})))
             issues.append(_issue(
-                "inactive_admin_role", "gustavo.lima@acme.test",
+                "inactive_admin_role", "benjamin.sisko@acme.test",
                 "suspended in Workspace; still holds Delegated Admin",
-                people=("u-gus",), raw=raw_json({"primaryEmail": "gustavo.lima@acme.test", "suspended": True})))
+                people=("u-sisko",), raw=raw_json({"primaryEmail": "benjamin.sisko@acme.test", "suspended": True})))
             issues.append(_issue(
                 "break_glass_no_2sv", "breakglass@acme.test",
                 "Workspace Super Admin has 2-step verification off",
@@ -450,37 +450,37 @@ class DemoDataWorld:
                 "active in Workspace while not active in Okta (retains Cloud Identity / GCP / Group access)",
                 raw=raw_json({"primaryEmail": "ex.contractor@acme.test", "suspended": False})))
             issues.append(_issue(
-                "suspended_in_privileged_group", "gustavo.lima@acme.test",
+                "suspended_in_privileged_group", "benjamin.sisko@acme.test",
                 "suspended in Workspace; still in eng-platform@acme.test",
-                people=("u-gus",), raw=raw_json({"group": "eng-platform@acme.test", "suspended": True})))
+                people=("u-sisko",), raw=raw_json({"group": "eng-platform@acme.test", "suspended": True})))
             issues.append(_issue(
-                "workspace_ou_mismatch", "priya.nair@acme.test",
+                "workspace_ou_mismatch", "kira.nerys@acme.test",
                 "orgUnitPath /Contractors != expected /Engineering (group eng-platform@acme.test)",
-                people=("u-pri",), raw=raw_json({"orgUnitPath": "/Contractors", "expected_ou": "/Engineering"})))
+                people=("u-kira",), raw=raw_json({"orgUnitPath": "/Contractors", "expected_ou": "/Engineering"})))
             issues.append(_issue(
-                "workspace_license_missing", "priya.nair@acme.test",
+                "workspace_license_missing", "kira.nerys@acme.test",
                 "active baseline user has no Workspace license assigned",
-                people=("u-pri",), raw=raw_json({"primaryEmail": "priya.nair@acme.test", "licenses": []})))
+                people=("u-kira",), raw=raw_json({"primaryEmail": "kira.nerys@acme.test", "licenses": []})))
             issues.append(_issue(
-                "suspended_holds_license", "gustavo.lima@acme.test",
+                "suspended_holds_license", "benjamin.sisko@acme.test",
                 "suspended user still holds Workspace license (Google Workspace Enterprise)",
-                people=("u-gus",), raw=raw_json({"primaryEmail": "gustavo.lima@acme.test", "suspended": True})))
+                people=("u-sisko",), raw=raw_json({"primaryEmail": "benjamin.sisko@acme.test", "suspended": True})))
             issues.append(_issue(
                 "hidden_gal_unmanaged", "ghost.admin@acme.test",
                 "active unmanaged or leaver account is hidden from the Global Address List",
                 raw=raw_json({"primaryEmail": "ghost.admin@acme.test", "includeInGlobalAddressList": False})))
             issues.append(_issue(
-                "admin_waiver_stale_after_move", "priya.nair@acme.test",
+                "admin_waiver_stale_after_move", "kira.nerys@acme.test",
                 "waiver 'On-call admin' granted with department Engineering -> now Sales",
-                people=("u-pri",), raw=raw_json({"snapshot": {"department": "Engineering"}, "current": {"department": "Sales"}})))
+                people=("u-kira",), raw=raw_json({"snapshot": {"department": "Engineering"}, "current": {"department": "Sales"}})))
             issues.append(_issue(
-                "direct_app_assignment", "priya.nair@acme.test",
+                "direct_app_assignment", "kira.nerys@acme.test",
                 "direct (scope=USER) assignment on Okta app 0oa-ws survives role/department moves",
-                people=("u-pri",), raw=raw_json({"scope": "USER", "id": "u-pri"})))
+                people=("u-kira",), raw=raw_json({"scope": "USER", "id": "u-kira"})))
             issues.append(_issue(
-                "waived_leaver_excess_access", "gustavo.lima@acme.test",
+                "waived_leaver_excess_access", "benjamin.sisko@acme.test",
                 "waived leaver still holds 1 group, Delegated Admin",
-                people=("u-gus",), raw=raw_json({"email": "gustavo.lima@acme.test", "groups": ["eng-platform"]})))
+                people=("u-sisko",), raw=raw_json({"email": "benjamin.sisko@acme.test", "groups": ["eng-platform"]})))
             # #236: dormant active account outside baselines.
             issues.append(_issue(
                 "dormant_active_account", "idp account svc-legacy-test@acme.test",
@@ -500,56 +500,56 @@ class DemoDataWorld:
                     "binding": {"role": "roles/viewer", "members": ["allAuthenticatedUsers"]},
                 }),
             ))
-            # S8: an app that Gustavo added is still on; his Slack account is deactivated.
+            # S8: an app that Sisko added is still on; his Slack account is deactivated.
             issues.append(_issue(
                 "app_owner_left", "app Expense reports (demo)",
-                "added by gustavo.lima@acme.test, whose Slack account is deactivated",
+                "added by benjamin.sisko@acme.test, whose Slack account is deactivated",
                 raw=raw_json({"log": {"app_id": "A0EXPENSE", "app_type": "Expense reports (demo)",
-                                      "change_type": "added", "user_id": "UGUSTAVOLI"},
-                              "user": {"id": "UGUSTAVOLI", "deleted": True}})))
-            # S10: Okta provisions Slack but does not deactivate (why Marco keeps Slack).
+                                      "change_type": "added", "user_id": "UBENJAMINS"},
+                              "user": {"id": "UBENJAMINS", "deleted": True}})))
+            # S10: Okta provisions Slack but does not deactivate (why Riker keeps Slack).
             issues.append(_issue(
                 "app_deactivation_off", "app Slack", "Okta provisions users to the app, but Deactivate Users is off",
                 raw=raw_json({"app": {"name": "slack", "label": "Slack"}, "feature": {
                     "name": "USER_PROVISIONING", "status": "ENABLED", "capabilities": {
                         "create": {"lifecycleCreate": {"status": "ENABLED"}},
                         "update": {"lifecycleDeactivate": {"status": "DISABLED"}}}}})))
-            # A2: an admin removed Nora by hand from eng-platform during her move,
+            # A2: an admin removed Crusher by hand from eng-platform during her move,
             # so the rule for eng-platform excludes her (and never adds her back).
             if "eng-platform" in context.groups:
                 issues.append(_issue(
-                    "rule_excluded_person", "nora.becker@acme.test",
+                    "rule_excluded_person", "beverly.crusher@acme.test",
                     "excluded from rule eng-platform, which fills eng-platform; the rule does not add them back",
-                    step_kind="rule", people=("u-nora",),
+                    step_kind="rule", people=("u-crusher",),
                     raw=raw_json({"rule": {"id": "0pr-eng-platform", "name": "eng-platform", "status": "ACTIVE",
-                                           "conditions": {"people": {"users": {"exclude": ["u-nora"]}}}},
-                                  "excluded": "u-nora"})))
-            # S9: a service account key that Elif made is still valid.
+                                           "conditions": {"people": {"users": {"exclude": ["u-crusher"]}}}},
+                                  "excluded": "u-crusher"})))
+            # S9: a service account key that Janeway made is still valid.
             issues.append(_issue(
                 "sa_key_creator_left", "key ci-deployer@acme-prod.iam.gserviceaccount.com · 3f2a9c1d",
-                "in acme-prod; made by elif.demir@acme.test, who is not an active person",
-                raw=raw_json({"project": "acme-prod", "creator": "elif.demir@acme.test",
+                "in acme-prod; made by kathryn.janeway@acme.test, who is not an active person",
+                raw=raw_json({"project": "acme-prod", "creator": "kathryn.janeway@acme.test",
                               "key": {"name": "projects/acme-prod/serviceAccounts/ci-deployer@acme-prod"
                                               ".iam.gserviceaccount.com/keys/3f2a9c1d7e", "keyType": "USER_MANAGED"}})))
             # #209: active OAuth token on a leaver account, and orphaned wide-scope DWD grant.
             issues.append(_issue(
-                "oauth_token_leaver", "elif.demir@acme.test",
+                "oauth_token_leaver", "kathryn.janeway@acme.test",
                 "1 active OAuth grant (Zoom) on suspended account",
-                raw=raw_json({"user": "elif.demir@acme.test", "status": "suspended",
+                raw=raw_json({"user": "kathryn.janeway@acme.test", "status": "suspended",
                               "tokens": [{"clientId": "zoom-oauth-client", "displayText": "Zoom",
                                           "scopes": ["https://www.googleapis.com/auth/calendar"]}]})))
             issues.append(_issue(
                 "oauth_high_privilege_grant", "Legacy Mail Sync (10884422-legacy-dwd)",
-                "authorizing owner elif.demir@acme.test is not active · scopes: mail.google.com, drive",
+                "authorizing owner kathryn.janeway@acme.test is not active · scopes: mail.google.com, drive",
                 raw=raw_json({"clientId": "10884422-legacy-dwd", "displayText": "Legacy Mail Sync",
-                              "owner": "elif.demir@acme.test",
+                              "owner": "kathryn.janeway@acme.test",
                               "scopes": ["https://mail.google.com/", "https://www.googleapis.com/auth/drive"]})))
             # #215: Okta app user sync error and broken provisioning admin SPOF.
             issues.append(_issue(
-                "app_user_sync_error", "priya.nair@acme.test (workspace)",
+                "app_user_sync_error", "kira.nerys@acme.test (workspace)",
                 "OUT_OF_SYNC: Google Workspace license quota exceeded",
                 step_kind="push",
-                raw=raw_json({"app": "workspace", "id": "u-priya", "syncState": "OUT_OF_SYNC",
+                raw=raw_json({"app": "workspace", "id": "u-kira", "syncState": "OUT_OF_SYNC",
                               "statusMessage": "Google Workspace license quota exceeded"})))
             issues.append(_issue(
                 "provisioning_admin_broken", "okta-sync-admin@acme.test",
@@ -559,10 +559,10 @@ class DemoDataWorld:
             # #220: orphaned Okta SSWS API token.
             issues.append(_issue(
                 "orphaned_api_token", "Legacy SCIM Sync Token",
-                "creator elif.demir@acme.test is suspended",
+                "creator kathryn.janeway@acme.test is suspended",
                 step_kind="idp_profile",
                 raw=raw_json({"token": {"id": "00T-legacy-1", "name": "Legacy SCIM Sync Token",
-                                        "userId": "u-elif"}, "user": {"id": "u-elif", "status": "suspended"}})))
+                                        "userId": "u-janeway"}, "user": {"id": "u-janeway", "status": "suspended"}})))
             # #234: active inbound Identity Provider in Okta.
             issues.append(_issue(
                 "unknown_inbound_idp", "External Partner SAML IdP",
@@ -581,11 +581,11 @@ class DemoDataWorld:
                 }})))
             # #247: broad GCP SA impersonation and external-domain IAM principal.
             issues.append(_issue(
-                "gcp_broad_sa_impersonation", "user:nora.becker@acme.test · roles/iam.serviceAccountTokenCreator on projects/acme-prod",
+                "gcp_broad_sa_impersonation", "user:beverly.crusher@acme.test · roles/iam.serviceAccountTokenCreator on projects/acme-prod",
                 "broad service account impersonation role roles/iam.serviceAccountTokenCreator on projects/acme-prod",
                 step_kind="app_state",
                 raw=raw_json({"resource": "//cloudresourcemanager.googleapis.com/projects/acme-prod",
-                              "role": "roles/iam.serviceAccountTokenCreator", "member": "user:nora.becker@acme.test"})))
+                              "role": "roles/iam.serviceAccountTokenCreator", "member": "user:beverly.crusher@acme.test"})))
             issues.append(_issue(
                 "gcp_external_iam_principal", "user:contractor@partner.test · roles/viewer on projects/acme-prod",
                 "external principal outside acme.test with roles/viewer on projects/acme-prod",
@@ -606,16 +606,16 @@ class DemoDataWorld:
                 raw=raw_json({"resource": "//cloudresourcemanager.googleapis.com/projects/acme-prod",
                               "role": "projects/acme-prod/roles/deployHelper", "permissions": ["iam.serviceAccounts.actAs"]})))
             issues.append(_issue(
-                "gcp_primitive_owner_editor_binding", "user:nora.becker@acme.test · roles/owner on projects/acme-prod",
+                "gcp_primitive_owner_editor_binding", "user:beverly.crusher@acme.test · roles/owner on projects/acme-prod",
                 "standing roles/owner on projects/acme-prod can modify IAM policies outside the identity provider and baselines",
                 step_kind="app_state",
                 raw=raw_json({"resource": "//cloudresourcemanager.googleapis.com/projects/acme-prod",
-                              "role": "roles/owner", "member": "user:nora.becker@acme.test"})))
+                              "role": "roles/owner", "member": "user:beverly.crusher@acme.test"})))
             # #259: service account resource IAM and BigQuery dataset ACL risks.
             issues.append(_issue(
                 "gcp_sa_resource_iam_risk",
-                "elif.demir@acme.test via eng-platform@acme.test · ci@acme-prod.iam.gserviceaccount.com",
-                "path ci@acme-prod.iam.gserviceaccount.com -> eng-platform@acme.test -> elif.demir@acme.test (roles/iam.serviceAccountTokenCreator): member is not active in IdP",
+                "kathryn.janeway@acme.test via eng-platform@acme.test · ci@acme-prod.iam.gserviceaccount.com",
+                "path ci@acme-prod.iam.gserviceaccount.com -> eng-platform@acme.test -> kathryn.janeway@acme.test (roles/iam.serviceAccountTokenCreator): member is not active in IdP",
                 step_kind="app_state",
                 raw=raw_json({"serviceAccount": "ci@acme-prod.iam.gserviceaccount.com",
                               "role": "roles/iam.serviceAccountTokenCreator", "member": "group:eng-platform@acme.test"})))
@@ -645,11 +645,11 @@ class DemoDataWorld:
         return issues
 
     def app_members(self, target: GrantTarget) -> set[str] | None:
-        """D2 (lifecycle demo): the Workspace group eng-platform has Yui, added by hand."""
+        """D2 (lifecycle demo): the Workspace group eng-platform has Seven, added by hand."""
         if not self._leavers or (target.app, target.group) != ("workspace", "eng-platform"):
             return None
         emails = {self._people[p].email for p in self.idp_group(target.group) if p in self._people}
-        return emails | {"yui.tanaka@acme.test"}
+        return emails | {"seven.ofnine@acme.test"}
 
     def config_audits(self) -> list[tuple[str, DemoDataWorld]]:
         """Direct use (tests, the CLI): the demo_data world audits itself as the "demo_data" plugin."""
@@ -681,7 +681,7 @@ class DemoDataWorld:
                           {"displayText": "Zoom", "scopes": ["openid", "email"]},
                           {"displayText": "Notion", "scopes": ["openid", "email", "profile"]}],
                           "asps": [{"codeId": 7, "name": "Thunderbird", "creationTime": "1735689600000"}]})),
-            ) if person_id == "u-marco" else (
+            ) if person_id == "u-riker" else (
                 Stage("app_state", "Workspace account", "ok",
                       f"Workspace account {person.email} is suspended", "directory read",
                       raw=raw_json({"primaryEmail": person.email, "suspended": True})),
@@ -697,7 +697,7 @@ class DemoDataWorld:
                 f"Slack account for {person.email} is " + ("still active" if holds else "deactivated"),
                 "users.list read",
                 "Deactivate the account in Slack. Without SCIM, Okta cannot remove it." if holds else None,
-                raw=raw_json({"id": "U0MARCO", "name": person.email.split("@")[0], "deleted": not holds,
+                raw=raw_json({"id": "U0RIKER", "name": person.email.split("@")[0], "deleted": not holds,
                               "profile": {"email": person.email}}),
             )
             return Observation(stages=(stage,), expected="removed",
@@ -753,7 +753,7 @@ class DemoDataWorld:
                 stages=(
                     # The seat is readable on any plan, so presence is proven.
                     Stage("app_presence", "Seat check (Web API)", "ok",
-                          "Slack account for yui.tanaka@acme.test is active",
+                          "Slack account for seven.ofnine@acme.test is active",
                           "users.list read"),
                     # IdP group membership needs SCIM, which this plan does not
                     # include: a coverage gap, not a finding.
@@ -796,7 +796,7 @@ class DemoDataWorld:
             # timing out, so this read cannot prove anything either way. The
             # SCIM defect above still decides the finding; a vendor incident
             # never clears real drift.
-            if (target.group, person_id) == ("sales-emea", "u-priya"):
+            if (target.group, person_id) == ("sales-emea", "u-kira"):
                 stages.append(Stage(
                     "app_presence", "Seat check (Web API)", "unk",
                     "users.list timed out after 10s · 3 attempts, no response",

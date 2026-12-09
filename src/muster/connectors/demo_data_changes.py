@@ -120,7 +120,7 @@ def _finding_events(grant: Grant, finding: Finding, sla: timedelta) -> list[tupl
             f"Add user to group membership: {group}", actor="okta-rules@acme.test",
             groups=(group,), people=(email,),
         ))]
-        if key[2] == "u-ana":
+        if key[2] == "u-sulu":
             return events  # still in flight: nothing failed
         events.append(("okta", okta_event(
             start - timedelta(minutes=1), "application.provision.group_push.push_memberships",

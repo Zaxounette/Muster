@@ -12,8 +12,8 @@ from muster.history import prune
 from muster.models import GrantPeriod, utcnow
 from muster.service import reconcile
 
-MAYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:support-l1:workspace:auto:app-support-l1:u-maya"
-HANA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:workspace:auto:eng-platform:u-hana"
+MAYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:support-l1:workspace:auto:app-support-l1:u-uhura"
+HANA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:workspace:auto:eng-platform:u-torres"
 
 
 def run(world: DemoDataWorld | None = None, scope: str = "full") -> None:
@@ -56,8 +56,8 @@ def test_a_fix_and_a_regression_are_new_periods_with_changes(monkeypatch, client
     start = len(periods(MAYA))
 
     # Fixed: Maya's membership finally arrives in Workspace.
-    monkeypatch.delitem(demo_data_module.DEFECTS, ("workspace", "app-support-l1", "u-maya"))
-    monkeypatch.setitem(demo_data_module.APP_GROUPS, ("workspace", "app-support-l1"), {"u-maya"})
+    monkeypatch.delitem(demo_data_module.DEFECTS, ("workspace", "app-support-l1", "u-uhura"))
+    monkeypatch.setitem(demo_data_module.APP_GROUPS, ("workspace", "app-support-l1"), {"u-uhura"})
     run()
     monkeypatch.undo()
     # Broken again: the original defect is back.
@@ -84,10 +84,10 @@ class _WithoutHana(DemoDataWorld):
     """Hana left: gone from the directory and from every IdP group."""
 
     def people(self):
-        return [p for p in super().people() if p.id != "u-hana"]
+        return [p for p in super().people() if p.id != "u-torres"]
 
     def idp_group(self, group):
-        return super().idp_group(group) - {"u-hana"}
+        return super().idp_group(group) - {"u-torres"}
 
 
 def test_withdrawn_grant_closes_its_period():

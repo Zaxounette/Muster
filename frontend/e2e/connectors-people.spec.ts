@@ -18,9 +18,9 @@ test('connector fields have labels, and an off connector has one status', async 
 })
 
 test('the full-page user profile loads standalone with humanized attribute labels and linked accounts', async ({ page }) => {
-  await page.goto('/people/u-maya')
+  await page.goto('/people/u-uhura')
   const profile = page.locator('.person-page')
-  await expect(profile.getByRole('heading', { level: 1, name: 'Maya Chen' })).toBeVisible()
+  await expect(profile.getByRole('heading', { level: 1, name: 'Nyota Uhura' })).toBeVisible()
   await profile.getByRole('tab', { name: /Attributes/ }).click()
   // EPIC #99: "jobLevel" reads as "Job level", with no raw attribute key ID shown.
   await expect(profile.getByText('Job level', { exact: true })).toBeVisible()

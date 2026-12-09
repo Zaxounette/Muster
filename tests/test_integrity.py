@@ -24,7 +24,7 @@ from muster.service import reconcile
 def test_a_member_no_baseline_expects_is_their_own_finding():
     spec, world = get_spec(), DemoDataWorld()
     results = unexplained_results(spec, world)
-    assert [(r.person_id, r.group, r.lifecycle) for r in results] == [("u-ines", "people-ops", "unexplained")]
+    assert [(r.person_id, r.group, r.lifecycle) for r in results] == [("u-troi", "people-ops", "unexplained")]
     step = results[0].hops[-1]
     # A finding type: general words on the step, the specifics on the row.
     assert step.status == "drift" and step.name == "Members that no baseline expects"
@@ -33,7 +33,7 @@ def test_a_member_no_baseline_expects_is_their_own_finding():
     assert results[0].type_key == "unexplained"
 
     # The correct member's grant is no longer marked by someone else's extra membership.
-    sam = [r for r in evaluate(spec, world) if r.person_id == "u-sam" and r.group == "people-ops"]
+    sam = [r for r in evaluate(spec, world) if r.person_id == "u-picard" and r.group == "people-ops"]
     assert sam and all(h.name != "Unexpected members" for r in sam for h in r.hops)
 
 
@@ -56,8 +56,8 @@ def test_config_issues_become_findings_and_a_failed_read_keeps_them():
             .where(Finding.status == "open", Finding.kind.in_(("directory_config", "unexplained_member")))
         ).all()
         found = {(f.kind, g.person_name) for f, g in rows}
-        assert ("unexplained_member", "Ines Moreau") in found
-        assert ("directory_config", "Yui Tanaka") in found  # user type without `region`
+        assert ("unexplained_member", "Deanna Troi") in found
+        assert ("directory_config", "Seven of Nine") in found  # user type without `region`
         assert any(
             f.kind == "directory_config" and "mapping Okta to Slack" in f"{g.person_name} {g.actual or ''}"
             for f, g in rows
@@ -173,7 +173,7 @@ def _google_handler(seen: list[httpx.Request], who_can_join: str = "ALL_IN_DOMAI
             return httpx.Response(200, json={"members": [
                 {"email": "ana@acme.test", "type": "USER"},
                 {"email": "bob@acme-labs.test", "type": "USER"},  # an alias domain is internal
-                {"email": "jo@partner.example", "type": "USER"},
+                {"email": "elim.garak@partner.example", "type": "USER"},
                 {"email": "nested@partner.example", "type": "GROUP"},  # a group, not a person
             ]})
         if path.endswith("/members"):
@@ -194,7 +194,7 @@ def test_external_members_need_only_the_read_only_scopes():
     issues = _workspace(_google_handler(seen), settings=False).config_issues(context)
     # One row per external account or external nested group; the group and its GCP binding are the row's specifics.
     assert [(i.code, i.subject, i.item, i.app) for i in issues] == [
-        ("group_external_members", "jo@partner.example",
+        ("group_external_members", "elim.garak@partner.example",
          "in eng-platform@acme.test · the group has a GCP binding · Google classifies the group as external (since Q2 2026); adding more external members fails", "workspace"),
         ("group_external_members", "nested@partner.example",
          "external group in eng-platform@acme.test · the group has a GCP binding · Google classifies the group as external (since Q2 2026); adding more external members fails", "workspace"),
@@ -212,7 +212,7 @@ def test_group_settings_are_opt_in_and_flag_open_joins():
     assert ("group_self_join", "emea-oncall@acme.test") in issues
     assert ("group_allows_external", "eng-platform@acme.test") in issues
     assert ("group_allows_external", "emea-oncall@acme.test") not in issues  # no GCP binding
-    assert issues[("group_external_members", "jo@partner.example")].item.startswith(
+    assert issues[("group_external_members", "elim.garak@partner.example")].item.startswith(
         "in eng-platform@acme.test · the group has a GCP binding")
 
     seen.clear()
@@ -236,11 +236,11 @@ def test_a_finding_type_is_one_root_cause_with_a_row_per_item(client):
     external = client.get(f"/api/v1/finding-groups/{by_title['Baseline groups with external members']['id']}").json()
     assert "eng-platform" not in external["root"]["detail"] and "partner" not in external["root"]["detail"]
     assert [(m["person"]["name"], m["detail"]) for m in external["members"]] == [
-        ("jo@partner.example", "In eng-platform@acme.test · the group has a GCP binding · Google classifies the group as external (since Q2 2026); adding more external members fails")]
+        ("elim.garak@partner.example", "In eng-platform@acme.test · the group has a GCP binding · Google classifies the group as external (since Q2 2026); adding more external members fails")]
     assert external["blast_radius"] == {"affected": 1, "expected": 1}
     unexplained = client.get(f"/api/v1/finding-groups/{by_title['Members that no baseline expects']['id']}").json()
     assert [(m["person"]["name"], m["detail"]) for m in unexplained["members"]] == [
-        ("Ines Moreau", "in people-ops (granted by people-ops)")]
+        ("Deanna Troi", "in people-ops (granted by people-ops)")]
 
 
 def test_the_synthetic_tenant_gives_ids_only_and_imports_no_connector():

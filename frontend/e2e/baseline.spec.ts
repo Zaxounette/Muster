@@ -31,11 +31,11 @@ test('old baseline access opens the add-to-baseline disclosure', async ({ page }
   await page.goto('/people')
   // EPIC #99: Moved recently button and Mover tags are retired.
   await expect(page.getByRole('button', { name: 'Moved recently' })).toHaveCount(0)
-  await page.getByRole('searchbox', { name: 'Search users' }).fill('Nora Becker')
-  await expect(page.getByText('Nora Becker').first()).toBeVisible()
+  await page.getByRole('searchbox', { name: 'Search users' }).fill('Beverly Crusher')
+  await expect(page.getByText('Beverly Crusher').first()).toBeVisible()
 
   await nav(page, 'Findings')
-  await page.getByRole('searchbox', { name: 'Search tests' }).fill('Nora')
+  await page.getByRole('searchbox', { name: 'Search tests' }).fill('Beverly')
   const cause = page.locator('tbody tr').getByRole('link', { name: 'Access not removed' }).first()
   await cause.click()
   // Add to baseline is in the More menu of the root cause page.
@@ -59,13 +59,13 @@ test('the people directory, full-page user profile (Concept A) and pre-filtered 
   await expect(page.getByRole('columnheader', { name: 'Accounts' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible()
 
-  await page.getByRole('searchbox', { name: 'Search users' }).fill('dan')
-  await page.getByRole('button', { name: /Dan Reyes/ }).click()
+  await page.getByRole('searchbox', { name: 'Search users' }).fill('geordi')
+  await page.getByRole('button', { name: /Geordi La Forge/ }).click()
 
-  await expect(page).toHaveURL(/\/people\/u-dan$/)
+  await expect(page).toHaveURL(/\/people\/u-geordi$/)
   const profile = page.locator('.person-page')
-  await expect(profile.getByRole('heading', { level: 1, name: 'Dan Reyes' })).toBeVisible()
-  await expect(profile.getByText('dan.reyes@acme.test')).toBeVisible()
+  await expect(profile.getByRole('heading', { level: 1, name: 'Geordi La Forge' })).toBeVisible()
+  await expect(profile.getByText('geordi.laforge@acme.test')).toBeVisible()
   await expect(profile.locator('table.person-access-table thead th')).toHaveText([
     'Integration / Resource',
     'Resource type',
@@ -88,8 +88,8 @@ test('the people directory, full-page user profile (Concept A) and pre-filtered 
   const firstResource = profile.locator('tr.person-resource-row').first()
   await expect(firstResource).toBeVisible()
   await firstResource.click()
-  await expect(page).toHaveURL(/\/tests\/rc\/[^?]+\?person=u-dan/)
+  await expect(page).toHaveURL(/\/tests\/rc\/[^?]+\?person=u-geordi/)
   await expect(page.url()).not.toContain('@')
   const searchBox = page.getByRole('searchbox', { name: 'Filter evaluated users' })
-  await expect(searchBox).toHaveValue(/dan\.reyes@acme\.test/i)
+  await expect(searchBox).toHaveValue(/geordi\.laforge@acme\.test/i)
 })

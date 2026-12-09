@@ -37,7 +37,7 @@ for (const [url, ready] of PAGES) {
 }
 
 test('axe: the person page', async ({ page }) => {
-  await audit(page, '/people/u-nora', '.person-access')
+  await audit(page, '/people/u-crusher', '.person-access')
 })
 
 test('axe: an issue page', async ({ page }) => {

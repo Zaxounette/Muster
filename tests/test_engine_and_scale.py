@@ -142,7 +142,7 @@ def test_per_check_error_isolation_preserves_failed_check_risks(
                 "directory",
                 ConfigIssue(
                     code="email_mismatch",
-                    subject="slack account kofi.m@acme.test",
+                    subject="slack account julian.b@acme.test",
                     item="email does not match IdP",
                     app="slack",
                 ),

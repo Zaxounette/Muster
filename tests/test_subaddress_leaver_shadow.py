@@ -78,12 +78,12 @@ def test_active_duplicate_subaddress_shadow_seat_flagged(session) -> None:
 
 def test_normal_non_subaddressed_accounts_are_clean(session) -> None:
     session.add(DirectoryAccount(
-        id="idp:maya", tenant=TENANT, source="okta", app="idp", external_id="u-maya",
-        email="maya@acme.test", name="Maya Chen", status="active",
+        id="idp:maya", tenant=TENANT, source="okta", app="idp", external_id="u-uhura",
+        email="maya@acme.test", name="Nyota Uhura", status="active",
     ))
     session.add(DirectoryAccount(
         id="slack:maya", tenant=TENANT, source="slack", app="slack", external_id="U-MAYA",
-        email="maya@acme.test", name="Maya Chen", status="active",
+        email="maya@acme.test", name="Nyota Uhura", status="active",
     ))
     session.commit()
 

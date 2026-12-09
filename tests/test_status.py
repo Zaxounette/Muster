@@ -219,12 +219,12 @@ def test_outage_does_not_change_real_drift_verdicts(client):
     # Priya's SCIM drift survives the outage: context is not exoneration.
     slack = client.get("/api/v1/findings", params={"app": "slack"}).json()
     by_person = {f["grant"]["person"]["name"]: f for f in slack["findings"]}
-    assert by_person["Priya Nair"]["status"] == "open"
+    assert by_person["Kira Nerys"]["status"] == "open"
 
 
 def test_seat_check_failure_is_visible_on_the_grant(client):
     listing = client.get("/api/v1/grants", params={"app": "slack"}).json()
-    priya = next(g for g in listing["grants"] if g["person"]["name"] == "Priya Nair")
+    priya = next(g for g in listing["grants"] if g["person"]["name"] == "Kira Nerys")
     detail = client.get(f"/api/v1/grants/{priya['id']}").json()
     seat = next(h for h in detail["hops"] if h["kind"] == "app_presence")
     assert seat["status"] == "unk"

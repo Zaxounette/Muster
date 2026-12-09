@@ -238,6 +238,6 @@ def test_demo_data_world_and_catalog_include_oauth_and_dwd_finding_types() -> No
     for code in ("oauth_token_leaver", "oauth_high_privilege_grant"):
         ft = get_type(code)
         assert ft is not None and ft.title and ft.fix
-    issues = DemoDataWorld(leavers=True).config_issues(_ctx("maya.chen@acme.test"))
+    issues = DemoDataWorld(leavers=True).config_issues(_ctx("nyota.uhura@acme.test"))
     codes = {i.code for i in issues}
     assert {"oauth_token_leaver", "oauth_high_privilege_grant"} <= codes

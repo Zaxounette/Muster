@@ -15,8 +15,8 @@ test('one toolbar: app with counts, PostureHero, and a search in the URL', async
   expect(options.length).toBeGreaterThan(0)
   expect(body.items.length).toBeGreaterThan(0)
 
-  await page.getByRole('searchbox', { name: /Search tests/ }).fill('maya')
-  await expect(page).toHaveURL(/q=maya/)
+  await page.getByRole('searchbox', { name: /Search tests/ }).fill('uhura')
+  await expect(page).toHaveURL(/q=uhura/)
   const rows = page.locator('tbody tr')
   await expect(rows.filter({ hasText: 'Push failed' })).toHaveCount(1)
 

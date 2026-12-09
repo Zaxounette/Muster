@@ -37,7 +37,7 @@ def reset_world() -> None:
 def test_one_broken_push_is_one_group_with_blast_radius(client):
     group = push_group(client, status="open")
     people = {m["person"]["name"] for m in group["members"]}
-    assert people == {"Maya Chen", "Lena Fischer", "Omar Haddad", "Kofi Mensah", "Dan Reyes"}
+    assert people == {"Nyota Uhura", "Pavel Chekov", "Worf Rozhenko", "Julian Bashir", "Geordi La Forge"}
     assert group["blast_radius"] == {"affected": 5, "expected": 9}
     assert group["app"] == "idp"
     assert group["root"]["upstream"] is True
@@ -45,7 +45,7 @@ def test_one_broken_push_is_one_group_with_blast_radius(client):
     assert "replay" in (group["root"]["note"] or "")
     assert {i["kind"] for i in group["impacted"]} == {"app_state", "group_expansion"}
     # Ana is in flight, not stranded by the push: she stays her own group.
-    assert "Ana Silva" not in people
+    assert "Hikaru Sulu" not in people
 
 
 def test_blast_radius_counts_people_not_grants(client):
@@ -59,7 +59,7 @@ def test_rename_without_caused_by_groups_on_the_failing_hop(client):
     assert rename["root"]["kind"] == "iam_binding"
     assert rename["root"]["upstream"] is False
     fin_members = {m["person"]["name"] for m in rename["members"] if m["group"] == "fin-analysts"}
-    assert fin_members == {"Tom Okafor", "Ines Moreau"}
+    assert fin_members == {"Jadzia Dax", "Deanna Troi"}
 
 
 def test_groups_are_sorted_and_counted(client):

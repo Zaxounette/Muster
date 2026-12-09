@@ -44,16 +44,16 @@ def test_grant_detail_404(client):
 
 
 def test_failing_hops_carry_root_cause_links(client):
-    maya = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:support-l1:workspace:auto:app-support-l1:u-maya").json()
+    maya = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:support-l1:workspace:auto:app-support-l1:u-uhura").json()
     app_state = next(h for h in maya["hops"] if h["kind"] == "app_state")
     assert app_state["caused_by"] == "push"
     assert any(h["kind"] == "push" for h in maya["hops"])
 
-    dan = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:group:eng-platform:u-dan").json()
+    dan = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:group:eng-platform:u-geordi").json()
     members = next(h for h in dan["hops"] if h["kind"] == "group_expansion")
     assert members["caused_by"] == "push"
 
-    priya = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:sales-emea:slack:auto:sales-emea:u-priya").json()
+    priya = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:sales-emea:slack:auto:sales-emea:u-kira").json()
     assert all(h["caused_by"] is None for h in priya["hops"])
 
 

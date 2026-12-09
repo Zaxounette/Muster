@@ -4,7 +4,7 @@ import { expectEnglishTimes, nav, product } from './helpers'
 test('a leaver: access that remains, consolidated into People filters', async ({ page }) => {
   await page.goto('/people?show=left')
 
-  const marco = page.locator('.person-tr', { hasText: 'Marco Rossi' })
+  const marco = page.locator('.person-tr', { hasText: 'William Riker' })
   await expect(marco).toBeVisible()
   await expect(marco.getByText('Offboarding', { exact: true })).toBeVisible()
   await expect(marco.getByText(/\d+ issues?/)).toBeVisible()

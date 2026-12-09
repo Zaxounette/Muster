@@ -13,11 +13,11 @@ from muster.db import get_session_factory
 from muster.models import Finding, GrantPeriod, utcnow
 from muster.service import reconcile
 
-MAYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:support-l1:workspace:auto:app-support-l1:u-maya"
-SAM = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:people-ops:workspace:auto:people-ops:u-sam"
-HANA_GROUP = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:group:eng-platform:u-hana"
-HANA_FED = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:federation:eng-platform:u-hana"
-RAF = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:workspace:auto:eng-platform:u-raf"
+MAYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:support-l1:workspace:auto:app-support-l1:u-uhura"
+SAM = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:people-ops:workspace:auto:people-ops:u-picard"
+HANA_GROUP = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:group:eng-platform:u-torres"
+HANA_FED = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:federation:eng-platform:u-torres"
+RAF = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:workspace:auto:eng-platform:u-obrien"
 
 
 def timeline(session, grant_id):
@@ -91,7 +91,7 @@ def test_seed_runs_once_and_real_history_continues():
         session.close()
 
 
-PRIYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:sales-emea:slack:auto:sales-emea:u-priya"
+PRIYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:sales-emea:slack:auto:sales-emea:u-kira"
 
 
 def test_synthetic_outage_interrupts_history_and_no_impact_changes_nothing():
