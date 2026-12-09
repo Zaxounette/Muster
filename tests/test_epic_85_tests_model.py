@@ -11,12 +11,13 @@ from muster.models import TestRunEvidence, sla_floor_for, sla_minutes_for
 from muster.scheduler import _run_once
 
 
-def test_sla_floors_enforce_tool_and_step_minimums() -> None:
+def test_sla_floors_reset_to_unknown_until_recalibrated() -> None:
     spec = get_spec()
-    assert sla_floor_for("gcp", "iam_binding") >= 45
-    assert sla_floor_for("workspace", "google_group") >= 15
-    assert sla_minutes_for("active", spec, app="gcp", step="iam_binding") >= sla_floor_for("gcp", "iam_binding")
-    # Risk / posture checks have no grace-period SLA window (immediate breach).
+    # Floors are preserved in architecture but reset to None ("Unknown") pending 3-tier recalibration.
+    assert sla_floor_for("gcp", "iam_binding") is None
+    assert sla_floor_for("workspace", "google_group") is None
+    assert sla_minutes_for("active", spec, app="gcp", step="iam_binding") == spec.sla_minutes
+    # Risk / posture checks have no grace-window delay (immediate breach).
     assert sla_minutes_for("config", spec, app="gcp") is None
     assert sla_minutes_for("unexplained", spec, app="workspace") is None
 
@@ -35,11 +36,17 @@ def test_evidence_runs_and_resource_metadata_on_test_detail(client, monkeypatch)
     iam_group = next(g for g in groups if g["root"]["kind"] == "iam_binding")
     detail = client.get(f"/api/v1/finding-groups/{iam_group['id']}").json()
 
-    # Baseline- & lifecycle-agnostic header fields.
+    # Baseline- & lifecycle-agnostic header fields + last_synced_at on every test.
     assert isinstance(detail["lifecycles"], list) and len(detail["lifecycles"]) >= 1
-    assert detail["logic"]["sla_policy"]["floor_minutes"] >= 45
+    assert detail["logic"]["sla_policy"]["floor_minutes"] is None
+    assert detail["last_synced_at"]
     assert isinstance(detail["evidence_runs"], list) and len(detail["evidence_runs"]) >= 1
     assert all("run_id" in r and "ran_at" in r and "observations" in r for r in detail["evidence_runs"])
+
+    # Every test in /api/v1/tests also carries last_synced_at.
+    tests_resp = client.get("/api/v1/tests").json()
+    assert tests_resp["items"]
+    assert all(it.get("last_synced_at") for it in tests_resp["items"])
 
     # Every evaluated user (failing, pending, passing) carries resource_type.
     for m in detail["members"] + detail["passing_members"]:

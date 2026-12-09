@@ -659,7 +659,11 @@ def list_unified_tests(
             it["app"].lower(),
         )
     )
+    from .detail import last_synced_by_app
+
+    synced_by_app, fallback_sync = last_synced_by_app(db)
     for it in items:
+        it["last_synced_at"] = synced_by_app.get(str(it.get("app") or "")) or fallback_sync
         it.pop("group", None)
         it.pop("_members_text", None)
 
@@ -675,7 +679,7 @@ def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
         return None
     from ..connectors.plugin import app_label as plugin_app_label
     from ..test_ids import format_test_id, test_number_for_passing_access
-    from .detail import evidence_runs_for, logic_for, passing_members_for, sla_history_for
+    from .detail import evidence_runs_for, last_synced_by_app, logic_for, passing_members_for, sla_history_for
 
     app_lbl = plugin_app_label(g_app)
     title = _ACCESS_TITLES[lc]
@@ -739,6 +743,11 @@ def _synthetic_access_group(db: Session, gid: str) -> dict[str, Any] | None:
     group["fix"] = []
     group["logic"] = logic_for(db, group)
     group["evidence_runs"] = evidence_runs_for(db, group)
+    synced_by_app, fallback_sync = last_synced_by_app(db)
+    first_run = group["evidence_runs"][0] if group["evidence_runs"] else None
+    group["last_synced_at"] = (
+        (first_run.get("observed_at") or first_run.get("ran_at")) if first_run else None
+    ) or synced_by_app.get(str(group.get("app") or "")) or fallback_sync
     group["sla_history"] = sla_history_for(db, group)
     return group
 
@@ -755,7 +764,7 @@ def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
     from ..finding_types import disabled_checks
     from ..finding_types import get as finding_type
     from ..test_ids import format_test_id, test_number_for_type
-    from .detail import evidence_runs_for, logic_for, sla_history_for
+    from .detail import evidence_runs_for, last_synced_by_app, logic_for, sla_history_for
 
     ftype = finding_type(t_id)
     if ftype is None:
@@ -819,6 +828,11 @@ def _synthetic_type_group(db: Session, gid: str) -> dict[str, Any] | None:
     group["fix"] = list(ftype.fix)
     group["logic"] = logic_for(db, group)
     group["evidence_runs"] = evidence_runs_for(db, group)
+    synced_by_app, fallback_sync = last_synced_by_app(db)
+    first_run = group["evidence_runs"][0] if group["evidence_runs"] else None
+    group["last_synced_at"] = (
+        (first_run.get("observed_at") or first_run.get("ran_at")) if first_run else None
+    ) or synced_by_app.get(str(group.get("app") or "")) or fallback_sync
     group["sla_history"] = sla_history_for(db, group)
     return group
 
@@ -882,7 +896,7 @@ def get_group(
     from ..finding_types import disabled_checks
     from ..finding_types import get as finding_type
     from ..titles import one_fix, what_happened
-    from .detail import evidence_runs_for, logic_for, passing_members_for, sla_history_for
+    from .detail import evidence_runs_for, last_synced_by_app, logic_for, passing_members_for, sla_history_for
 
     group["app_label"] = "Core" if group["app"] == "core" else plugin_app_label(group["app"])
     if group.get("issue") == "risk":
@@ -918,6 +932,11 @@ def get_group(
     group["passing_count"] = len(passing)
     group["logic"] = logic_for(db, group)
     group["evidence_runs"] = evidence_runs_for(db, group)
+    synced_by_app, fallback_sync = last_synced_by_app(db)
+    first_run = group["evidence_runs"][0] if group["evidence_runs"] else None
+    group["last_synced_at"] = (
+        (first_run.get("observed_at") or first_run.get("ran_at")) if first_run else None
+    ) or synced_by_app.get(str(group.get("app") or "")) or fallback_sync
     group["sla_history"] = sla_history_for(db, group)
     return group
 

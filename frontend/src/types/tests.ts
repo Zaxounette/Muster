@@ -26,6 +26,7 @@ export interface UnifiedTestRow {
   detail_route: string
   owners: string[]
   summary: string
+  last_synced_at?: string | null
 }
 
 export interface UnifiedTestsResponse {
@@ -135,7 +136,7 @@ export interface PassingMember {
 
 export interface TestSlaPolicy {
   zero_sla: boolean
-  floor_minutes: number
+  floor_minutes: number | null
   active_minutes: number | null
   mover_minutes: number | null
   leaver_minutes: number | null
@@ -178,6 +179,7 @@ export interface TestRunObservation {
 export interface TestEvidenceRun {
   run_id: string
   ran_at: string
+  observed_at?: string | null
   scope: string
   status: 'failing' | 'pending' | 'passing' | 'not_provable' | 'deactivated'
   evaluated_count: number
@@ -266,6 +268,7 @@ export interface FindingGroup {
   passing_count?: number
   logic?: TestLogic
   evidence_runs?: TestEvidenceRun[]
+  last_synced_at?: string | null
   sla_history?: SlaHistory
   can_toggle?: boolean
   enabled?: boolean

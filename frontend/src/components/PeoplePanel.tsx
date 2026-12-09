@@ -249,8 +249,8 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
         isFiltered={hasFilters}
         eyebrow="Directory Verification Posture"
         unitLabel="users passing"
-        failingSub="Past SLA or open risk"
-        pendingSub="Within SLA window"
+        failingSub="Overdue or open risk"
+        pendingSub="Within grace window"
         passingSub="Access matches baselines"
         ariaLabel="Users summary"
       />

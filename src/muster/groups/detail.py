@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import desc, or_, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -296,6 +296,27 @@ def record_run_evidence_snapshots(
         )
 
 
+def last_synced_by_app(db: Session) -> tuple[dict[str, str], str | None]:
+    """Return (per_app_iso, tenant_fallback_iso) for the most recent observed sync timestamp."""
+    by_app: dict[str, str] = {}
+    rows = db.execute(
+        select(
+            TestRunEvidence.app,
+            func.max(func.coalesce(TestRunEvidence.observed_at, TestRunEvidence.ran_at)),
+        )
+        .where(TestRunEvidence.tenant == settings.tenant)
+        .group_by(TestRunEvidence.app)
+    ).all()
+    for app_name, ts in rows:
+        if app_name and ts is not None:
+            by_app[str(app_name)] = iso_z(ts)
+    latest_run = db.scalars(
+        select(ReconcileRun).order_by(desc(ReconcileRun.finished_at), desc(ReconcileRun.started_at)).limit(1)
+    ).first()
+    fallback_dt = (latest_run.finished_at or latest_run.started_at) if latest_run else None
+    return by_app, (iso_z(fallback_dt) if fallback_dt is not None else None)
+
+
 def evidence_runs_for(db: Session, group: dict[str, Any]) -> list[dict[str, Any]]:
     """Return chronological 1-row-per-run evidence table entries for this test."""
     test_id = str(group.get("id") or "")
@@ -324,6 +345,7 @@ def evidence_runs_for(db: Session, group: dict[str, Any]) -> list[dict[str, Any]
         out.append({
             "run_id": r.run_id,
             "ran_at": iso_z(r.ran_at),
+            "observed_at": iso_z(r.observed_at) if r.observed_at is not None else iso_z(r.ran_at),
             "scope": r.scope,
             "status": r.status,
             "evaluated_count": r.evaluated_count,

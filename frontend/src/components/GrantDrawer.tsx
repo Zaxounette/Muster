@@ -48,7 +48,7 @@ function SlaWindow({ detail }: { detail: GrantDetail }) {
         <span>
           <strong>{formatAge(age)}</strong>
           {over ? (
-            <span className="muted"> · {ratio.toFixed(1)}× the SLA</span>
+            <span className="muted"> · {ratio.toFixed(1)}× the grace window</span>
           ) : (
             <span className="muted">
               {' '}

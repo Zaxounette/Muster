@@ -59,10 +59,10 @@ test('a test opens full-width Test Detail with Results, Evidence, and History ta
   await expect(page.locator('a[href*="/ac/groups/jo"]')).toHaveCount(0)
   await expect(page.getByText('External member', { exact: true })).toBeVisible()
 
-  // #89: History tab shows open result count and SLA missed on failing Risk tests.
+  // #89: History tab shows open result count and Overdue on failing Risk tests.
   await page.getByRole('tab', { name: 'History' }).click()
   await expect(page.getByText('1 open result.')).toBeVisible()
-  await expect(page.getByText('SLA missed').first()).toBeVisible()
+  await expect(page.getByText('Overdue').first()).toBeVisible()
 
   // Breadcrumb goes back to Tests; Lifecycle filter has Active & Leavers (no Movers).
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Tests' }).click()

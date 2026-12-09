@@ -9,7 +9,7 @@ import {
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { ApiError, api, errorMessage } from '../api'
 import { getSlot } from '../extensions'
-import { formatDateTime } from '../format'
+import { formatDateTime, formatRelative } from '../format'
 import { baselineName, plural } from '../labels'
 import { DONE, appName, groupActions, groupTitle } from '../rootCause'
 import { buildPath, inApp } from '../router'
@@ -396,6 +396,13 @@ export function RootCausePage({
             <span>{appName(group.app)}</span>
           </span>
 
+          <span
+            className="rcp-sync-pill"
+            title={group.last_synced_at ? `Last synced ${formatDateTime(group.last_synced_at)}` : 'Not synced yet'}
+          >
+            {group.last_synced_at ? `Synced ${formatRelative(group.last_synced_at)}` : 'Not synced yet'}
+          </span>
+
           {!isSyntheticTest && (
             <span className="rcp-fact">
               <span className="muted">Owner:</span>{' '}
@@ -496,10 +503,10 @@ export function RootCausePage({
           ) : isPendingState ? (
             <section className="card rcp-card rcp-calm-warn" aria-labelledby="rcp-status-head">
               <h2 className="rcp-label" id="rcp-status-head">
-                Pending (within SLA)
+                Pending (within grace window)
               </h2>
               <p className="rcp-summary">
-                Expected changes are still inside the SLA window. Muster re-checks automatically and marks this test
+                Expected changes are still inside the grace window. Muster re-checks automatically and marks this test
                 Passing as soon as observed state converges.
               </p>
             </section>
@@ -640,9 +647,9 @@ export function RootCausePage({
                 {resultFilter === 'passing' && passingCount === 0
                   ? 'No passing users for this test.'
                   : resultFilter === 'failing' && failingMembers.length === 0
-                    ? 'No past-SLA failing users for this test.'
+                    ? 'No overdue failing users for this test.'
                     : resultFilter === 'pending' && pendingMembers.length === 0
-                      ? 'No pending users within SLA for this test.'
+                      ? 'No pending users within grace window for this test.'
                       : 'No users match this filter.'}
               </div>
             ) : (
@@ -791,17 +798,19 @@ export function RootCausePage({
               </div>
               {slaPolicy && (
                 <div>
-                  <dt>Minimum SLA floor</dt>
+                  <dt>Minimum floor</dt>
                   <dd>
                     {slaPolicy.zero_sla
                       ? '0 min (immediate check)'
-                      : `${slaPolicy.floor_minutes} min (${appName(group.app)} endpoint floor)`}
+                      : slaPolicy.floor_minutes != null && slaPolicy.floor_minutes > 0
+                        ? `${slaPolicy.floor_minutes} min (${appName(group.app)} floor)`
+                        : 'Unknown'}
                   </dd>
                 </div>
               )}
               {slaPolicy && !slaPolicy.zero_sla && (
                 <div>
-                  <dt>Effective SLAs</dt>
+                  <dt>Grace windows</dt>
                   <dd>
                     Active {slaPolicy.active_minutes}m · Leaver {slaPolicy.leaver_minutes}m
                   </dd>
@@ -1015,19 +1024,19 @@ export function RootCausePage({
                 <div className="rcp-hist-top">
                   <div>
                     <h2 className="rcp-section-title" id="rcp-hist-head">
-                      SLA compliance (last 30 days)
+                      Daily compliance (last 30 days)
                     </h2>
                     <p className="card-sub">
-                      Green for monitored days with zero breaches, red for past-SLA breaches, gray for unmonitored days.
+                      Green for monitored days with zero breaches, red for overdue breaches, gray for unmonitored days.
                     </p>
                   </div>
                   <div className="hist-legend">
                     <span>
-                      <strong className="ok-text">{plural(histSummary.met_days, 'day')} SLA met</strong>
+                      <strong className="ok-text">{plural(histSummary.met_days, 'day')} on time</strong>
                     </span>
                     {histSummary.missed_days > 0 && (
                       <span>
-                        <strong className="bad-text">{plural(histSummary.missed_days, 'day')} SLA missed</strong>
+                        <strong className="bad-text">{plural(histSummary.missed_days, 'day')} overdue</strong>
                       </span>
                     )}
                     {histSummary.unmonitored_days > 0 && (
@@ -1040,18 +1049,18 @@ export function RootCausePage({
                   <div
                     className="hist-strip"
                     role="img"
-                    aria-label={`${histSummary.met_days} days SLA met, ${histSummary.missed_days} days SLA missed, ${histSummary.unmonitored_days} days unmonitored`}
+                    aria-label={`${histSummary.met_days} days on time, ${histSummary.missed_days} days overdue, ${histSummary.unmonitored_days} days unmonitored`}
                   >
                     {histDays.map((d) => (
                       <div
                         key={d.date}
                         className={`hist-day${d.status === 'missed' ? ' miss' : d.status === 'unmonitored' ? ' unmonitored' : ''}`}
-                        title={`${d.date}: ${d.status === 'met' ? 'SLA met' : d.status === 'missed' ? 'SLA missed' : 'Unmonitored'}`}
+                        title={`${d.date}: ${d.status === 'met' ? 'On time' : d.status === 'missed' ? 'Overdue' : 'Unmonitored'}`}
                       />
                     ))}
                   </div>
                 ) : (
-                  <div className="empty-inline muted">No SLA history recorded yet.</div>
+                  <div className="empty-inline muted">No history recorded yet.</div>
                 )}
 
                 <p className="card-sub rcp-hist-meta">
@@ -1067,7 +1076,7 @@ export function RootCausePage({
                           <th scope="col">User</th>
                           <th scope="col">Lifecycle</th>
                           <th scope="col">Baseline</th>
-                          <th scope="col">SLA outcome</th>
+                          <th scope="col">Outcome</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1083,7 +1092,7 @@ export function RootCausePage({
                                 {m.baseline_id && m.baseline_id !== 'no-baseline' ? baselineName(m.baseline_id) : '—'}
                               </td>
                               <td>
-                                <StatusPill tone={met ? 'ok' : 'bad'} label={met ? 'SLA met' : 'SLA missed'} />
+                                <StatusPill tone={met ? 'ok' : 'bad'} label={met ? 'On time' : 'Overdue'} />
                               </td>
                             </tr>
                           )
@@ -1098,7 +1107,7 @@ export function RootCausePage({
                         <thead>
                           <tr>
                             <th scope="col">Resource</th>
-                            <th scope="col">SLA outcome</th>
+                            <th scope="col">Outcome</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1109,7 +1118,7 @@ export function RootCausePage({
                                 {m.resource_type && <div className="list-sub">{m.resource_type}</div>}
                               </td>
                               <td>
-                                <StatusPill tone="bad" label="SLA missed" />
+                                <StatusPill tone="bad" label="Overdue" />
                               </td>
                             </tr>
                           ))}

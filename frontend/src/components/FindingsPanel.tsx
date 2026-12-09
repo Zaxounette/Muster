@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Input, InputClear, InputGroup } from '@ui-sdk/react/input'
 import { api, errorMessage } from '../api'
-import { searchKey } from '../format'
+import { formatDateTime, formatRelative, searchKey } from '../format'
 import { appLabel, plural } from '../labels'
 import { appName } from '../rootCause'
 import { buildPath, useUrlParam } from '../router'
@@ -480,11 +480,21 @@ export function FindingsPanel({
                         <span className="tag">{row.category === 'access' ? 'Access' : 'Risk'}</span>
                       </td>
                       <td>
-                        <TestStatusPill
-                          status={row.status}
-                          phase={row.phase}
-                          overdueMinutes={row.overdue_minutes}
-                        />
+                        <div className="test-status-stack">
+                          <TestStatusPill
+                            status={row.status}
+                            phase={row.phase}
+                            overdueMinutes={row.overdue_minutes}
+                          />
+                          {row.last_synced_at && (
+                            <span
+                              className="test-sync-pill"
+                              title={`Last synced ${formatDateTime(row.last_synced_at)}`}
+                            >
+                              Synced {formatRelative(row.last_synced_at)}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="muted">
                         {row.evaluated_unit === 'resources'
