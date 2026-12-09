@@ -27,8 +27,6 @@ interface BaselinesTableProps {
   writable: boolean
   onEdit: (id: string | 'new') => void
   onOpenYaml: () => void
-  onDiscover?: () => void
-  discoverLoading?: boolean
 }
 
 export function BaselinesTable({
@@ -37,8 +35,6 @@ export function BaselinesTable({
   writable,
   onEdit,
   onOpenYaml,
-  onDiscover,
-  discoverLoading = false,
 }: BaselinesTableProps) {
   if (error && !data) return <div className="error-box"><span>{error}</span></div>
   if (!data) return <div className="panel-state">Loading baselines…</div>
@@ -49,11 +45,6 @@ export function BaselinesTable({
         <h2 className="card-title">Baselines</h2>
         <span className="card-sub">Rules mapping user attributes to expected access.</span>
         <span className="bl-head-actions">
-          {onDiscover && (
-            <button type="button" className="btn" disabled={discoverLoading} onClick={onDiscover}>
-              {discoverLoading ? 'Discovering…' : 'Discover baselines'}
-            </button>
-          )}
           <button type="button" className="btn" onClick={onOpenYaml}>
             Edit as YAML
           </button>
@@ -83,7 +74,7 @@ export function BaselinesTable({
             {data.baselines.map((row) => (
               <tr key={row.id}>
                 <td className="bl-name">
-                  {writable && row.conditions !== null ? (
+                  {row.conditions !== null ? (
                     <button type="button" className="link-btn" onClick={() => onEdit(row.id)}>
                       {row.id}
                     </button>
@@ -126,16 +117,14 @@ export function BaselinesTable({
                       Edit in YAML
                     </button>
                   ) : (
-                    writable && (
-                      <button
-                        type="button"
-                        className="btn small"
-                        aria-label={`Edit ${row.id}`}
-                        onClick={() => onEdit(row.id)}
-                      >
-                        Edit
-                      </button>
-                    )
+                    <button
+                      type="button"
+                      className="btn small"
+                      aria-label={writable ? `Edit ${row.id}` : `View ${row.id}`}
+                      onClick={() => onEdit(row.id)}
+                    >
+                      {writable ? 'Edit' : 'View'}
+                    </button>
                   )}
                 </td>
               </tr>
