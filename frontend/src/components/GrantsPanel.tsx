@@ -189,8 +189,8 @@ export function GrantsPanel({ version, onOpenGrant }: GrantsPanelProps) {
         isFiltered={hasFilters}
         eyebrow="Access Verification Posture"
         unitLabel="access entries passing"
-        failingSub="Past SLA"
-        pendingSub="Within SLA window"
+        failingSub="Overdue"
+        pendingSub="Within grace window"
         passingSub="Access verified"
         ariaLabel="Access summary"
       />

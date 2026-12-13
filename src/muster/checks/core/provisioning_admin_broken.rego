@@ -7,7 +7,6 @@
 #   id: provisioning_admin_broken
 #   kind: type
 #   short: Provisioning admin broken
-#   severity: high
 #   step: push
 #   group: apps
 #   updated: '2026-11-28'

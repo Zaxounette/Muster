@@ -120,17 +120,14 @@ def test_workspace_super_admin_direct_custom_role_and_group_assignment():
     assert unread == []
     by_who = {issue.shown: issue for _pid, issue in issues}
 
-    assert by_who["alice@example.com"].severity == "high"
     assert "Super Admin" in by_who["alice@example.com"].item
     assert "Given directly" in by_who["alice@example.com"].item
     assert "sec-admin@example.com on 2026-11-20" in by_who["alice@example.com"].item
 
-    assert by_who["bob@example.com"].severity is None  # catalog default: medium
     assert "Help Desk Admin" in by_who["bob@example.com"].item
     assert "Given through group helpdesk-admins@example.com" in by_who["bob@example.com"].item
     assert "okta-push@example.com on 2026-11-21" in by_who["bob@example.com"].item
 
-    assert by_who["carol@example.com"].severity == "high"
     assert "Custom Billing Viewer" in by_who["carol@example.com"].item
     assert "Given directly" in by_who["carol@example.com"].item
 
@@ -152,7 +149,7 @@ def test_workspace_missing_role_scope_reports_admin_role_not_read():
     assert len(issues) == 1
 
 
-def test_workspace_edition_without_group_based_assignment_lowers_severity():
+def test_workspace_edition_without_group_based_assignment_notes_limitation():
     now = datetime(2026, 11, 25, 12, 0, tzinfo=UTC).replace(tzinfo=None)
     users = [{"id": "u1", "primaryEmail": "alice@example.com", "name": {"fullName": "Alice"}, "isAdmin": True}]
     roles = [{"roleId": "101", "roleName": "_SEED_ADMIN_ROLE", "isSuperAdminRole": True}]
@@ -166,7 +163,6 @@ def test_workspace_edition_without_group_based_assignment_lowers_severity():
     assert unread == []
     assert len(issues) == 1
     _pid, issue = issues[0]
-    assert issue.severity == "low"
     assert "group-based assignment not supported on this edition" in issue.item
     raw = json.loads(issue.raw or "{}")
     assert raw["privilege"] == "Super Admin"

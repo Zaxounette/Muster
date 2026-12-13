@@ -123,9 +123,10 @@ BUILTIN_TYPE_IDS: dict[str, int] = {
     "dormant_service_credential": 92,
     "unmanaged_account": 93,
     "connector_stale": 94,
+    "ungoverned_group_membership": 95,
 }
 
-# Synthetic passing access tests (`access:all:<app>`): 201..220
+# Synthetic passing access tests (`access:active:<app>` / legacy `access:all:<app>`): 201..220
 BUILTIN_PASSING_ACCESS_IDS: dict[str, int] = {
     "idp": 201,
     "okta": 202,
@@ -137,6 +138,20 @@ BUILTIN_PASSING_ACCESS_IDS: dict[str, int] = {
     "entra": 208,
     "workday": 209,
     "core": 210,
+}
+
+# Synthetic passing leaver access tests (`access:leaver:<app>`): 221..240
+BUILTIN_PASSING_LEAVER_ACCESS_IDS: dict[str, int] = {
+    "idp": 221,
+    "okta": 222,
+    "workspace": 223,
+    "gcp": 224,
+    "slack": 225,
+    "github": 226,
+    "aws": 227,
+    "entra": 228,
+    "workday": 229,
+    "core": 230,
 }
 
 # Canonical access root-cause tests keyed by (app, root_kind, no_baseline): 301..499
@@ -162,9 +177,9 @@ _CANONICAL_HOPS: tuple[str, ...] = (
 )
 
 
-def _build_access_registry() -> dict[tuple[str, str, bool], int]:
+def _build_access_registry(start: int = 301) -> dict[tuple[str, str, bool], int]:
     reg: dict[tuple[str, str, bool], int] = {}
-    num = 301
+    num = start
     for app in _CANONICAL_APPS:
         for hop in _CANONICAL_HOPS:
             reg[(app, hop, False)] = num
@@ -176,7 +191,9 @@ def _build_access_registry() -> dict[tuple[str, str, bool], int]:
     return reg
 
 
-BUILTIN_ACCESS_IDS: dict[tuple[str, str, bool], int] = _build_access_registry()
+BUILTIN_ACCESS_IDS: dict[tuple[str, str, bool], int] = _build_access_registry(start=301)
+# Canonical leaver access root-cause tests keyed by (app, root_kind, no_baseline): 501..699
+BUILTIN_LEAVER_ACCESS_IDS: dict[tuple[str, str, bool], int] = _build_access_registry(start=501)
 
 _DIGITS_ONLY_RE = re.compile(r"^[0-9]{1,6}$")
 
@@ -241,9 +258,14 @@ def test_number_for_type(type_id: str, *, custom_code: int | None = None) -> int
     return _hash_custom_id(f"type:{type_id}")
 
 
-def test_number_for_passing_access(app: str) -> int:
-    """Return the permanent integer ID for a passing synthetic `access:all:<app>` test."""
+def test_number_for_passing_access(app: str, scenario: str = "active") -> int:
+    """Return the permanent integer ID for a passing synthetic access test (`active` or `leaver`)."""
     key = app.strip().lower()
+    scen = scenario.strip().lower() or "active"
+    if scen == "leaver":
+        if key in BUILTIN_PASSING_LEAVER_ACCESS_IDS:
+            return BUILTIN_PASSING_LEAVER_ACCESS_IDS[key]
+        return _hash_custom_id(f"access:leaver:{key}")
     if key in BUILTIN_PASSING_ACCESS_IDS:
         return BUILTIN_PASSING_ACCESS_IDS[key]
     return _hash_custom_id(f"access:all:{key}")
@@ -255,17 +277,23 @@ def test_number_for_access(
     *,
     no_baseline: bool = False,
     kind: str = "",
+    scenario: str = "active",
 ) -> int:
     """Return the permanent integer ID for an access root-cause test.
 
-    Keyed strictly on ``(app, root_kind, no_baseline)`` — matching
+    Keyed strictly on ``(app, root_kind, no_baseline, scenario)`` — matching
     ``root_group_id()`` — so a group's ID is independent of SQL row order
     across SQLite and Postgres.
     """
     del kind
     app_key = app.strip().lower()
     hop_key = root_kind.strip().lower()
+    scen = scenario.strip().lower() or "active"
     reg_key = (app_key, hop_key, bool(no_baseline))
+    if scen == "leaver":
+        if reg_key in BUILTIN_LEAVER_ACCESS_IDS:
+            return BUILTIN_LEAVER_ACCESS_IDS[reg_key]
+        return _hash_custom_id(f"access:leaver:{app_key}:{hop_key}:{'nb' if no_baseline else 'b'}")
     if reg_key in BUILTIN_ACCESS_IDS:
         return BUILTIN_ACCESS_IDS[reg_key]
     return _hash_custom_id(f"access:{app_key}:{hop_key}:{'nb' if no_baseline else 'b'}")

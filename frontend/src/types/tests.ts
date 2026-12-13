@@ -1,4 +1,4 @@
-import type { FindingStatus, HopStatus, IssueTab, Product, Severity, VendorIncident } from './common'
+import type { FindingStatus, HopStatus, IssueTab, Product, VendorIncident } from './common'
 import type { GrantSummary } from './access'
 import type { ChangeRecord } from './settings'
 
@@ -21,11 +21,14 @@ export interface UnifiedTestRow {
   oldest_age_minutes: number | null
   overdue_minutes?: number
   sla_minutes: number | null
+  grace_policy_key?: string | null
+  grace_minutes?: number | null
   can_toggle: boolean
   enabled: boolean
   detail_route: string
   owners: string[]
   summary: string
+  last_synced_at?: string | null
 }
 
 export interface UnifiedTestsResponse {
@@ -53,7 +56,6 @@ export interface Finding {
   root_kind: string
   group_id: string
   kind: string
-  severity: Severity
   status: FindingStatus | 'passing' | 'deactivated'
   assignee: string | null
   note: string | null
@@ -64,9 +66,8 @@ export interface Finding {
   vendor_incident: VendorIncident | null
 }
 
-/** Filter counts, before the severity and app filters. */
+/** Filter counts, before the app filter. */
 export interface FilterCounts {
-  severity: Record<string, number>
   app: Record<string, number>
 }
 
@@ -81,7 +82,6 @@ export interface FindingFilters {
   /** M8: active or mover breaks (Issues' lifecycle filter); risks have none. */
   lifecycle?: 'active' | 'mover' | 'all'
   status: string
-  severity: string
   kind: string
   app: string
   product?: Product
@@ -109,7 +109,6 @@ export interface FindingGroupMember {
   detail?: string | null
   hop: { kind: string; name: string }
   kind: string
-  severity: Severity
   status: FindingStatus | 'pending' | 'passing' | 'deactivated'
   age_minutes: number
   sla_minutes?: number | null
@@ -139,7 +138,10 @@ export interface PassingMember {
 
 export interface TestSlaPolicy {
   zero_sla: boolean
-  floor_minutes: number
+  scenario?: 'active' | 'leaver' | 'risk'
+  grace_policy_key?: string | null
+  effective_minutes?: number | null
+  floor_minutes: number | null
   active_minutes: number | null
   mover_minutes: number | null
   leaver_minutes: number | null
@@ -182,6 +184,7 @@ export interface TestRunObservation {
 export interface TestEvidenceRun {
   run_id: string
   ran_at: string
+  observed_at?: string | null
   scope: string
   status: 'failing' | 'pending' | 'passing' | 'not_provable' | 'deactivated'
   evaluated_count: number
@@ -215,7 +218,6 @@ export interface FindingGroup {
   line?: string
   /** M2: a break (access) or a risk. */
   issue?: 'break' | 'risk'
-  computed_severity?: Severity
   type_id?: string | null
   /** S3 (v0.61.0): tickets and messages where the team handles this root cause. */
   links?: RemediationLinkView[]
@@ -226,7 +228,6 @@ export interface FindingGroup {
     title: string
     description: string
     fix: string[]
-    severity: string | null
     step?: string | null
     updated?: string
     defined_in?: string
@@ -238,6 +239,7 @@ export interface FindingGroup {
   /** The SLA window that applies (joiner, leaver or mover); null with no SLA. */
   sla_minutes: number | null
   overdue_minutes?: number
+  lifecycle?: string | null
   lifecycles?: string[]
   root: {
     kind: string
@@ -254,7 +256,6 @@ export interface FindingGroup {
   baseline_id: string
   chain: string
   kind: string
-  severity: Severity
   status: FindingStatus | 'passing' | 'deactivated'
   by_status: Record<string, number>
   assignees: string[]
@@ -273,6 +274,7 @@ export interface FindingGroup {
   passing_count?: number
   logic?: TestLogic
   evidence_runs?: TestEvidenceRun[]
+  last_synced_at?: string | null
   sla_history?: SlaHistory
   can_toggle?: boolean
   enabled?: boolean
@@ -296,8 +298,6 @@ export interface FindingTypeView {
   title: string
   description: string
   fix: string[]
-  /** The default; null for an access kind (computed for each finding). */
-  severity: string | null
   step: string | null
   /** The date its words last changed (YYYY-MM-DD). */
   updated: string
@@ -322,7 +322,7 @@ export interface FindingTypeDetail extends FindingTypeView {
     root_cause_count: number
     first_seen: string | null
     last_seen: string | null
-    root_causes: { id: string; group: string; app: string; affected: number; severity: string; product: 'baseline' | 'leavers' }[]
+    root_causes: { id: string; group: string; app: string; affected: number; product: 'baseline' | 'leavers' }[]
   }
   history: { at: string; actor: string; action: string; from: string | null; to: string | null; reason: string | null }[]
 }
@@ -334,4 +334,44 @@ export interface RemediationLinkView {
   label: string
   added_by: string
   added_at: string
+}
+
+export interface GracePeriodTestRef {
+  id: string
+  test_number: number
+  display_id: string
+  title: string
+  app: string
+  app_label: string
+  lifecycle: string
+  status: string
+  affected_count: number
+  evaluated_count: number
+  detail_route: string
+}
+
+export interface GracePeriodCoreEntry {
+  key: 'active' | 'leaver' | string
+  label: string
+  minutes: number
+  floor_minutes: number | null
+  tests: GracePeriodTestRef[]
+}
+
+export interface GracePeriodConnectorEntry {
+  key: string
+  label: string
+  configured_minutes: number | null
+  effective_minutes: number
+  inherits_default: boolean
+  floor_minutes: number | null
+  tests: GracePeriodTestRef[]
+}
+
+export interface GracePeriodsResponse {
+  sla_minutes: number
+  leaver_sla_minutes: number
+  connector_grace_minutes: Record<string, number>
+  core: GracePeriodCoreEntry[]
+  connectors: GracePeriodConnectorEntry[]
 }

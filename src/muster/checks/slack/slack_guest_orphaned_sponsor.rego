@@ -6,7 +6,6 @@
 #   id: slack_guest_orphaned_sponsor
 #   kind: type
 #   short: Guest with orphaned sponsor
-#   severity: medium
 #   step: app_state
 #   updated: '2026-12-01'
 #   fix:

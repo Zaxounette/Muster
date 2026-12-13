@@ -6,7 +6,6 @@
 #   id: duplicate_app_accounts
 #   kind: type
 #   short: Two accounts for one email
-#   severity: medium
 #   step: app_state
 #   group: people
 #   updated: '2026-11-18'

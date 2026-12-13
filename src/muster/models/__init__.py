@@ -41,6 +41,7 @@ from .connectors import (
     Watermark,
 )
 from .grants import DirectoryAccount, Finding, Grant, GrantPeriod, HopState, Leaver, Risk, RiskStep
+from .inventory import EvidenceBlob, InventoryEntity
 from .workflow import (
     CheckSetting,
     RemediationLink,
@@ -65,10 +66,12 @@ __all__ = [
     "ConnectorHealth",
     "CoverageGap",
     "DirectoryAccount",
+    "EvidenceBlob",
     "Finding",
     "Grant",
     "GrantPeriod",
     "HopState",
+    "InventoryEntity",
     "Leaver",
     "LoginFailure",
     "ReconcileRun",

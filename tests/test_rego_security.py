@@ -16,7 +16,6 @@ _VALID_REGO = """# METADATA
 # custom:
 #   id: sample_check
 #   short: Sample check
-#   severity: medium
 #   step: idp_profile
 #   group: people
 #   updated: 2026-12-01
@@ -102,7 +101,6 @@ def test_rego_error_redacts_full_paths_and_isolates_failing_policy(
 # description: Intentionally invalid Rego syntax.
 # custom:
 #   id: broken_policy
-#   severity: low
 #   step: app_state
 #   updated: 2026-12-01
 #   fix:

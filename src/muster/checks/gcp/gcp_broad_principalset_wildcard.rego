@@ -6,7 +6,6 @@
 #   id: gcp_broad_principalset_wildcard
 #   kind: type
 #   short: Wildcard principalSet binding
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-29'
 #   fix:
@@ -23,7 +22,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [b.member, " · ", b.role, " on ", b.scope]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["wildcard ", b.member, " grants ", b.role, " on ", b.scope, " to every identity in the pool, bypassing group-scoped baselines", b.cond_suffix]),
 		"raw": b.raw,

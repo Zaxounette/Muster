@@ -21,7 +21,7 @@ def test_only_people_added_in_the_app_are_extra():
     spec, world = get_spec(), DemoDataWorld(leavers=True)
     found = [(pid, issue) for pid, issue in downstream_extra_issues(spec, world)]
     assert [(i.code, i.subject, i.app, i.people) for _, i in found] == [
-        ("extra_app_member", "yui.tanaka@acme.test in eng-platform", "workspace", ("u-yui",))]
+        ("extra_app_member", "seven.ofnine@acme.test in eng-platform", "workspace", ("u-seven",))]
     assert found[0][0] == "downstream"
     # Without the lifecycle demo the synthetic apps cannot list members: nothing.
     assert downstream_extra_issues(spec, DemoDataWorld()) == []
@@ -31,13 +31,13 @@ def test_idp_members_and_leavers_are_left_to_their_own_checks():
     spec = get_spec()
     world = DemoDataWorld(leavers=True)
     target_people = {p.id: p for p in world.people()}
-    extra = {"yui.tanaka@acme.test",  # added by hand: extra
-             target_people["u-gus"].email,  # a leaver: the exit checks own it
+    extra = {"seven.ofnine@acme.test",  # added by hand: extra
+             target_people["u-sisko"].email,  # a leaver: the exit checks own it
              "outsider@partner.example"}  # nobody we know: still extra, no person
     world.app_members = lambda target: (  # type: ignore[method-assign]
         extra if (target.app, target.group) == ("workspace", "eng-platform") else None)
     subjects = sorted(i.subject for _, i in downstream_extra_issues(spec, world))
-    assert subjects == ["outsider@partner.example in eng-platform", "yui.tanaka@acme.test in eng-platform"]
+    assert subjects == ["outsider@partner.example in eng-platform", "seven.ofnine@acme.test in eng-platform"]
 
 
 def test_gcp_lists_people_bound_directly_to_the_role():
@@ -62,7 +62,7 @@ def test_the_row_in_the_synthetic_tenant(client):
 
         rows = session.execute(select(Finding.type_id, Risk.person_id, Risk.app).join(
             Risk, Risk.id == Finding.risk_id).where(Finding.type_id == "extra_app_member")).all()
-        assert rows == [("extra_app_member", "u-yui", "workspace")]
+        assert rows == [("extra_app_member", "u-seven", "workspace")]
     finally:
         session.close()
         session = get_session_factory()()

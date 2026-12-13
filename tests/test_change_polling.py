@@ -19,7 +19,7 @@ ITEM = {
     "uuid": "a3-0001", "published": "2026-11-17T09:58:00.000Z",
     "eventType": "group.user_membership.remove", "displayMessage": "Remove user from group membership",
     "actor": {"alternateId": "okta-admin@acme.test"}, "outcome": {"result": "SUCCESS"},
-    "target": [{"type": "User", "alternateId": "maya.chen@acme.test"},
+    "target": [{"type": "User", "alternateId": "nyota.uhura@acme.test"},
                {"type": "UserGroup", "displayName": "app-support-l1"}],
 }
 BASE = "https://acme.okta.com"

@@ -7,7 +7,6 @@
 #   id: app_group_priority_conflict
 #   kind: type
 #   short: App group priority conflict
-#   severity: medium
 #   step: idp_profile
 #   updated: '2026-12-01'
 #   fix:
@@ -41,7 +40,6 @@ deny contains finding if {
 		"app": "idp",
 		"subject": concat("", [input.app_label, " · ", person.label]),
 		"item": concat("", ["conflicting ", concat(", ", conflicts), " across ", concat(", ", gnames), "; priority ", winner, " wins"]),
-		"severity": "medium",
 		"step_kind": "idp_profile",
 		"people": [person.id],
 		"raw": {

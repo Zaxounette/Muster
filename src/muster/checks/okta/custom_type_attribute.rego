@@ -6,7 +6,6 @@
 #   id: custom_type_attribute
 #   kind: type
 #   short: User type lacks attribute
-#   severity: high
 #   step: idp_profile
 #   updated: '2026-11-30'
 #   fix:

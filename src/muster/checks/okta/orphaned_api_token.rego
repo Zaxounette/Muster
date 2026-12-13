@@ -7,7 +7,6 @@
 #   id: orphaned_api_token
 #   kind: type
 #   short: Orphaned API token
-#   severity: high
 #   step: idp_profile
 #   group: apps
 #   updated: '2026-12-01'
@@ -36,7 +35,6 @@ deny contains finding if {
 		"app": "idp",
 		"subject": tok.name,
 		"item": item,
-		"severity": "high",
 		"step_kind": "idp_profile",
 		"people": tok.people,
 		"raw": {

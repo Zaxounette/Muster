@@ -6,7 +6,6 @@
 #   id: slack_primary_owner_unmanaged
 #   kind: type
 #   short: Unmanaged Slack primary owner
-#   severity: high
 #   step: app_state
 #   updated: '2026-12-01'
 #   fix:
@@ -48,7 +47,6 @@ deny contains finding if {
 	finding := {
 		"app": "slack",
 		"subject": u.subject,
-		"severity": "high",
 		"item": concat("", ["Slack primary owner ", reason]),
 		"raw": u.raw,
 	}

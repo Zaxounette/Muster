@@ -61,7 +61,7 @@ def test_a_silent_connector_is_a_root_cause_in_both_products(client, session):
     assert "3 hours ago" in reads.detail and "ReadTimeout" in reads.note
     for product in ("baseline", "leavers"):
         groups = client.get("/api/v1/finding-groups", params={"product": product}).json()["groups"]
-        assert [g["severity"] for g in groups if g["kind"] == "connector_stale"] == ["high"]
+        assert [g["kind"] for g in groups if g["kind"] == "connector_stale"] == ["connector_stale"]
 
     # A pass never withdraws the watchdog's risk.
     reconcile(session, get_spec(), DemoDataWorld())
@@ -78,7 +78,7 @@ def test_a_silent_connector_is_a_root_cause_in_both_products(client, session):
 
 def test_a_stale_account_list_counts_too(session):
     health(session, 1)
-    session.add(Watermark(key="accounts:demo_data", cursor=(utcnow() - timedelta(hours=3)).isoformat()))
+    session.add(Watermark(key="accounts:demo_data", cursor=(utcnow() - timedelta(hours=13)).isoformat()))
     session.commit()
     assert check_staleness(session) == ["demo_data"]
     hops = {h.kind: h.status for h in session.get(Risk, GRANT).steps}

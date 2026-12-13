@@ -130,7 +130,7 @@ def test_239_slack_guest_lifecycle_issues_no_expiration_past_expiration_orphaned
         ("slack_guest_orphaned_sponsor", "g3@partner.test"),
     ])
     assert get_type("slack_guest_no_expiration").short == "Guest with no expiration"
-    assert get_type("slack_guest_past_expiration").severity == "high"
+    assert get_type("slack_guest_past_expiration") is not None
     assert get_type("slack_guest_orphaned_sponsor").short == "Guest with orphaned sponsor"
 
 

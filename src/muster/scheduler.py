@@ -21,9 +21,9 @@ log = logging.getLogger("muster.scheduler")
 async def tier_loop(scope: str, interval_seconds: int, world: World | None) -> None:
     """One task per cadence tier. Each pass reads the live spec version.
 
-    fast (5m):   push mappings, and the apps whose plugins ask for the fast tier
+    fast (2m):    push mappings, and the apps whose plugins ask for the fast tier
     medium (15m): GCP group grants and federation bindings
-    full (60m):   everything, plus removal of grants no longer declared
+    full (6h):    everything, plus removal of grants no longer declared
     """
     factory = get_session_factory()
     while True:

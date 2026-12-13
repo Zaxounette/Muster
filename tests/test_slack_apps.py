@@ -35,9 +35,9 @@ def test_an_app_that_a_leaver_added_and_is_still_on():
     issues = {i.subject: i for i in app_owner_issues(logs, USERS)}
     assert set(issues) == {"app App A1", "app App A4", "app App A5"}
     first = issues["app App A1"]
-    assert first.code == "app_owner_left" and first.app == "slack" and first.severity is None
+    assert first.code == "app_owner_left" and first.app == "slack"
     assert first.item == "added by gone@acme.test, whose Slack account is deactivated"
-    assert get_type("app_owner_left").severity == "medium"
+    assert get_type("app_owner_left") is not None
 
 
 def test_the_log_needs_the_optional_admin_token():

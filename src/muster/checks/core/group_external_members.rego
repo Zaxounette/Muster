@@ -6,7 +6,6 @@
 #   id: group_external_members
 #   kind: type
 #   short: External member
-#   severity: medium
 #   step: app_state
 #   group: rules
 #   updated: '2026-11-30'
@@ -16,9 +15,6 @@ package muster.checks.group_external_members
 
 import rego.v1
 
-_sev(g) := "high" if {
-	g.in_cloud == true
-} else := null
 
 deny contains finding if {
 	some g in input.groups
@@ -27,7 +23,6 @@ deny contains finding if {
 	finding := {
 		"subject": m.email,
 		"item": concat("", ["in ", g.key, m.via, g.bound, " · ", input.classified_note]),
-		"severity": _sev(g),
 		"app": "workspace",
 		"raw": {"group": g.key, "path": m.path, "member": m.record},
 	}
@@ -48,7 +43,6 @@ deny contains finding if {
 	finding := {
 		"subject": r.email,
 		"item": concat("", ["external group in ", g.key, g.bound, " · ", input.classified_note]),
-		"severity": _sev(g),
 		"app": "workspace",
 		"raw": {"group": g.key, "member": r.record},
 	}

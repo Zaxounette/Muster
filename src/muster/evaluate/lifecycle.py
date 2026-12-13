@@ -7,6 +7,7 @@ from typing import Protocol, runtime_checkable
 
 from ..connectors.base import NON_VERDICT_KINDS, Observation, Person, Stage, World
 from ..connectors.plugin import chain_label, idp_label, push_mapping_of, rule_status_of, uses_push
+from ..models.base import sla_minutes_for
 from ..spec import GrantTarget, Spec, evaluate_when
 from ..wording import idp_title, the_idp
 from .core import (
@@ -119,7 +120,8 @@ def evaluate(spec: Spec, world: World, apps: set[str] | None = None,
 
                 if result == "drifted":
                     age = observation.age_minutes
-                    phase = "transient" if age < spec.sla_minutes else "stuck"
+                    sla = sla_minutes_for("active", spec, app=target.app)
+                    phase = "transient" if (sla is not None and age < sla) else "stuck"
                 else:
                     phase = None
 
@@ -216,7 +218,8 @@ def evaluate_exits(spec: Spec, world: World, leavers: list[LeaverInput], now: da
             statuses = [h.status for h in hops if h.kind not in NON_VERDICT_KINDS]
             if "drift" in statuses or "warn" in statuses:
                 result = "drifted"
-                phase = "transient" if age < spec.leaver_sla_minutes else "stuck"
+                leaver_sla = sla_minutes_for("leaver", spec, app=target.app)
+                phase = "transient" if (leaver_sla is not None and age < leaver_sla) else "stuck"
                 actual = "access remains"
             elif "unk" in statuses:
                 result, phase, actual = "unverifiable", None, observation.actual or "unknown"
@@ -333,7 +336,8 @@ def evaluate_revocations(spec: Spec, world: World, movers: list[MoverInput], now
         statuses = [h.status for h in hops if h.kind not in NON_VERDICT_KINDS]
         if "drift" in statuses or "warn" in statuses:
             result = "drifted"
-            phase = "transient" if age < spec.mover_overlap_minutes else "stuck"
+            mover_sla = sla_minutes_for("mover", spec, app=target.app)
+            phase = "transient" if (mover_sla is not None and age < mover_sla) else "stuck"
             actual = "old access remains"
         elif "unk" in statuses:
             result, phase, actual = "unverifiable", None, "unknown"

@@ -6,7 +6,6 @@
 #   id: config_not_read
 #   kind: type
 #   short: Configuration not read
-#   severity: medium
 #   step: app_state
 #   updated: '2026-11-30'
 #   fix:

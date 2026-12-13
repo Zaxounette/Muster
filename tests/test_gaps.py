@@ -10,7 +10,7 @@ from muster.models import CoverageGap, Finding
 from muster.service import reconcile
 from muster.spec import GrantTarget
 
-YUI = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:contractors:slack:auto:contractors:u-yui"
+YUI = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:contractors:slack:auto:contractors:u-seven"
 
 
 def run(world=None) -> None:
@@ -45,7 +45,7 @@ class _YuiAlsoMissing(DemoDataWorld):
 
     def observe(self, target, person_id):
         observation = super().observe(target, person_id)
-        if (target.app, target.group, person_id) != ("slack", "contractors", "u-yui"):
+        if (target.app, target.group, person_id) != ("slack", "contractors", "u-seven"):
             return observation
         stages = tuple(
             Stage(s.kind, s.name, "drift", "Slack account is deactivated", "users.list read")

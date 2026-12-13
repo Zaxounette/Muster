@@ -6,7 +6,6 @@
 #   id: admin_waiver_stale_after_move
 #   kind: type
 #   short: Stale admin waiver
-#   severity: high
 #   step: idp_profile
 #   group: people
 #   updated: '2026-11-28'

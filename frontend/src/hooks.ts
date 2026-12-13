@@ -98,13 +98,12 @@ export function useFindings(
   filters: FindingFilters,
   version: number,
 ): QueryState<FindingsResponse> {
-  const { status, severity, kind, app, product = 'baseline', person, mine = false, issues = 'breaks', lifecycle = 'all' } = filters
+  const { status, kind, app, product = 'baseline', person, mine = false, issues = 'breaks', lifecycle = 'all' } = filters
   const load = useCallback(
     (signal: AbortSignal) =>
       api.findings(
         {
           status,
-          severity: severity === 'all' ? undefined : severity,
           kind: kind === 'all' ? undefined : kind,
           app: app === 'all' ? undefined : app,
           product,
@@ -115,9 +114,9 @@ export function useFindings(
         },
         signal,
       ),
-    [status, severity, kind, app, product, person, mine, issues, lifecycle],
+    [status, kind, app, product, person, mine, issues, lifecycle],
   )
-  return useQuery(load, [status, severity, kind, app, product, person, mine, issues, lifecycle, version])
+  return useQuery(load, [status, kind, app, product, person, mine, issues, lifecycle, version])
 }
 
 export function useGrants(

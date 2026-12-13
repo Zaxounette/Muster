@@ -7,7 +7,6 @@
 #   id: api_key_creator_left
 #   kind: type
 #   short: API key from a leaver
-#   severity: medium
 #   step: app_state
 #   updated: '2026-11-30'
 #   fix:

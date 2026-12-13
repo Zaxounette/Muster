@@ -16,7 +16,7 @@ from muster.spec import GrantTarget
 
 LEAVER = Person("u-x", "Ann Lee", "ann@acme.test", "deprovisioned", {})
 TARGET = GrantTarget(app="workspace", group="eng@acme.test", path="auto")
-MARCO_ONCALL = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:emea-oncall:workspace:auto:emea-oncall:u-marco"
+MARCO_ONCALL = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:emea-oncall:workspace:auto:emea-oncall:u-riker"
 
 
 def plugin(user: dict | None, tokens=None, asps=None, security: int = 200, with_scope: bool = True):
@@ -113,10 +113,10 @@ def test_residual_never_decides_the_exit_and_shows_as_cleanup(client):
         session.close()
     try:
         body = client.get("/api/v1/leavers").json()
-        marco = next(i for i in body["leavers"] if i["person"]["id"] == "u-marco")
+        marco = next(i for i in body["leavers"] if i["person"]["id"] == "u-riker")
         assert [r["status"] for r in marco["residual"]] == ["warn"]
         assert "Zoom" in marco["residual"][0]["detail"]
-        gus = next(i for i in body["leavers"] if i["person"]["id"] == "u-gus")
+        gus = next(i for i in body["leavers"] if i["person"]["id"] == "u-sisko")
         assert all(r["status"] == "ok" for r in gus["residual"])
     finally:
         session = get_session_factory()()

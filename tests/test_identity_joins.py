@@ -29,20 +29,20 @@ def test_join_issues_from_the_directory():
     try:
         session.execute(delete(DirectoryAccount).where(DirectoryAccount.tenant == TENANT))
         session.add_all([
-            _row("idp", "u1", "ana.silva@acme.com", "Ana Silva"),
+            _row("idp", "u1", "ana.silva@acme.com", "Hikaru Sulu"),
             _row("idp", "u2", "sam.lee@acme.com", "Sam Lee"),
             _row("idp", "u3", "sam.lee2@acme.com", "Sam  LEE"),  # same name: a rehire?
             _row("idp", "u4", "noemail@acme.com", "Pat Kim"),  # placeholder from an HR import
             _row("idp", "u5", "old@acme.com", "Rui Costa", status="deprovisioned"),  # inactive: ignored
             # Ana's Workspace account kept the old email: same name, one IdP match.
-            _row("workspace", "w1", "ana.s@acme.com", "Ana Silva"),
+            _row("workspace", "w1", "ana.s@acme.com", "Hikaru Sulu"),
             # Two active Slack accounts for Ana's email.
-            _row("slack", "S1", "ana.silva@acme.com", "Ana Silva"),
+            _row("slack", "S1", "ana.silva@acme.com", "Hikaru Sulu"),
             _row("slack", "S2", "Ana.Silva@acme.com", "Ana S."),
             # Sam's name matches two IdP people: no guess; a plain unknown account.
             _row("slack", "S3", "slee@acme.com", "Sam Lee"),
             # A deactivated app account is never a join problem.
-            _row("workspace", "w2", "ana.old@acme.com", "Ana Silva", status="suspended"),
+            _row("workspace", "w2", "ana.old@acme.com", "Hikaru Sulu", status="suspended"),
         ])
         session.commit()
         issues = [issue for plugin, issue in join_issues(session, TENANT) if plugin == "directory"]
@@ -59,7 +59,6 @@ def test_join_issues_from_the_directory():
         dup = found[("duplicate_app_accounts", "slack accounts ana.silva@acme.com")]
         assert dup.people == ("u1",) and dup.item == "2 active accounts: S1, S2"
         assert found[("duplicate_people", "name Sam Lee")].people == ("u2", "u3")
-        assert all(i.severity is None for i in issues)  # the type's default
 
         # No IdP read yet: nothing to join against.
         session.execute(delete(DirectoryAccount).where(DirectoryAccount.tenant == TENANT, DirectoryAccount.app == "idp"))
@@ -86,10 +85,10 @@ def test_the_synthetic_tenant_shows_a_broken_join(client):
             Risk, Risk.id == Finding.risk_id).where(Finding.status == "open",
                                                       Finding.type_id.in_(("email_mismatch", "duplicate_app_accounts",
                                                                            "unmanaged_account")))).all()
-        assert ("email_mismatch", "u-kofi", "slack") in rows
-        assert ("duplicate_app_accounts", "u-omar", "slack") in rows
+        assert ("email_mismatch", "u-bashir", "slack") in rows
+        assert ("duplicate_app_accounts", "u-worf", "slack") in rows
         # Kofi's old account is a broken join, not an unknown account.
-        assert not any(t == "unmanaged_account" and "UKOFIOLD" in p for t, p, _ in rows)
+        assert not any(t == "unmanaged_account" and "UBASHIROLD" in p for t, p, _ in rows)
     finally:
         session.close()
         session = get_session_factory()()
@@ -111,7 +110,7 @@ def test_each_admin_is_a_row(client):
         rows = session.execute(select(Finding, Risk).join(Risk, Risk.id == Finding.risk_id).where(
             Finding.type_id == "admin_role")).all()
         assert sorted((g.app, g.person_id, f.status) for f, g in rows) == [
-            ("idp", "u-sam", "open"), ("slack", "u-sam", "open"), ("workspace", "u-sam", "open")]
+            ("idp", "u-picard", "open"), ("slack", "u-picard", "open"), ("workspace", "u-picard", "open")]
         assert {g.actual for _, g in rows} == {
             "Super Administrator in Okta",
             "admin in Slack",

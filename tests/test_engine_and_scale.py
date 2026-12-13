@@ -142,7 +142,7 @@ def test_per_check_error_isolation_preserves_failed_check_risks(
                 "directory",
                 ConfigIssue(
                     code="email_mismatch",
-                    subject="slack account kofi.m@acme.test",
+                    subject="slack account julian.b@acme.test",
                     item="email does not match IdP",
                     app="slack",
                 ),
@@ -531,9 +531,15 @@ def test_migration_0002_upgrade_backfill_and_downgrade(tmp_path: Path, monkeypat
         assert "tenant" not in {c["name"] for c in insp_down.get_columns("findings")}
 
         command.upgrade(cfg, "head")
-        assert db_mod.head_revision() == "0004"
+        assert db_mod.head_revision() == "0006"
         insp_head = inspect(eng)
+        finding_cols = {c["name"] for c in insp_head.get_columns("findings")}
+        assert "severity" not in finding_cols and "computed_severity" not in finding_cols
         assert "source_idp" in {c["name"] for c in insp_head.get_columns("directory_accounts")}
-        assert "test_run_evidence" in insp_head.get_table_names()
+        tables = set(insp_head.get_table_names())
+        assert "test_run_evidence" in tables
+        assert "evidence_blobs" in tables
+        assert "inventory_entities" in tables
+        assert "observed_at" in {c["name"] for c in insp_head.get_columns("test_run_evidence")}
     finally:
         eng.dispose()

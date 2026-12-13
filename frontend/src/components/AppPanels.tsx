@@ -7,8 +7,10 @@ import { BaselinesPanel } from './BaselinesPanel'
 import { ConnectorsPanel } from './ConnectorsPanel'
 import { CoveragePanel } from './CoveragePanel'
 import { FindingsPanel } from './FindingsPanel'
+import { GracePeriodsPanel } from './GracePeriodsPanel'
 import { GrantsPanel } from './GrantsPanel'
 import { PeoplePanel } from './PeoplePanel'
+import { PersonPage } from './PersonPage'
 import { SetupChecklist } from './SetupChecklist'
 import type { SetupTarget } from './SetupChecklist'
 
@@ -24,10 +26,13 @@ interface AppPanelsProps {
   signInOn: boolean
   noConnector: boolean
   setupData: SetupState | null
+  testsTotal: number | null
   overviewData: Overview | null
   rcFocus: string | null
   typeFocus: string | null
   personFilter: PersonFilter | null
+  activePersonId: string | null
+  activePersonEntry: PersonEntry | null
   pendingSearch: MutableRefObject<string | null>
   can: (permission: string) => boolean
   hasFeature: (feature: string) => boolean
@@ -38,9 +43,12 @@ interface AppPanelsProps {
   setTypeFocus: (id: string | null) => void
   setPersonFilter: (person: PersonFilter | null) => void
   setPaneFor: (person: PersonEntry | null) => void
+  onClosePerson: () => void
+  onOpenTestForPerson: (testId: string, person: PersonFilter) => void
   openGrant: (id: string) => void
   openRootCause: (target: Product, id: string) => void
   openFindingType: (id: string) => void
+  openGracePeriods: (focusKey?: string | null, fromGroupId?: string | null) => void
   openSetupTarget: (target: SetupTarget) => void
 }
 
@@ -56,10 +64,13 @@ export function AppPanels({
   signInOn: _signInOn,
   noConnector: _noConnector,
   setupData,
+  testsTotal,
   overviewData,
   rcFocus,
   typeFocus: _typeFocus,
   personFilter,
+  activePersonId,
+  activePersonEntry,
   pendingSearch: _pendingSearch,
   can,
   hasFeature,
@@ -70,9 +81,12 @@ export function AppPanels({
   setTypeFocus: _setTypeFocus,
   setPersonFilter,
   setPaneFor,
+  onClosePerson,
+  onOpenTestForPerson,
   openGrant,
   openRootCause: _openRootCause,
   openFindingType,
+  openGracePeriods,
   openSetupTarget,
 }: AppPanelsProps) {
   if (activeCommercialTab) {
@@ -97,6 +111,8 @@ export function AppPanels({
       return setupData ? (
         <SetupChecklist
           data={setupData}
+          version={version}
+          testsTotal={testsTotal}
           canAdmin={can('settings:write')}
           onOpen={openSetupTarget}
           onChanged={refresh}
@@ -126,6 +142,7 @@ export function AppPanels({
           onClearPerson={() => setPersonFilter(null)}
           focusGroup={rcFocus}
           onFocusGroup={setRcFocus}
+          onOpenGracePeriods={openGracePeriods}
         />
       )
 
@@ -150,11 +167,22 @@ export function AppPanels({
           onClearPerson={() => setPersonFilter(null)}
           focusGroup={rcFocus}
           onFocusGroup={setRcFocus}
+          onOpenGracePeriods={openGracePeriods}
         />
       )
 
     case 'people':
-      return <PeoplePanel version={version} onOpenPerson={setPaneFor} />
+      return activePersonId ? (
+        <PersonPage
+          personId={activePersonId}
+          initialPerson={activePersonEntry}
+          version={version}
+          onBack={onClosePerson}
+          onOpenTest={onOpenTestForPerson}
+        />
+      ) : (
+        <PeoplePanel version={version} onOpenPerson={setPaneFor} />
+      )
 
     case 'grants':
       return <GrantsPanel version={version} onOpenGrant={openGrant} />
@@ -172,7 +200,24 @@ export function AppPanels({
       )
 
     case 'connectors':
-      return can('connectors:read') ? <ConnectorsPanel version={version} onNotify={notify} /> : null
+      return can('connectors:read') ? (
+        <ConnectorsPanel version={version} onNotify={notify} onMutated={refresh} />
+      ) : null
+
+    case 'grace-periods':
+      return (
+        <GracePeriodsPanel
+          version={version}
+          canWrite={can('spec:write')}
+          hasFeature={hasFeature}
+          onNotify={notify}
+          onSaved={refresh}
+          onOpenTest={(groupId) => {
+            setRcFocus(groupId)
+            setTab('findings')
+          }}
+        />
+      )
 
     case 'baselines':
       return can('spec:read') ? (

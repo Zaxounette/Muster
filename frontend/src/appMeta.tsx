@@ -12,6 +12,7 @@ export type Tab =
   | 'coverage'
   | 'leaver-findings'
   | 'connectors'
+  | 'grace-periods'
   | 'baselines'
 
 export const PAGES: Record<Tab, { title: string; subtitle: string }> = {
@@ -48,6 +49,10 @@ export const PAGES: Record<Tab, { title: string; subtitle: string }> = {
   connectors: {
     title: 'Integrations',
     subtitle: 'Connected integrations, verification capabilities, and sync health.',
+  },
+  'grace-periods': {
+    title: 'Grace Period Settings',
+    subtitle: 'How long access drift stays Pending before failing a test.',
   },
   baselines: {
     title: 'Baselines',
@@ -117,7 +122,7 @@ export function NavGlyph({ name }: { name: Glyph }) {
 export const APP_NAME = 'Muster'
 
 export const SETTINGS_TABS: Tab[] = [
-  'connectors',
+  'grace-periods',
   'baselines',
   'api-tokens',
 ]

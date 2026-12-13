@@ -21,8 +21,8 @@ test('Core edition exposes Core Settings tabs and hides non-Core tabs', async ({
   await page.goto('/tests')
   await page.getByRole('button', { name: 'Settings' }).click()
 
-  // Core Settings links stay visible.
-  await expect(page.getByRole('link', { name: 'Integrations' })).toBeVisible()
+  // Core Settings links stay visible (Integrations is a primary nav pillar).
+  await expect(page.getByRole('link', { name: 'Grace Period Settings' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Baselines' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'API tokens' })).toBeVisible()
 

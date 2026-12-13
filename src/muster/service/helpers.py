@@ -157,13 +157,14 @@ IDP_ROOT_HOPS = frozenset({"push", "rule", "idp_group", "idp_profile"})
 
 
 def root_group_id(tenant: str, result: GrantResult, root_kind: str) -> str:
-    """Stable id for one test: baseline-agnostic, lifecycle-agnostic, and phase/region-agnostic."""
+    """Stable id for one test: baseline-agnostic and phase/region-agnostic; access tests split by scenario."""
     if result.type_key:
         key = f"{tenant}|type|{result.type_key}"
         return "rc-" + hashlib.sha256(key.encode()).hexdigest()[:16]
     displayed_app = "idp" if root_kind in IDP_ROOT_HOPS else result.app
     no_baseline = "no-baseline" if result.baseline_id == "no-baseline" else ""
-    key = f"{tenant}|{displayed_app}|{root_kind}|{no_baseline}"
+    scenario = "leaver" if result.lifecycle == "leaver" else "active"
+    key = f"{tenant}|{displayed_app}|{root_kind}|{scenario}|{no_baseline}"
     return "rc-" + hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
@@ -175,9 +176,11 @@ def legacy_group_id_candidates(
     type_key: str | None = None,
     no_baseline: str = "",
 ) -> set[str]:
-    """Legacy pre-unified rc-* hashes so bookmarked/open tabs resolve."""
+    """Legacy pre-unified and pre-scenario-split rc-* hashes so bookmarked/open tabs resolve."""
     out: set[str] = set()
     regions = {region or "", "", "systemic", "config", "out-of-band"}
+    if not type_key:
+        out.add("rc-" + hashlib.sha256(f"{tenant}|{displayed_app}|{root_kind}|{no_baseline}".encode()).hexdigest()[:16])
     for lc in ("active", "mover", "leaver", "config", "unexplained", "unmanaged", "connector"):
         if type_key:
             out.add("rc-" + hashlib.sha256(f"{tenant}|type|{type_key}|{lc}".encode()).hexdigest()[:16])
@@ -186,16 +189,6 @@ def legacy_group_id_candidates(
                 out.add("rc-" + hashlib.sha256(f"{tenant}|{displayed_app}|{root_kind}|{lc}|{reg}|{no_baseline}".encode()).hexdigest()[:16])
                 out.add("rc-" + hashlib.sha256(f"{tenant}|{displayed_app}|{root_kind}|{reg}|{no_baseline}".encode()).hexdigest()[:16])
     return out
-
-
-def severity_for(region: str | None, phase: str | None, hop: HopResult) -> str:
-    if hop.status == "unk":
-        return "low"
-    if hop.status == "warn":
-        return "medium"
-    if region == "systemic" and phase == "stuck":
-        return "critical"
-    return "high"
 
 
 def kind_for(region: str | None, phase: str | None, hop: HopResult) -> str:

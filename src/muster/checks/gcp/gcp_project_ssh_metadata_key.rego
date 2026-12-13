@@ -7,7 +7,6 @@
 #   id: gcp_project_ssh_metadata_key
 #   kind: type
 #   short: Project-wide SSH metadata key
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-29'
 #   fix:
@@ -33,7 +32,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [e.username, " · ", e.project]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["project-wide Compute ", e.meta_key, " entry for ", e.username, " (", _note(e.username), ")"]),
 		"raw": e.raw,

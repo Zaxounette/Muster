@@ -10,8 +10,6 @@ import { useUrlParam } from '../router'
 import { toolForApp } from '../tools'
 import type {
   BaselinesResponse,
-  DiscoverBaselinesResponse,
-  DiscoveredBaseline,
   LiveSpec,
   SpecAccessRow,
   SpecDiff,
@@ -73,12 +71,6 @@ export function BaselinesPanel({
   // The structured view is the default (design critique, Later 12); YAML is
   // the second view. Both change the same spec.
   const [mode, setMode] = useUrlParam('mode', 'list')
-  // What the structured editor drafted, for the preview's heading.
-  const [drafted, setDrafted] = useState<string | null>(null)
-  const [discovered, setDiscovered] = useState<DiscoverBaselinesResponse | null>(null)
-  const [discoverOpen, setDiscoverOpen] = useState(false)
-  const [discovering, setDiscovering] = useState(false)
-  const [addingId, setAddingId] = useState<string | null>(null)
   const previewTop = useRef<HTMLDivElement>(null)
 
   const activeEditing = editingId !== undefined ? editingId : internalEditing
@@ -152,14 +144,13 @@ export function BaselinesPanel({
       onNotify(
         'ok',
         result.created
-          ? `Published version ${result.version.version}. Active on the next run.`
+          ? `Saved baseline version ${result.version.version}. Active on the next run.`
           : 'No spec changes — skipped creating a new version.',
       )
       setDiff(null)
       setDiffDirty(false)
       setReason('')
       setRestoreFrom(null)
-      setDrafted(null)
       setEditing(null)
       setReload((n) => n + 1)
       onPublished()
@@ -202,40 +193,6 @@ export function BaselinesPanel({
       onNotify('ok', 'Preview copied as Markdown.')
     } catch (err) {
       onNotify('error', errorMessage(err))
-    }
-  }
-
-  const runDiscovery = async () => {
-    setDiscoverOpen(true)
-    setDiscovering(true)
-    setError(null)
-    try {
-      setDiscovered(await api.discoverBaselines())
-    } catch (err) {
-      onNotify('error', errorMessage(err))
-    } finally {
-      setDiscovering(false)
-    }
-  }
-
-  const addDiscoveredToDraft = async (candidate: DiscoveredBaseline) => {
-    setAddingId(candidate.id)
-    setError(null)
-    try {
-      const res = await api.baselineDraft(candidate.id, {
-        when: candidate.when,
-        grant: candidate.grants.map((g) => ({ app: g.app, group: g.group, role: g.role })),
-      })
-      setRestoreFrom(null)
-      setDrafted(`Added discovered baseline ${candidate.id}`)
-      setDraft(res.yaml)
-      setDiff(null)
-      await preview(res.yaml)
-      previewTop.current?.scrollIntoView({ block: 'start' })
-    } catch (err) {
-      onNotify('error', errorMessage(err))
-    } finally {
-      setAddingId(null)
     }
   }
 
@@ -294,37 +251,31 @@ export function BaselinesPanel({
           apps={allApps}
           names={baselinesData?.baselines.map((b) => b.id) ?? []}
           writable={writable}
-          nextVersion={(current?.version ?? 0) + 1}
+          isLocked={isLocked}
+          specPath={live.path}
           diff={diff}
           diffDirty={diffDirty}
           reason={reason}
-          publishing={pending}
+          saving={pending}
           error={error}
           onReasonChange={setReason}
           onEdited={() => setDiffDirty(true)}
-          onDraft={async (yaml, what) => {
+          onDraft={async (yaml) => {
             setRestoreFrom(null)
-            setDrafted(what)
             setDraft(yaml)
             setDiff(null)
             await preview(yaml)
           }}
-          onPublish={() => publish()}
+          onSave={() => publish()}
           onClose={() => {
             setEditing(null)
-            setDrafted(null)
             setDiffDirty(false)
             setError(null)
             setReason('')
             changeDraft(live.yaml)
           }}
-          onOpenYaml={() => {
-            setEditing(null)
-            setMode('yaml')
-          }}
           onNotify={onNotify}
         />
-        {diff && !diffDirty && <DiffView diff={diff} onCopy={() => void copyMarkdown()} />}
       </div>
     )
   }
@@ -370,95 +321,7 @@ export function BaselinesPanel({
               setEditing(id)
             }}
             onOpenYaml={() => setMode('yaml')}
-            onDiscover={() => void runDiscovery()}
-            discoverLoading={discovering}
           />
-          {discoverOpen && (
-            <section className="card" aria-label="Discovered baselines">
-              <div className="card-head">
-                <h2 className="card-title">Discovered baselines</h2>
-                <span className="card-sub">
-                  {discovered
-                    ? `${discovered.summary.total_candidates} candidate(s) from ${discovered.summary.active_people} active users · ${discovered.summary.uncovered_candidates} uncovered`
-                    : 'Analyzing active directory cohorts and app memberships…'}
-                </span>
-                <span className="bl-head-actions">
-                  <button type="button" className="btn small ghost" onClick={() => setDiscoverOpen(false)}>
-                    Close
-                  </button>
-                </span>
-              </div>
-              {discovering && !discovered && <div className="panel-state">Discovering baselines…</div>}
-              {discovered && discovered.candidates.length === 0 && (
-                <p className="hint">No cohorts met the minimum size and confidence threshold.</p>
-              )}
-              {discovered && discovered.candidates.length > 0 && (
-                <ul className="pane-list">
-                  {discovered.candidates.map((candidate) => (
-                    <li key={candidate.id} className="pane-row">
-                      <div className="pane-row-head">
-                        <strong>{candidate.id}</strong>
-                        <span className="pill ok">
-                          {Math.round(candidate.confidence * 100)}% · {candidate.cohort_size} users
-                        </span>
-                        {candidate.already_covered && <span className="tag">Already covered</span>}
-                        {writable && (
-                          <button
-                            type="button"
-                            className="btn small primary"
-                            disabled={addingId === candidate.id}
-                            onClick={() => void addDiscoveredToDraft(candidate)}
-                          >
-                            {addingId === candidate.id ? 'Adding…' : 'Add to draft'}
-                          </button>
-                        )}
-                      </div>
-                      <p className="mono">{candidate.when}</p>
-                      <div className="person-tags">
-                        {candidate.grants.map((g) => (
-                          <span key={`${g.app}/${g.group}`} className="tag">
-                            {appName(g.app)}/{g.group} ({Math.round(g.confidence * 100)}% · {g.matched_count}/{g.cohort_size})
-                          </span>
-                        ))}
-                      </div>
-                      {candidate.grants.map((g) => (
-                        <div key={`details-${g.app}-${g.group}`}>
-                          {g.missing_users.length > 0 && (
-                            <details>
-                              <summary className="warn-text">
-                                {g.missing_users.length} missing from {appName(g.app)}/{g.group} — likely broken onboarding
-                              </summary>
-                              <ul className="hint">
-                                {g.missing_users.map((u) => (
-                                  <li key={u.email}>
-                                    {u.name} ({u.email})
-                                  </li>
-                                ))}
-                              </ul>
-                            </details>
-                          )}
-                          {g.outlier_users.length > 0 && (
-                            <details>
-                              <summary className="hint">
-                                {g.outlier_users.length} outside rule in {appName(g.app)}/{g.group} — likely stale access after a role change
-                              </summary>
-                              <ul className="hint">
-                                {g.outlier_users.map((u) => (
-                                  <li key={u.email}>
-                                    {u.name} ({u.email})
-                                  </li>
-                                ))}
-                              </ul>
-                            </details>
-                          )}
-                        </div>
-                      ))}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
           {error && (
             <div className="error-box">
               <span>{error}</span>
@@ -526,30 +389,27 @@ export function BaselinesPanel({
       )}
 
       <div ref={previewTop} />
-      {diff && drafted && mode !== 'yaml' && (
-        <p className="rc-summary">Preview of {drafted}. Read the risks, then publish it with a reason.</p>
-      )}
 
       {diff && writable && edited && diff.summary.changed && gate && (
         <section className="card publish-card">
           <div className="card-head">
-            <h2 className="card-title">Publish</h2>
+            <h2 className="card-title">Save</h2>
             <span className="card-sub">
               Version {(current?.version ?? 0) + 1} replaces version {current?.version ?? 0}.
             </span>
           </div>
           {gate.blocked.length > 0 ? (
             <div className="error-box">
-              <span>Cannot publish this spec: {gate.blocked.join(' ')}</span>
+              <span>Cannot save this spec: {gate.blocked.join(' ')}</span>
             </div>
           ) : (
             <div className="publish-form">
               <label className="field grow">
-                <span>{gate.needs_reason ? 'Reason (required — removes access)' : 'Reason'}</span>
+                <span>{gate.needs_reason ? 'Reason (Required)' : 'Reason'}</span>
                 <Input
                   value={reason}
                   onValueChange={(value) => setReason(value)}
-                  placeholder="Describe why you are making this change"
+                  placeholder={gate.needs_reason ? 'Reason (Required)' : 'Change note (optional)'}
                   maxLength={500}
                   aria-label="Reason for the change"
                 />
@@ -560,7 +420,7 @@ export function BaselinesPanel({
                 disabled={!canPublish || !reasonOk || pending}
                 onClick={() => void publish()}
               >
-                {pending ? 'Publishing…' : `Publish version ${(current?.version ?? 0) + 1}`}
+                {pending ? 'Saving…' : 'Save'}
               </button>
             </div>
           )}

@@ -7,7 +7,6 @@
 #   id: gcp_broad_sa_impersonation
 #   kind: type
 #   short: Broad SA impersonation
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-28'
 #   fix:
@@ -44,7 +43,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [b.member, " · ", b.role, " on ", b.scope]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["broad service account impersonation role ", b.role, " on ", b.scope, b.cond_suffix]),
 		"raw": b.raw,

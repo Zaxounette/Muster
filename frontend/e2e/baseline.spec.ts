@@ -22,8 +22,12 @@ test('a push failure reported by the IdP is the root cause, with its reason', as
   const cause = page.locator('tbody tr').getByRole('link', { name: 'Push failed' }).first()
   await expect(cause).toBeVisible()
   await cause.click()
-  // Generic summary in What happened; resource-specific details live in Evaluated users.
-  await expect(page.locator('.rcp-summary')).toContainText(/failed to push this group|did not push this group/)
+  // Concise test description below H1, attention bar + How to fix drawer on Results.
+  await expect(page.locator('.rcp-subtitle')).toBeVisible()
+  await expect(page.locator('.results-attn-head')).toContainText(/need(s)? attention/)
+  await page.getByRole('button', { name: /How to fix/ }).click()
+  await expect(page.getByRole('dialog', { name: 'How to fix' })).toBeVisible()
+  await page.getByRole('dialog', { name: 'How to fix' }).getByRole('button', { name: 'Close' }).first().click()
   await expectEnglishTimes(page)
 })
 
@@ -31,11 +35,11 @@ test('old baseline access opens the add-to-baseline disclosure', async ({ page }
   await page.goto('/people')
   // EPIC #99: Moved recently button and Mover tags are retired.
   await expect(page.getByRole('button', { name: 'Moved recently' })).toHaveCount(0)
-  await page.getByRole('searchbox', { name: 'Search users' }).fill('Nora Becker')
-  await expect(page.getByText('Nora Becker').first()).toBeVisible()
+  await page.getByRole('searchbox', { name: 'Search users' }).fill('Beverly Crusher')
+  await expect(page.getByText('Beverly Crusher').first()).toBeVisible()
 
   await nav(page, 'Findings')
-  await page.getByRole('searchbox', { name: 'Search tests' }).fill('Nora')
+  await page.getByRole('searchbox', { name: 'Search tests' }).fill('Beverly')
   const cause = page.locator('tbody tr').getByRole('link', { name: 'Access not removed' }).first()
   await cause.click()
   // Add to baseline is in the More menu of the root cause page.
@@ -51,7 +55,7 @@ test('old baseline access opens the add-to-baseline disclosure', async ({ page }
   await expect(dialog).toHaveCount(0)
 })
 
-test('the people directory, the person pane (2-col Access table) and per-row test navigation', async ({ page }) => {
+test('the people directory, full-page user profile (Concept A) and pre-filtered test navigation', async ({ page }) => {
   await reconcile(page)
   await page.goto('/people')
   // EPIC #99: 3-column table (User | Accounts | Status)
@@ -59,25 +63,37 @@ test('the people directory, the person pane (2-col Access table) and per-row tes
   await expect(page.getByRole('columnheader', { name: 'Accounts' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible()
 
-  await page.getByRole('searchbox', { name: 'Search users' }).fill('dan')
-  await page.getByRole('button', { name: /Dan Reyes/ }).click()
+  await page.getByRole('searchbox', { name: 'Search users' }).fill('geordi')
+  await page.getByRole('button', { name: /Geordi La Forge/ }).click()
 
-  const pane = page.getByRole('dialog')
-  await expect(pane.getByText('dan.reyes@acme.test')).toBeVisible()
-  // EPIC #99: top "Open issues" button is removed; 2-col Access table (Resource | Status).
-  await expect(pane.getByRole('button', { name: /Open issues/ })).toHaveCount(0)
-  await expect(pane.getByRole('heading', { name: /^Access · \d+/ })).toBeVisible()
-  await expect(pane.locator('table.person-access thead th')).toHaveText(['Resource', 'Status'])
+  await expect(page).toHaveURL(/\/people\/u-geordi$/)
+  const profile = page.locator('.person-page')
+  await expect(profile.getByRole('heading', { level: 1, name: 'Geordi La Forge' })).toBeVisible()
+  await expect(profile.getByText('geordi.laforge@acme.test')).toBeVisible()
+  await expect(profile.locator('table.person-access-table thead th')).toHaveText([
+    'Integration / Resource',
+    'Resource type',
+    'Granted by',
+    'Status',
+  ])
 
-  await pane.getByText('Accounts, attributes and groups').click()
-  await pane.getByRole('radio', { name: 'Slack' }).click()
-  await expect(pane.getByText('Time zone')).toBeVisible()
-  await expect(pane.getByText('@emea-oncall')).toBeVisible()
+  // Attributes tab shows humanized attributes across integrations.
+  await profile.getByRole('tab', { name: /Attributes/ }).click()
+  await profile.getByRole('button', { name: 'Slack', exact: true }).click()
+  await expect(profile.getByText('Time zone')).toBeVisible()
 
-  // Clicking a failing/issue status pill in the Access table navigates directly to /tests/rc/<id>.
-  const statusLink = pane.locator('table.person-access tbody td:nth-child(2) button').first()
-  if ((await statusLink.count()) > 0) {
-    await statusLink.click()
-    await expect(page).toHaveURL(/\/tests\/rc\//)
-  }
+  // Accounts tab shows linked accounts with Privilege & Status columns.
+  await profile.getByRole('tab', { name: /Accounts/ }).click()
+  await expect(profile.getByRole('columnheader', { name: 'Privilege' })).toBeVisible()
+  await expect(profile.getByRole('columnheader', { name: 'Last sign-in' })).toBeVisible()
+
+  // Access & groups tab: clicking any resource row navigates directly to its pre-filtered Test Detail page (no email in URL).
+  await profile.getByRole('tab', { name: /Access & groups/ }).click()
+  const firstResource = profile.locator('tr.person-resource-row').first()
+  await expect(firstResource).toBeVisible()
+  await firstResource.click()
+  await expect(page).toHaveURL(/\/tests\/rc\/[^?]+\?person=u-geordi/)
+  await expect(page.url()).not.toContain('@')
+  const searchBox = page.getByRole('searchbox', { name: 'Filter evaluated users' })
+  await expect(searchBox).toHaveValue(/geordi\.laforge@acme\.test/i)
 })

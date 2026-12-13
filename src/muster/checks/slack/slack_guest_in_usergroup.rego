@@ -7,7 +7,6 @@
 #   id: slack_guest_in_usergroup
 #   kind: type
 #   short: Guest in baseline user group
-#   severity: high
 #   step: app_state
 #   updated: '2026-12-01'
 #   fix:
@@ -31,7 +30,6 @@ deny contains finding if {
 	finding := {
 		"app": "slack",
 		"subject": concat("", [u.subject, " in @", ug.handle]),
-		"severity": "high",
 		"item": concat("", ["active ", u.guest_kind, " is a member of baseline Slack user group @", ug.handle]),
 		"raw": {
 			"usergroup": ug.raw,

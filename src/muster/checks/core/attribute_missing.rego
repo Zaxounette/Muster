@@ -6,7 +6,6 @@
 #   id: attribute_missing
 #   kind: type
 #   short: Attribute without a value
-#   severity: medium
 #   step: idp_profile
 #   updated: '2026-11-30'
 #   fix:

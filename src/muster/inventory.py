@@ -262,6 +262,97 @@ def _sources() -> dict[str, str]:
     return sources
 
 
+def _connector_tests(
+    spec: PluginSpec,
+    *,
+    enabled: bool,
+    live_tests: list[dict[str, Any]],
+    all_types: dict[str, Any],
+    disabled: set[str],
+) -> list[dict[str, Any]]:
+    """List the Access (Active & Leaver) and Risk tests powered/unlocked by this connector."""
+    from .groups.queries import _ACTIVE_RISK_TYPES, _LEAVER_RISK_TYPES
+    from .test_ids import format_test_id, test_number_for_passing_access, test_number_for_type
+
+    conn_apps = list(sorted(spec.apps))
+    if DIRECTORY in spec.provides and "idp" not in conn_apps:
+        conn_apps.insert(0, "idp")
+    primary_app = "idp" if DIRECTORY in spec.provides else (conn_apps[0] if conn_apps else spec.id)
+
+    tests: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    seen_access_keys: set[tuple[str, str]] = set()
+    seen_risk_types: set[str] = set()
+    declared_types = set(spec.finding_types)
+
+    if enabled:
+        for it in live_tests:
+            it_app = str(it.get("app") or "")
+            it_cat = str(it.get("category") or "")
+            it_type = str(it.get("type_id") or "")
+            matches_app = it_app in conn_apps
+            matches_declared = it_cat == "risk" and it_type in declared_types
+            if not (matches_app or matches_declared):
+                continue
+            tid = str(it["id"])
+            if tid in seen_ids:
+                continue
+            seen_ids.add(tid)
+            if it_cat == "access":
+                scen = "leaver" if it.get("lifecycle") == "leaver" else "active"
+                seen_access_keys.add((it_app, scen))
+            else:
+                seen_risk_types.add(it_type)
+            tests.append({
+                "id": tid,
+                "display_id": str(it["display_id"]),
+                "title": str(it["title"]),
+                "category": it_cat,
+                "lifecycle": str(it.get("lifecycle") or "all"),
+                "status": str(it.get("status") or "passing"),
+            })
+
+    # Ensure every connector exposes its Active & Leaver baseline access tests and declared risk checks.
+    default_status = "passing" if enabled else "available"
+    access_apps = conn_apps if conn_apps else ([primary_app] if DIRECTORY in spec.provides else [])
+    for a in access_apps:
+        for scen, title in (("active", "Active baseline access"), ("leaver", "Leaver offboarding access")):
+            if (a, scen) in seen_access_keys:
+                continue
+            seen_access_keys.add((a, scen))
+            t_num = test_number_for_passing_access(a, scenario=scen)
+            tests.append({
+                "id": f"access:{scen}:{a}",
+                "display_id": format_test_id(t_num),
+                "title": title,
+                "category": "access",
+                "lifecycle": scen,
+                "status": default_status,
+            })
+
+    for t_id in sorted(declared_types):
+        if t_id in seen_risk_types:
+            continue
+        ftype = all_types.get(t_id)
+        if ftype is None or ftype.kind != "type":
+            continue
+        seen_risk_types.add(t_id)
+        t_num = test_number_for_type(t_id, custom_code=ftype.test_id)
+        lc = "leaver" if t_id in _LEAVER_RISK_TYPES else ("active" if t_id in _ACTIVE_RISK_TYPES else "all")
+        st = ("deactivated" if t_id in disabled else "passing") if enabled else "available"
+        tests.append({
+            "id": f"type:{t_id}:{primary_app}",
+            "display_id": format_test_id(t_num),
+            "title": ftype.title,
+            "category": "risk",
+            "lifecycle": lc,
+            "status": st,
+        })
+
+    tests.sort(key=lambda t: (0 if t["category"] == "access" else 1, 0 if t["lifecycle"] == "active" else 1, t["title"].lower()))
+    return tests
+
+
 def _connector_dict(
     spec: PluginSpec,
     *,
@@ -272,12 +363,14 @@ def _connector_dict(
     config_row: ConnectorConfig | None = None,
     marks: dict[str, datetime],
     vendor: dict[str, VendorStatus],
+    tests: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     settings_rows = _settings_view(spec, eff)
     missing = [s["name"] for s in settings_rows if s["required"] and not s["configured"]]
     state, reason = _status(enabled, missing, row)
     last_test = _last_test(row)
     status_apps = list(dict.fromkeys(s.app for s in spec.status_sources))
+    connector_tests = tests or []
     return {
         "id": spec.id,
         "label": spec.label or spec.id,
@@ -312,10 +405,15 @@ def _connector_dict(
             }
             for app in status_apps
         ],
+        "test_count": len(connector_tests),
+        "tests": connector_tests,
     }
 
 
-def _inventory(db: Session, tenant: str) -> list[dict[str, Any]]:
+def _inventory(db: Session, tenant: str, principal: Principal | None = None) -> list[dict[str, Any]]:
+    from .finding_types import catalog, disabled_checks
+    from .groups.queries import list_unified_tests
+
     plugins = discover_plugins()
     eff = effective_settings(db)
     enabled_ids = selected_ids(eff)
@@ -324,6 +422,23 @@ def _inventory(db: Session, tenant: str) -> list[dict[str, Any]]:
     rows = {r.plugin_id: r for r in db.scalars(select(ConnectorHealth).where(ConnectorHealth.tenant == tenant))}
     marks = _watermarks(db)
     vendor = {v.app: v for v in db.scalars(select(VendorStatus))}
+    all_types = catalog()
+    disabled = set(disabled_checks(db))
+    live_tests: list[dict[str, Any]] = []
+    if principal is not None:
+        live_tests = list(
+            list_unified_tests(
+                db=db,
+                lifecycle="all",
+                status="all",
+                phase=None,
+                app=None,
+                kind="all",
+                q=None,
+                principal=principal,
+            ).get("items")
+            or []
+        )
     ordered = [pid for pid in enabled_ids if pid in plugins] + sorted(
         pid for pid in plugins if pid not in enabled_ids
     )
@@ -337,6 +452,13 @@ def _inventory(db: Session, tenant: str) -> list[dict[str, Any]]:
             vendor=vendor,
             eff=eff,
             config_row=configs.get(pid),
+            tests=_connector_tests(
+                plugins[pid],
+                enabled=pid in enabled_ids,
+                live_tests=live_tests,
+                all_types=all_types,
+                disabled=disabled,
+            ),
         )
         for pid in ordered
     ]
@@ -350,7 +472,7 @@ def list_connectors(
     db: Session = Depends(get_db),
     principal: Principal = Depends(require_permission("connectors:read")),
 ) -> dict[str, Any]:
-    connectors = _inventory(db, get_spec(db).tenant)
+    connectors = _inventory(db, get_spec(db).tenant, principal=principal)
     enabled = [c for c in connectors if c["enabled"]]
     summary = {state: 0 for state in ("healthy", "degraded", "error", "misconfigured", "unknown")}
     for connector in enabled:
@@ -373,9 +495,9 @@ def list_connectors(
 def get_connector(
     plugin_id: str,
     db: Session = Depends(get_db),
-    _: Principal = Depends(require_permission("connectors:read")),
+    principal: Principal = Depends(require_permission("connectors:read")),
 ) -> dict[str, Any]:
-    for connector in _inventory(db, get_spec(db).tenant):
+    for connector in _inventory(db, get_spec(db).tenant, principal=principal):
         if connector["id"] == plugin_id:
             return connector
     raise HTTPException(status_code=404, detail="unknown connector")
@@ -507,3 +629,13 @@ def test_connector(
     db.refresh(row)
     response.headers["Cache-Control"] = "no-store"
     return get_connector(plugin_id, db, principal)
+
+
+# Re-export Inventory DB primitives (#114) for callers importing from muster.inventory.
+from .inventory_db import (  # noqa: E402, F401
+    InventoryDbWorld,
+    InventorySyncSummary,
+    evaluate_from_inventory,
+    store_evidence_blob,
+    sync_world_to_inventory,
+)

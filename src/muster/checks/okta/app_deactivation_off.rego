@@ -7,7 +7,6 @@
 #   id: app_deactivation_off
 #   kind: type
 #   short: Deactivation off
-#   severity: high
 #   step: app_state
 #   updated: '2026-12-01'
 #   fix:

@@ -7,7 +7,8 @@
 //   /access                              Access (grants)
 //   /reports[?show=proof]                Reports
 //   /setup                               Setup checklist
-//   /settings/integrations               Settings > Integrations
+//   /integrations                        Integrations
+//   /settings/grace-periods              Settings > Grace Period Settings
 //   /settings/baselines                  Settings > Baselines
 //   /settings/baselines/new              Baseline editor (new)
 //   /settings/baselines/<id>             Baseline editor (existing)
@@ -29,7 +30,7 @@ export const NAVIGATE_EVENT = 'bw:navigate'
 
 const PAGES = [
   'findings', 'grants', 'coverage', 'people',
-  'leaver-findings', 'connectors', 'baselines', 'setup', 'api-tokens', 'finding-types',
+  'leaver-findings', 'connectors', 'grace-periods', 'baselines', 'setup', 'api-tokens', 'finding-types',
 ] as const
 export type RoutePage = (typeof PAGES)[number]
 
@@ -41,7 +42,8 @@ const VIEW: Record<RoutePage, { path: string; query?: Record<string, string> }> 
   people: { path: 'people' },
   coverage: { path: 'reports' },
   setup: { path: 'setup' },
-  connectors: { path: 'settings/integrations' },
+  connectors: { path: 'integrations' },
+  'grace-periods': { path: 'settings/grace-periods' },
   baselines: { path: 'settings/baselines' },
   'finding-types': { path: 'settings/checks' },
   'api-tokens': { path: 'settings/api-tokens' },
@@ -104,6 +106,8 @@ const LEGACY_SETTINGS: Record<string, RoutePage> = {
   integrations: 'connectors',
   connectors: 'connectors',
   connections: 'connectors',
+  'grace-periods': 'grace-periods',
+  slas: 'grace-periods',
   baselines: 'baselines',
   'finding-types': 'finding-types',
   checks: 'finding-types',
@@ -121,9 +125,12 @@ export function parseRoute(pathname: string, search: string = window.location.se
     return { ...EMPTY, page: 'findings' }
   }
   if (p[0] === 'settings') {
+    if (p[1] === 'grace-periods' || p[1] === 'slas') {
+      return { ...EMPTY, page: 'grace-periods' }
+    }
     const ext = p[1] ? findSettingsTabByPath(`settings/${p[1]}`) : null
-    if (ext) return { ...EMPTY, page: 'connectors', commercialTab: ext.id }
-    const page = LEGACY_SETTINGS[p[1] ?? ''] ?? 'connectors'
+    if (ext) return { ...EMPTY, page: 'grace-periods', commercialTab: ext.id }
+    const page = LEGACY_SETTINGS[p[1] ?? ''] ?? 'grace-periods'
     if (page === 'finding-types' && !p[2]) return { ...EMPTY, page: 'findings' }
     if (page === 'baselines') {
       return { ...EMPTY, page: 'baselines', baselineEditId: p[2] ?? null }
@@ -149,6 +156,8 @@ export function parseRoute(pathname: string, search: string = window.location.se
       }
     case 'access':
       return { ...EMPTY, page: 'grants' }
+    case 'integrations':
+      return { ...EMPTY, page: 'connectors' }
     case 'reports':
       return { ...EMPTY, page: 'coverage' }
     case 'setup':
@@ -183,7 +192,10 @@ export function isLegacyUrl(pathname: string): boolean {
   ) {
     return true
   }
-  return p[0] === 'settings' && ['connectors', 'connections', 'finding-types'].includes(p[1] ?? '')
+  return (
+    p[0] === 'settings' &&
+    ['integrations', 'connectors', 'connections', 'finding-types', 'slas'].includes(p[1] ?? '')
+  )
 }
 
 /** The root URL of a view. `product` is kept for callers and no longer changes the URL (M12). */

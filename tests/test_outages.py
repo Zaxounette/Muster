@@ -15,8 +15,8 @@ from muster.outages import attribute_outages, effect_of
 from muster.service import reconcile
 from muster.status import Incident, StatusSource, collect_status
 
-YUI = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:contractors:slack:auto:contractors:u-yui"
-PRIYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:sales-emea:slack:auto:sales-emea:u-priya"
+YUI = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:contractors:slack:auto:contractors:u-seven"
+PRIYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:sales-emea:slack:auto:sales-emea:u-kira"
 
 
 class _SlackDown(DemoDataWorld):

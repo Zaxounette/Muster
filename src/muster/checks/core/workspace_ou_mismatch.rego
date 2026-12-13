@@ -6,7 +6,6 @@
 #   id: workspace_ou_mismatch
 #   kind: type
 #   short: Wrong organizational unit
-#   severity: medium
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'
@@ -22,7 +21,6 @@ deny contains finding if {
 	finding := {
 		"subject": entry.email,
 		"item": concat("", ["orgUnitPath ", entry.actual_ou, " != expected ", entry.expected_ou, " (group ", entry.group_key, ")"]),
-		"severity": "medium",
 		"app": "workspace",
 		"raw": {"group": entry.group_key, "expected_ou": entry.expected_ou, "user": entry.user},
 	}

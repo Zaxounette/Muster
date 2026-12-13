@@ -160,6 +160,7 @@ class TestRunEvidence(Base):
     test_key: Mapped[str] = mapped_column(String(160), index=True)
     app: Mapped[str] = mapped_column(String(40), index=True)
     ran_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+    observed_at: Mapped[datetime | None] = mapped_column(nullable=True)
     status: Mapped[str] = mapped_column(String(20))  # failing | pending | passing | not_provable
     evaluated_count: Mapped[int] = mapped_column(Integer, default=0)
     failing_count: Mapped[int] = mapped_column(Integer, default=0)

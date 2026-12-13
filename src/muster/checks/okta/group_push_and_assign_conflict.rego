@@ -7,7 +7,6 @@
 #   id: group_push_and_assign_conflict
 #   kind: type
 #   short: Dual-use push and assign group
-#   severity: high
 #   step: push
 #   updated: '2026-12-01'
 #   fix:
@@ -24,7 +23,6 @@ deny contains finding if {
 		"app": "idp",
 		"subject": concat("", [input.app_label, " · ", gname]),
 		"item": "group is both assigned to the app and pushed via Group Push",
-		"severity": "high",
 		"step_kind": "push",
 		"raw": {
 			"app": input.app_label,

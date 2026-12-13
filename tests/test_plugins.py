@@ -18,7 +18,7 @@ def test_demo_data_preset_builds_a_composite_world():
     assert isinstance(world, CompositeWorld)
     assert world.supported_apps() == {"workspace", "slack", "gcp"}
     assert len(world.people()) == 14
-    assert "u-dan" in world.idp_group("eng-platform")
+    assert "u-geordi" in world.idp_group("eng-platform")
 
 
 def test_explicit_plugins_beat_the_preset():
@@ -85,7 +85,7 @@ def test_observing_an_uncovered_app_fails_loudly():
 
     target = GrantTarget(app="github", path="group", group="eng")
     with pytest.raises(ConnectorError) as excinfo:
-        world.observe(target, "u-dan")
+        world.observe(target, "u-geordi")
     assert "github" in str(excinfo.value)
 
 

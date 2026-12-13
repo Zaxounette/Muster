@@ -6,7 +6,6 @@
 #   id: rehire_inherited_access
 #   kind: type
 #   short: Rehire inherited pre-exit access
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'

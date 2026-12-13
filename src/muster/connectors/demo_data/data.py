@@ -23,34 +23,34 @@ def settings_demo_data_leavers() -> bool:
 
 
 PEOPLE: tuple[Person, ...] = (
-    Person("u-maya", "Maya Chen", "maya.chen@acme.test", "active",
+    Person("u-uhura", "Nyota Uhura", "nyota.uhura@acme.test", "active",
            {"department": "Support", "jobLevel": "L1", "region": "AMER", "workerType": "Employee"}),
-    Person("u-ana", "Ana Silva", "ana.silva@acme.test", "active",
+    Person("u-sulu", "Hikaru Sulu", "hikaru.sulu@acme.test", "active",
            {"department": "Support", "jobLevel": "L1", "region": "AMER", "workerType": "Employee"}),
-    Person("u-dan", "Dan Reyes", "dan.reyes@acme.test", "active",
+    Person("u-geordi", "Geordi La Forge", "geordi.laforge@acme.test", "active",
            {"department": "Engineering", "jobLevel": "L3", "region": "EMEA", "workerType": "Employee"}),
-    Person("u-leo", "Leo Martins", "leo.martins@acme.test", "active",
+    Person("u-scotty", "Montgomery Scott", "montgomery.scott@acme.test", "active",
            {"department": "Engineering", "jobLevel": "L2", "region": "EMEA", "workerType": "Employee"}),
-    Person("u-raf", "Rafael Duarte", "rafael.duarte@acme.test", "active",
+    Person("u-obrien", "Miles O'Brien", "miles.obrien@acme.test", "active",
            {"department": "Engineering", "jobLevel": "L3", "region": "AMER", "workerType": "Employee"}),
-    Person("u-hana", "Hana Sato", "hana.sato@acme.test", "active",
+    Person("u-torres", "B'Elanna Torres", "belanna.torres@acme.test", "active",
            {"department": "Engineering", "jobLevel": "L5", "region": "APAC", "workerType": "Employee"}),
-    Person("u-priya", "Priya Nair", "priya.nair@acme.test", "active",
+    Person("u-kira", "Kira Nerys", "kira.nerys@acme.test", "active",
            {"department": "Sales", "jobLevel": "L2", "region": "EMEA", "workerType": "Employee"}),
-    Person("u-tom", "Tom Okafor", "tom.okafor@acme.test", "active",
+    Person("u-dax", "Jadzia Dax", "jadzia.dax@acme.test", "active",
            {"department": "Finance", "jobLevel": "L2", "region": "EMEA", "workerType": "Employee"}),
-    Person("u-sam", "Sam Ortiz", "sam.ortiz@acme.test", "active",
+    Person("u-picard", "Jean-Luc Picard", "jeanluc.picard@acme.test", "active",
            {"department": "People Ops", "jobLevel": "L3", "region": "AMER", "workerType": "Employee"}),
-    Person("u-yui", "Yui Tanaka", "yui.tanaka@acme.test", "active",
+    Person("u-seven", "Seven of Nine", "seven.ofnine@acme.test", "active",
            {"department": "Contractors", "jobLevel": "L1", "region": "APAC", "workerType": "Contractor"}),
-    # Support hire wave: same start date as Maya, all behind the same push.
-    Person("u-lena", "Lena Fischer", "lena.fischer@acme.test", "active",
+    # Support hire wave: same start date as Uhura, all behind the same push.
+    Person("u-chekov", "Pavel Chekov", "pavel.chekov@acme.test", "active",
            {"department": "Support", "jobLevel": "L1", "region": "AMER", "workerType": "Employee"}),
-    Person("u-omar", "Omar Haddad", "omar.haddad@acme.test", "active",
+    Person("u-worf", "Worf Rozhenko", "worf.rozhenko@acme.test", "active",
            {"department": "Support", "jobLevel": "L1", "region": "AMER", "workerType": "Employee"}),
-    Person("u-kofi", "Kofi Mensah", "kofi.mensah@acme.test", "active",
+    Person("u-bashir", "Julian Bashir", "julian.bashir@acme.test", "active",
            {"department": "Support", "jobLevel": "L1", "region": "AMER", "workerType": "Employee"}),
-    Person("u-ines", "Ines Moreau", "ines.moreau@acme.test", "active",
+    Person("u-troi", "Deanna Troi", "deanna.troi@acme.test", "active",
            {"department": "Finance", "jobLevel": "L2", "region": "AMER", "workerType": "Employee"}),
 )
 
@@ -58,25 +58,25 @@ PEOPLE: tuple[Person, ...] = (
 _NOW = utcnow()
 LEAVERS: tuple[Person, ...] = (
     # Left 3 hours ago: Slack is not SCIM-managed, so the account is still active.
-    Person("u-marco", "Marco Rossi", "marco.rossi@acme.test", "deprovisioned",
+    Person("u-riker", "William Riker", "william.riker@acme.test", "deprovisioned",
            {"department": "Sales", "jobLevel": "L2", "region": "EMEA", "workerType": "Employee"},
            status_changed=_NOW - timedelta(hours=3)),
     # Left 20 minutes ago: the GCP group still lists her (removal in flight).
-    Person("u-elif", "Elif Demir", "elif.demir@acme.test", "deprovisioned",
+    Person("u-janeway", "Kathryn Janeway", "kathryn.janeway@acme.test", "deprovisioned",
            {"department": "Engineering", "jobLevel": "L2", "region": "AMER", "workerType": "Employee"},
            status_changed=_NOW - timedelta(minutes=20)),
     # Left 2 days ago: every access is gone.
-    Person("u-gus", "Gustavo Lima", "gustavo.lima@acme.test", "deprovisioned",
+    Person("u-sisko", "Benjamin Sisko", "benjamin.sisko@acme.test", "deprovisioned",
            {"department": "Finance", "jobLevel": "L3", "region": "AMER", "workerType": "Employee"},
            status_changed=_NOW - timedelta(days=2)),
 )
 
-# S4: HR end dates (lifecycle demo). Yui's contract ended two days ago and her
-# account is still active. Gustavo left in Sydney; Okta deactivated him on UTC
+# S4: HR end dates (lifecycle demo). Seven's contract ended two days ago and her
+# account is still active. Sisko left in Sydney; Okta deactivated him on UTC
 # time, 18 hours after the end of his last day.
 HR_ATTRIBUTES: dict[str, dict[str, str]] = {
-    "u-yui": {"terminationDate": (_NOW - timedelta(days=2)).date().isoformat(), "timezone": "Asia/Singapore"},
-    "u-gus": {"terminationDate": (_NOW - timedelta(days=2, hours=18)).replace(microsecond=0).isoformat() + "+00:00",
+    "u-seven": {"terminationDate": (_NOW - timedelta(days=2)).date().isoformat(), "timezone": "Asia/Singapore"},
+    "u-sisko": {"terminationDate": (_NOW - timedelta(days=2, hours=18)).replace(microsecond=0).isoformat() + "+00:00",
               "timezone": "Australia/Sydney"},
 }
 
@@ -95,43 +95,43 @@ def hr_import_events(now: datetime) -> list[dict[str, Any]]:
 
 # What each leaver still has downstream: (app, group) -> person ids.
 LEAVER_ACCESS: dict[tuple[str, str], set[str]] = {
-    ("slack", "sales-emea"): {"u-marco"},
-    ("gcp", "eng-platform"): {"u-elif"},
+    ("slack", "sales-emea"): {"u-riker"},
+    ("gcp", "eng-platform"): {"u-janeway"},
 }
 # Leavers whose Slack account no baseline covers and nobody deactivated.
-SLACK_FORGOTTEN: set[str] = {"u-elif"}
+SLACK_FORGOTTEN: set[str] = {"u-janeway"}
 # Leavers that Okta still lists in an IdP group (inactive, but reactivation restores it).
-LEAVER_IDP_GROUPS: dict[str, set[str]] = {"sales-emea": {"u-marco"}, "fin-analysts": {"u-nora"}}
+LEAVER_IDP_GROUPS: dict[str, set[str]] = {"sales-emea": {"u-riker"}, "fin-analysts": {"u-crusher"}}
 
-# Movers: active people whose attributes changed. Nora moved from Engineering
+# Movers: active people whose attributes changed. Beverly moved from Engineering
 # to Finance 2 hours ago. Okta moved her groups, but the Workspace group
 # eng-platform still lists her (managed by hand there).
 MOVERS: tuple[Person, ...] = (
-    Person("u-nora", "Nora Becker", "nora.becker@acme.test", "active",
+    Person("u-crusher", "Beverly Crusher", "beverly.crusher@acme.test", "active",
            {"department": "Finance", "jobLevel": "L2", "region": "AMER", "workerType": "Employee"}),
 )
 # What the dev seed records as each mover's earlier access, and when they moved.
-MOVER_BEFORE: dict[str, tuple[str, timedelta]] = {"u-nora": ("eng-platform", timedelta(hours=2))}
+MOVER_BEFORE: dict[str, tuple[str, timedelta]] = {"u-crusher": ("eng-platform", timedelta(hours=2))}
 
 IDP_GROUPS: dict[str, set[str]] = {
-    "app-support-l1": {"u-maya", "u-ana", "u-lena", "u-omar", "u-kofi"},
-    "eng-platform": {"u-dan", "u-leo", "u-raf", "u-hana"},
-    "fin-analysts": {"u-tom", "u-ines"},
-    "sales-emea": {"u-priya"},
-    # Ines (Finance) was added to people-ops by hand: no baseline expects her (S1).
-    "people-ops": {"u-sam", "u-ines"},
-    "contractors": {"u-yui"},
-    "emea-oncall": {"u-dan", "u-leo", "u-tom", "u-priya"},
+    "app-support-l1": {"u-uhura", "u-sulu", "u-chekov", "u-worf", "u-bashir"},
+    "eng-platform": {"u-geordi", "u-scotty", "u-obrien", "u-torres"},
+    "fin-analysts": {"u-dax", "u-troi"},
+    "sales-emea": {"u-kira"},
+    # Deanna (Finance) was added to people-ops by hand: no baseline expects her (S1).
+    "people-ops": {"u-picard", "u-troi"},
+    "contractors": {"u-seven"},
+    "emea-oncall": {"u-geordi", "u-scotty", "u-dax", "u-kira"},
 }
 
 # Downstream membership that is actually present.
 APP_GROUPS: dict[tuple[str, str], set[str]] = {
     ("workspace", "app-support-l1"): set(),          # push regressed, no replay
-    ("workspace", "eng-platform"): {"u-dan", "u-leo", "u-hana", "u-nora"},
-    ("workspace", "people-ops"): {"u-sam"},
-    ("workspace", "emea-oncall"): {"u-leo", "u-tom", "u-priya"},  # Dan never added
-    ("gcp", "eng-platform"): {"u-leo", "u-raf", "u-hana"},
-    ("gcp", "fin-analysts"): {"u-tom", "u-ines"},
+    ("workspace", "eng-platform"): {"u-geordi", "u-scotty", "u-torres", "u-crusher"},
+    ("workspace", "people-ops"): {"u-picard"},
+    ("workspace", "emea-oncall"): {"u-scotty", "u-dax", "u-kira"},  # Geordi never added
+    ("gcp", "eng-platform"): {"u-scotty", "u-obrien", "u-torres"},
+    ("gcp", "fin-analysts"): {"u-dax", "u-troi"},
     ("slack", "sales-emea"): set(),
     ("slack", "contractors"): set(),
 }
@@ -169,7 +169,7 @@ RULES: dict[str, str] = {
 
 # Per-person downstream defects. Anything absent is conformant.
 DEFECTS: dict[tuple[str, str, str], dict[str, Any]] = {
-    ("workspace", "app-support-l1", "u-maya"): dict(
+    ("workspace", "app-support-l1", "u-uhura"): dict(
         status="drift",
         detail="Workspace group app-support-l1 · member missing",
         evidence="directory read · account active, membership missing",
@@ -189,16 +189,16 @@ DEFECTS: dict[tuple[str, str, str], dict[str, Any]] = {
             expected="in group", actual="missing",
             caused_by="push",
         )
-        for person, age in (("u-lena", 131), ("u-omar", 129), ("u-kofi", 126))
+        for person, age in (("u-chekov", 131), ("u-worf", 129), ("u-bashir", 126))
     },
-    ("workspace", "app-support-l1", "u-ana"): dict(
+    ("workspace", "app-support-l1", "u-sulu"): dict(
         status="warn",
         detail="Workspace group app-support-l1 · add in flight",
         evidence="directory read · 38m elapsed, inside the 60m window",
         age=38, cause=None,
         expected="in group", actual="propagating",
     ),
-    ("workspace", "eng-platform", "u-raf"): dict(
+    ("workspace", "eng-platform", "u-obrien"): dict(
         status="drift",
         detail="Workspace group eng-platform · member changed outside Okta",
         evidence="audit event REMOVE_GROUP_MEMBER · actor admin@acme.test",
@@ -206,25 +206,25 @@ DEFECTS: dict[tuple[str, str, str], dict[str, Any]] = {
         note="Edits made in the target app misalign with Okta; a reconcile is the only repair.",
         expected="in group", actual="removed",
     ),
-    ("workspace", "emea-oncall", "u-dan"): dict(
+    ("workspace", "emea-oncall", "u-geordi"): dict(
         status="drift",
-        detail="Workspace group emea-oncall · Dan missing",
+        detail="Workspace group emea-oncall · Geordi missing",
         evidence="directory read · group changed outside Okta, no push mapping",
         age=95, cause="config",
         note="A group managed by hand drifts silently; attach a mapping or verify membership on a schedule.",
         expected="in group", actual="missing",
     ),
-    ("gcp", "eng-platform", "u-dan"): dict(
+    ("gcp", "eng-platform", "u-geordi"): dict(
         stage="google_group",
         status="drift",
-        detail="Google group eng-platform · Dan missing after partial push",
+        detail="Google group eng-platform · Geordi missing after partial push",
         evidence="group read · push reported healthy",
         age=185, cause="systemic",
         expected="in group", actual="missing",
         # A silently partial push is the root cause of the missing membership.
         caused_by="push",
     ),
-    ("gcp", "eng-platform", "u-leo"): dict(
+    ("gcp", "eng-platform", "u-scotty"): dict(
         stage="iam_binding",
         path="group",
         status="warn",
@@ -233,7 +233,7 @@ DEFECTS: dict[tuple[str, str, str], dict[str, Any]] = {
         age=52, cause=None,
         expected="binding present", actual="propagating",
     ),
-    ("gcp", "fin-analysts", "u-tom"): dict(
+    ("gcp", "fin-analysts", "u-dax"): dict(
         stage="iam_binding",
         path="federation",
         status="drift",
@@ -243,7 +243,7 @@ DEFECTS: dict[tuple[str, str, str], dict[str, Any]] = {
         note="A rename silently breaks every member of the group.",
         expected="binding resolves", actual="name mismatch",
     ),
-    ("gcp", "fin-analysts", "u-ines"): dict(
+    ("gcp", "fin-analysts", "u-troi"): dict(
         stage="iam_binding",
         path="federation",
         status="drift",
@@ -253,7 +253,7 @@ DEFECTS: dict[tuple[str, str, str], dict[str, Any]] = {
         note="A rename silently breaks every member of the group.",
         expected="binding resolves", actual="name mismatch",
     ),
-    ("slack", "sales-emea", "u-priya"): dict(
+    ("slack", "sales-emea", "u-kira"): dict(
         stage="scim",
         status="drift",
         detail="Slack SCIM · 400 user not found (deleted downstream)",
@@ -301,9 +301,9 @@ _GCP_CODES = {
 }
 
 
-def _issue(code: str, subject: str, item: str, severity: str | None = None, *, step_kind: str | None = None,
+def _issue(code: str, subject: str, item: str, *, step_kind: str | None = None,
            people: tuple[str, ...] = (), raw: str | None = None) -> ConfigIssue:
-    return ConfigIssue(code=code, subject=subject, severity=severity, step_kind=step_kind, people=people, raw=raw,
+    return ConfigIssue(code=code, subject=subject, step_kind=step_kind, people=people, raw=raw,
                        item=item, app="workspace" if code in _GOOGLE_CODES else "slack" if code in _SLACK_CODES
                        else "gcp" if code in _GCP_CODES else "idp")
 

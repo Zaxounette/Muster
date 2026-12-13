@@ -38,7 +38,6 @@ export const testsApi = {
   findings: (
     params: {
       status?: string
-      severity?: string
       kind?: string
       app?: string
       product?: Product
@@ -76,7 +75,6 @@ export const testsApi = {
   findingGroups: (
     params: {
       status?: string
-      severity?: string
       app?: string
       product?: Product
       person?: string
@@ -103,14 +101,25 @@ export const testsApi = {
       },
     ),
 
-  reconcile: (scope: 'fast' | 'medium' | 'full') =>
+  reconcile: (
+    scope: 'fast' | 'medium' | 'full',
+    opts?: { app?: string; person_id?: string; from_inventory?: boolean },
+  ) =>
     request<{
       run_id: string
       scope: string
       status: string
       grants: number
       open_findings: number
-    }>(`/reconcile${query({ scope })}`, { method: 'POST' }),
+    }>(
+      `/reconcile${query({
+        scope,
+        app: opts?.app,
+        person_id: opts?.person_id,
+        from_inventory: opts?.from_inventory === undefined ? undefined : String(opts.from_inventory),
+      })}`,
+      { method: 'POST' },
+    ),
 
   assignees: (q: string) => request<{ options: AssigneeOption[] }>(`/assignees${query({ q })}`),
 

@@ -4,7 +4,7 @@ A connector marks such a step with ``Stage.gap`` naming what would unlock it,
 for example IdP group membership that an app shows only on a higher plan. The
 core records these apart from findings:
 
-- a gap is never a finding, never has a severity and never alerts;
+- a gap is never a finding and never alerts;
 - a real failure on another step of the same chain is still a finding;
 - the grant result stays honest: a grant that cannot be proven is unverifiable.
 

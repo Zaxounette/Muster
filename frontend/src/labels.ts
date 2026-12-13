@@ -26,8 +26,8 @@ export const PROOF: Record<string, string> = {
 }
 
 export const PHASE: Record<string, string> = {
-  stuck: 'Past the SLA',
-  transient: 'Inside the SLA',
+  stuck: 'Overdue',
+  transient: 'Within grace window',
   no_sla: 'Not provable',
 }
 
@@ -58,13 +58,6 @@ export const REGION: Record<string, string> = {
   get 'out-of-band'() {
     return `Changed outside ${theIdp()}`
   },
-}
-
-export const SEVERITY: Record<string, string> = {
-  critical: 'Critical',
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
 }
 
 export const STATUS: Record<string, string> = {
@@ -180,7 +173,6 @@ const MAPS = {
   phase: PHASE,
   kind: FINDING_KIND,
   region: REGION,
-  severity: SEVERITY,
   status: STATUS,
   account: ACCOUNT_STATUS,
   role: ROLE,
@@ -257,8 +249,8 @@ export function formatRiskLine(text: string): string {
 
 export function grantState(
   grant: { result: string; phase?: string | null },
-  withinLabel = 'Inside the SLA',
-  overLabel = 'Past the SLA',
+  withinLabel = 'Within grace window',
+  overLabel = 'Overdue',
 ): { label: string; tone: string } {
   if (grant.result === 'drifted') {
     return grant.phase === 'stuck' ? { label: overLabel, tone: 'bad' } : { label: withinLabel, tone: 'warn' }

@@ -7,8 +7,8 @@ from muster.connectors import DemoDataWorld
 from muster.db import get_session_factory
 from muster.service import reconcile
 
-YUI = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:contractors:slack:auto:contractors:u-yui"
-FED = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:finance:gcp:federation:fin-analysts:u-tom"
+YUI = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:contractors:slack:auto:contractors:u-seven"
+FED = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:finance:gcp:federation:fin-analysts:u-dax"
 
 
 def run(world=None) -> None:
@@ -67,7 +67,7 @@ def test_levels_backlog_and_next_steps(client):
     assert set(usage["apps"]) == {"gcp"}
 
     failed = item(report, "read_failed")
-    assert failed["actor"] == "connector" and failed["examples"][0]["person"] == "Priya Nair"
+    assert failed["actor"] == "connector" and failed["examples"][0]["person"] == "Kira Nerys"
 
     # Fixable items come before plan and product limits.
     actors = [i["actor"] for i in report["backlog"]]
@@ -78,7 +78,7 @@ def test_levels_backlog_and_next_steps(client):
     assert set(apps) == {"workspace", "gcp", "slack"}
     # 6 federation grants, plus Leo: his binding is still propagating.
     assert apps["gcp"]["levels"]["config_and_logs"] == 7
-    assert item(report, "config_only")["examples"][0]["person"] == "Leo Martins"
+    assert item(report, "config_only")["examples"][0]["person"] == "Montgomery Scott"
     assert report["trend"] and report["trend"][-1]["total"] == 26
 
 

@@ -7,7 +7,6 @@
 #   id: app_owner_left
 #   kind: type
 #   short: App from a leaver
-#   severity: medium
 #   step: app_state
 #   updated: '2026-11-30'
 #   fix:

@@ -7,7 +7,6 @@
 #   id: group_contains_org_wide
 #   kind: type
 #   short: Group includes all domain users
-#   severity: high
 #   step: app_state
 #   group: rules
 #   updated: '2026-11-28'
@@ -24,7 +23,6 @@ deny contains finding if {
 	finding := {
 		"subject": g.key,
 		"item": concat("", ["contains all-users CUSTOMER member", cm.via, g.bound]),
-		"severity": "high",
 		"app": "workspace",
 		"raw": {"group": g.key, "path": cm.path, "member": cm.member},
 	}

@@ -17,11 +17,11 @@ from muster.models import Finding, Grant, utcnow
 from muster.service import reconcile
 from muster.spec import parse_spec
 
-DAN_WS = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:workspace:auto:eng-platform:u-dan"
-DAN_GCP = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:group:eng-platform:u-dan"
-DAN_FED = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:federation:eng-platform:u-dan"
-DAN_ONCALL = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:emea-oncall:workspace:auto:emea-oncall:u-dan"
-DAN_FINANCE = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:finance:gcp:federation:fin-analysts:u-dan"
+DAN_WS = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:workspace:auto:eng-platform:u-geordi"
+DAN_GCP = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:group:eng-platform:u-geordi"
+DAN_FED = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:federation:eng-platform:u-geordi"
+DAN_ONCALL = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:emea-oncall:workspace:auto:emea-oncall:u-geordi"
+DAN_FINANCE = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:finance:gcp:federation:fin-analysts:u-geordi"
 
 
 class _DanMoves(DemoDataWorld):
@@ -29,14 +29,14 @@ class _DanMoves(DemoDataWorld):
 
     def __init__(self) -> None:
         super().__init__(leavers=False)
-        dan = self._people["u-dan"]
-        self._people["u-dan"] = replace(dan, attributes={
+        dan = self._people["u-geordi"]
+        self._people["u-geordi"] = replace(dan, attributes={
             **dan.attributes, "department": "Finance", "region": "AMER",
         })
 
     def idp_group(self, group: str) -> set[str]:
-        members = super().idp_group(group) - {"u-dan"}
-        return members | ({"u-dan"} if group == "fin-analysts" else set())
+        members = super().idp_group(group) - {"u-geordi"}
+        return members | ({"u-geordi"} if group == "fin-analysts" else set())
 
 
 def run(world, spec=None) -> None:
@@ -64,7 +64,7 @@ def test_old_access_is_checked_and_new_access_is_a_joiner(client, clean):
         assert ws.result == "drifted" and ws.phase == "transient"
         assert ws.hops[0].kind == "hr_attribute" and "no longer matches" in ws.hops[0].detail
         finding = session.scalars(select(Finding).where(Finding.grant_id == DAN_WS)).one()
-        assert finding.kind == "stale_access" and finding.severity == "medium"
+        assert finding.kind == "stale_access"
         # The GCP group no longer has him; the binding stays for the others.
         gcp = session.get(Grant, DAN_GCP)
         assert gcp.result == "conformant" and not any(h.kind == "iam_binding" for h in gcp.hops)
@@ -76,7 +76,7 @@ def test_old_access_is_checked_and_new_access_is_a_joiner(client, clean):
         session.close()
 
     body = client.get("/api/v1/movers").json()
-    dan = next(m for m in body["movers"] if m["person"]["id"] == "u-dan")
+    dan = next(m for m in body["movers"] if m["person"]["id"] == "u-geordi")
     assert dan["state"] == "access_remains"
     assert dan["from_baselines"] == ["emea-oncall", "eng-platform"] and dan["now_baselines"] == ["finance"]
     # Movers belong to Baseline Watch: old and new access side by side; never in Leavers Watch.
@@ -101,7 +101,7 @@ def test_after_the_overlap_the_old_access_is_stuck(clean):
     try:
         assert session.get(Grant, DAN_WS).phase == "stuck"
         finding = session.scalars(select(Finding).where(Finding.grant_id == DAN_WS)).one()
-        assert finding.severity == "high"
+        assert finding.kind == "stale_access"
     finally:
         session.close()
 
@@ -183,15 +183,15 @@ def test_add_the_kept_access_to_the_new_baseline(client, clean):
                               json={"baseline_id": "finance", "dry_run": True}).json()
         # Everyone the Finance baseline matches gains the group, not only the mover.
         # (The preview reads the configured directory, where Dan has not moved.)
-        assert {"Tom Okafor", "Ines Moreau"} <= {p["name"] for p in preview["people_gaining"]}
+        assert {"Jadzia Dax", "Deanna Troi"} <= {p["name"] for p in preview["people_gaining"]}
         # Full disclosure: the rule, everyone it matches, the exact YAML, the versions.
         assert preview["when"] == 'department == "Finance"'
-        assert {"Tom Okafor", "Ines Moreau"} <= {p["name"] for p in preview["matched"]}
+        assert {"Jadzia Dax", "Deanna Troi"} <= {p["name"] for p in preview["matched"]}
         assert "eng-platform" in preview["change_yaml"] and "finance" in preview["change_yaml"]
         assert preview["spec_version"]["next"] == preview["spec_version"]["current"] + 1
-        assert preview["other_changes"] == 0 and preview["mover"]["name"] == "Dan Reyes"
+        assert preview["other_changes"] == 0 and preview["mover"]["name"] == "Geordi La Forge"
         # Tom and Ines are not in the IdP group: new findings right after a publish.
-        assert {p["name"] for p in preview["not_in_idp_group"]} == {"Tom Okafor", "Ines Moreau"}
+        assert {p["name"] for p in preview["not_in_idp_group"]} == {"Jadzia Dax", "Deanna Troi"}
         assert preview["idp_group"] == "eng-platform"
         assert specstore.read_file() == original  # nothing published
 
@@ -207,7 +207,7 @@ def test_add_the_kept_access_to_the_new_baseline(client, clean):
         session = get_session_factory()()
         try:
             assert session.get(Grant, DAN_WS) is None
-            assert session.get(Grant, "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:finance:workspace:auto:eng-platform:u-dan").lifecycle == "active"
+            assert session.get(Grant, "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:finance:workspace:auto:eng-platform:u-geordi").lifecycle == "active"
             assert session.get(Finding, fid).status == "closed"
         finally:
             session.close()

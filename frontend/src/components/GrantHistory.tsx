@@ -17,8 +17,8 @@ const VALUE_LABELS: Record<string, string> = {
   drifted: 'Failing',
   unverifiable: 'Not provable',
   transient: 'Pending',
-  stuck: 'Past SLA',
-  no_sla: 'No SLA',
+  stuck: 'Overdue',
+  no_sla: 'No grace window',
   ok: 'Passing',
   drift: 'Failing',
   warn: 'Warning',
@@ -65,7 +65,7 @@ function OutageNote({ period }: { period: GrantPeriod }) {
 
 function fieldLabel(field: string): string {
   if (field === 'result') return 'Status'
-  if (field === 'phase') return 'SLA state'
+  if (field === 'phase') return 'Window state'
   if (field === 'verification') return 'Proof'
   if (field.startsWith('hop:')) return `${label('step', field.slice(4))} step`
   return label('step', field)

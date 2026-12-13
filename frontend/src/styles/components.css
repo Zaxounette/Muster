@@ -665,6 +665,10 @@ tr.clickable:focus-visible {
   color: var(--muted);
 }
 
+.pk-o.on .n {
+  color: var(--brand-strong);
+}
+
 .cb {
   display: inline-flex;
   align-items: center;

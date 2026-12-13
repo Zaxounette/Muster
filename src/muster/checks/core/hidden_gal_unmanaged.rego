@@ -6,7 +6,6 @@
 #   id: hidden_gal_unmanaged
 #   kind: type
 #   short: Hidden from address list
-#   severity: medium
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'
@@ -25,7 +24,6 @@ deny contains finding if {
 	finding := {
 		"subject": u.email,
 		"item": "active unmanaged or leaver account is hidden from the Global Address List",
-		"severity": "medium",
 		"app": "workspace",
 		"raw": u.raw,
 	}

@@ -98,10 +98,8 @@ def likely_person(row: DirectoryAccount, idp_emails: set[str],
 
 
 def _issue(code: str, subject: str, item: str, *, app: str = IDP, people: tuple[str, ...] = (),
-           raw: dict[str, Any] | None = None, shown: str | None = None,
-           severity: str | None = None) -> ConfigIssue:
+           raw: dict[str, Any] | None = None, shown: str | None = None) -> ConfigIssue:
     return ConfigIssue(code=code, subject=subject[:120], item=item[:180], app=app, people=people,
-                       severity=severity,
                        raw=json.dumps(raw, default=str) if raw is not None else None, shown=shown)
 
 
@@ -224,7 +222,6 @@ def join_issues(session: Session, tenant: str) -> list[tuple[str, ConfigIssue]]:
                 f"+tag sub-address of {base_person.status} {idp_title()} user {base_person.email}",
                 app=row.app,
                 people=(base_person.external_id,),
-                severity="high",
                 raw=raw_payload,
             ))
         elif (row.app, base) in active_app_emails:
@@ -234,7 +231,6 @@ def join_issues(session: Session, tenant: str) -> list[tuple[str, ConfigIssue]]:
                 f"shadow +tag seat alongside primary account {base} in {row.app}",
                 app=row.app,
                 people=(base_person.external_id,),
-                severity="medium",
                 raw=raw_payload,
             ))
     return [(PLUGIN_ID, issue) for issue in issues]
@@ -299,7 +295,6 @@ def _dormant_active_account_issues(rows: list[DirectoryAccount], now: datetime) 
             item,
             app=row.app,
             people=(row.external_id,) if row.app == IDP else (),
-            severity="medium",
             raw=raw_obj or {"app": row.app, "id": row.external_id, "email": row.email, "status": row.status},
         ))
     return issues
@@ -399,7 +394,6 @@ def unprovisioned_issues(
             assignment = by_uid.get(idp_person.external_id) or (by_email.get(row_email) if row_email else None)
             if assignment is None:
                 item = f"active in {app_label(app)} and {idp_label()}, but not assigned to the {app_label(app)} app in {idp_label()}"
-                severity: str | None = None
                 raw: dict[str, Any] = {
                     "account": {"app": app, "id": row.external_id, "email": row.email, "name": row.name},
                     "idp_person": {"id": idp_person.external_id, "email": idp_person.email},
@@ -411,8 +405,6 @@ def unprovisioned_issues(
                         if kind in ("okta", "person"):
                             item = f"{item} · {detail}"
                             raw["create_event"] = ev_raw
-                            if kind == "person":
-                                severity = "high"
                         elif kind == "missing":
                             account_limits[(app, row.email)] = "usage_not_observed"
                         elif kind == "unreadable":
@@ -424,7 +416,6 @@ def unprovisioned_issues(
                     app=app,
                     people=(idp_person.external_id,),
                     raw=raw,
-                    severity=severity,
                 )))
             elif assignment.status != "PROVISIONED":
                 if row.email:
@@ -570,7 +561,6 @@ def rehire_inherited_access_issues(
             f"retains non-baseline groups: {', '.join(non_baseline[:5])}",
             app=row.app,
             people=(matched_idp.external_id,),
-            severity="high",
             raw={
                 "email": email,
                 "app": row.app,
@@ -579,4 +569,95 @@ def rehire_inherited_access_issues(
                 "non_baseline_groups": non_baseline,
             },
         )))
+    return issues
+
+
+def _norm_group_key(name: str) -> str:
+    cleaned = name.strip().lower().lstrip("@")
+    if "@" in cleaned:
+        cleaned = cleaned.split("@", 1)[0]
+    return cleaned
+
+
+def ungoverned_group_membership_issues(
+    session: Session,
+    tenant: str,
+    spec: Spec,
+) -> list[tuple[str, ConfigIssue]]:
+    """Flag active users belonging to any group not declared in any baseline (1 test per tool)."""
+    rows = _rows(session, tenant)
+    if not rows:
+        return []
+
+    idp_by_email: dict[str, str] = {
+        email_key(r.email): r.external_id
+        for r in rows
+        if r.app == IDP and r.email
+    }
+    idp_status_by_email: dict[str, str] = {
+        email_key(r.email): r.status
+        for r in rows
+        if r.app == IDP and r.email
+    }
+
+    all_declared: set[str] = set()
+    declared_by_app: dict[str, set[str]] = defaultdict(set)
+    for baseline in spec.baselines:
+        for target in baseline.grants:
+            norm = _norm_group_key(target.group)
+            if not norm:
+                continue
+            all_declared.add(norm)
+            declared_by_app[target.app].add(norm)
+
+    issues: list[tuple[str, ConfigIssue]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for row in rows:
+        if row.status != ACTIVE or not row.groups:
+            continue
+        em = email_key(row.email)
+        if row.app != IDP and em and em in idp_status_by_email and idp_status_by_email[em] != ACTIVE:
+            # Departed/suspended IdP users are already tracked by leaver exit checks.
+            continue
+        try:
+            raw_groups = json.loads(row.groups)
+        except ValueError:
+            continue
+        if not isinstance(raw_groups, list) or not raw_groups:
+            continue
+
+        allowed = all_declared if row.app == IDP else declared_by_app.get(row.app, set())
+        who = row.email or row.external_id
+        people: tuple[str, ...]
+        if row.app == IDP:
+            people = (row.external_id,)
+        elif em and em in idp_by_email:
+            people = (idp_by_email[em],)
+        else:
+            people = ()
+
+        for g in raw_groups:
+            group_str = str(g).strip()
+            if not group_str:
+                continue
+            norm = _norm_group_key(group_str)
+            if norm in allowed:
+                continue
+            dedup_key = (row.app, who.lower(), group_str.lower())
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+            issues.append((PLUGIN_ID, _issue(
+                "ungoverned_group_membership",
+                f"{who} · {group_str}",
+                f"group {group_str} is not declared in any baseline",
+                app=row.app,
+                people=people,
+                raw={
+                    "app": row.app,
+                    "account_id": row.external_id,
+                    "email": row.email,
+                    "group": group_str,
+                },
+            )))
     return issues

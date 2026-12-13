@@ -43,9 +43,9 @@ def test_217_group_unexpected_owner_flags_owner_and_manager_excludes_okta_admin(
         okta_api_admin="okta-push@acme.test",
     )
     issues = [i for i in ws.config_issues(_ctx("eng-platform", gcp=True)) if i.code == "group_unexpected_owner"]
-    assert [(i.subject, i.severity) for i in issues] == [
-        ("ada@acme.test", "high"),
-        ("bob@acme.test", "high"),
+    assert [i.subject for i in issues] == [
+        "ada@acme.test",
+        "bob@acme.test",
     ]
     assert "OWNER" in (issues[0].item or "")
     assert "MANAGER" in (issues[1].item or "")
@@ -121,15 +121,15 @@ def test_217_group_contains_org_wide_direct_and_nested_customer_member() -> None
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
     issues = [i for i in ws.config_issues(_ctx("direct-all", "parent")) if i.code == "group_contains_org_wide"]
-    assert [(i.subject, i.severity) for i in issues] == [
-        ("direct-all@acme.test", "high"),
-        ("parent@acme.test", "high"),
+    assert [i.subject for i in issues] == [
+        "direct-all@acme.test",
+        "parent@acme.test",
     ]
     assert "through all-staff" in (issues[1].item or "")
     raw_nested = json.loads(issues[1].raw or "{}")
     assert raw_nested["path"] == ["all-staff@acme.test"]
     assert raw_nested["member"]["type"] == "CUSTOMER"
-    assert get_type("group_contains_org_wide").severity == "high"
+    assert get_type("group_contains_org_wide") is not None
 
 
 def test_217_demo_data_world_emits_workspace_group_role_dynamic_and_org_wide_issues() -> None:

@@ -25,6 +25,7 @@ interface AppSidebarProps {
   signInOn: boolean
   setupData: SetupState | null
   openFindings: number
+  connectorsAttentionCount?: number
   displayName: string
   me: Me
   hasToken: boolean
@@ -56,6 +57,7 @@ export function AppSidebar({
   signInOn: _signInOn,
   setupData,
   openFindings,
+  connectorsAttentionCount = 0,
   displayName,
   me,
   hasToken,
@@ -69,11 +71,15 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const sectionValue = (members: Tab[], first: Tab): Tab => (members.includes(activeTab) ? activeTab : first)
   const commercialTabs = getSettingsTabs().filter(
-    (tab) => (!tab.permission || can(tab.permission)) && (!tab.feature || hasFeature(tab.feature)),
+    (tab) =>
+      tab.id !== 'slas' &&
+      (!tab.permission || can(tab.permission)) &&
+      (!tab.feature || hasFeature(tab.feature)),
   )
 
   const requiredSteps = setupData?.steps.filter((s) => s.necessary) ?? []
   const requiredDone = requiredSteps.filter((s) => s.done).length
+  const setupPct = Math.round((100 * requiredDone) / (requiredSteps.length || 1))
   const showSetupNav = (setupData?.necessary_open ?? 0) > 0
 
   const navLink = (target: Tab, title: string, isActive: boolean, children: React.ReactNode) => (
@@ -112,16 +118,15 @@ export function AppSidebar({
       <nav className="nav" aria-label={inSettings ? 'Settings' : 'Pages'}>
         {inSettings ? (
           <>
-            {can('connectors:read') &&
-              navLink(
-                'connectors',
-                'Integrations',
-                !activeCommercialTab && activeTab === 'connectors',
-                <>
-                  <NavGlyph name="connectors" />
-                  <span className="nav-label">Integrations</span>
-                </>,
-              )}
+            {navLink(
+              'grace-periods',
+              'Grace Period Settings',
+              !activeCommercialTab && activeTab === 'grace-periods',
+              <>
+                <NavGlyph name="slas" />
+                <span className="nav-label">Grace Period Settings</span>
+              </>,
+            )}
             {can('spec:read') &&
               navLink(
                 'baselines',
@@ -165,21 +170,25 @@ export function AppSidebar({
           </>
         ) : (
           <>
-            {showSetupNav &&
-              navLink(
-                'setup',
-                `Setup (${requiredDone} of ${requiredSteps.length})`,
-                activeTab === 'setup',
-                <>
-                  <NavGlyph name="setup" />
-                  <span className="nav-label">Setup</span>
-                  {requiredSteps.length > 0 && (
-                    <span className="badge neutral">
-                      {requiredDone} of {requiredSteps.length}
-                    </span>
-                  )}
-                </>,
-              )}
+            {showSetupNav && (
+              <a
+                className={`setup-rail-card${activeTab === 'setup' ? ' active' : ''}`}
+                href={buildPath(product, 'setup')}
+                title={`Finish setup (${requiredDone} of ${requiredSteps.length})`}
+                aria-current={activeTab === 'setup' ? 'page' : undefined}
+                onClick={inApp(() => onNavigate('setup'))}
+              >
+                <div className="setup-rail-top">
+                  <span className="nav-label">Finish setup</span>
+                  <span className="setup-rail-frac">
+                    {requiredDone} of {requiredSteps.length}
+                  </span>
+                </div>
+                <div className="setup-rail-track" aria-hidden="true">
+                  <div className="setup-rail-fill" style={{ width: `${Math.max(setupPct, 8)}%` }} />
+                </div>
+              </a>
+            )}
             {navLink(
               sectionValue(ISSUES, 'findings'),
               'Tests',
@@ -208,6 +217,17 @@ export function AppSidebar({
                 <span className="nav-label">Access</span>
               </>,
             )}
+            {can('connectors:read') &&
+              navLink(
+                'connectors',
+                'Integrations',
+                activeTab === 'connectors',
+                <>
+                  <NavGlyph name="connectors" />
+                  <span className="nav-label">Integrations</span>
+                  {connectorsAttentionCount > 0 && <span className="badge">{connectorsAttentionCount}</span>}
+                </>,
+              )}
             {navLink(
               'coverage',
               'Reports',

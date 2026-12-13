@@ -43,21 +43,21 @@ def _workspace(handler: Any, *, admin: str = "okta-sync@acme.test", with_role_to
 
 def test_okta_app_user_sync_error_and_refusal() -> None:
     bad_user = {
-        "id": "u-priya",
+        "id": "u-kira",
         "status": "ACTIVE",
         "syncState": "OUT_OF_SYNC",
         "statusMessage": "Google Workspace license quota exceeded",
         "credentials": {"userName": "priya@acme.test"},
     }
     err_user = {
-        "id": "u-dan",
+        "id": "u-geordi",
         "status": "ERROR",
         "syncState": "ERROR",
         "statusMessage": "Invalid org unit path /Missing",
         "profile": {"email": "dan@acme.test"},
     }
     ok_user = {
-        "id": "u-maya",
+        "id": "u-uhura",
         "status": "ACTIVE",
         "syncState": "SYNCHRONIZED",
         "credentials": {"userName": "maya@acme.test"},
@@ -163,5 +163,5 @@ def test_demo_data_world_and_catalog_include_app_sync_and_spof() -> None:
     for code in ("app_user_sync_error", "provisioning_admin_broken"):
         ft = get_type(code)
         assert ft is not None and ft.title and ft.fix
-    codes = {i.code for i in DemoDataWorld(leavers=True).config_issues(_ctx("maya.chen@acme.test"))}
+    codes = {i.code for i in DemoDataWorld(leavers=True).config_issues(_ctx("nyota.uhura@acme.test"))}
     assert {"app_user_sync_error", "provisioning_admin_broken"} <= codes

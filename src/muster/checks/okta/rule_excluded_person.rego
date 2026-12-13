@@ -7,7 +7,6 @@
 #   id: rule_excluded_person
 #   kind: type
 #   short: Excluded from a rule
-#   severity: medium
 #   step: rule
 #   updated: '2026-12-01'
 #   fix:

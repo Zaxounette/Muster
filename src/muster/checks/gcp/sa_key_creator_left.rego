@@ -8,7 +8,6 @@
 #   id: sa_key_creator_left
 #   kind: type
 #   short: Key from a leaver
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-30'
 #   fix:

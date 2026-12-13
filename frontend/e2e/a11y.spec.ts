@@ -25,8 +25,9 @@ const PAGES: [string, string][] = [
   ['/people?show=left', '.person-tr'],
   ['/access', 'table'],
   ['/reports', '.page-title'],
-  ['/settings/integrations', '.connector-card'],
-  ['/tests/rc/access:all:workspace', '.rcp-title'],
+  ['/integrations', '.page-title'],
+  ['/settings/grace-periods', '.gp-inspector'],
+  ['/tests/rc/access:active:workspace', '.rcp-title'],
   ['/settings/api-tokens', '.tokens-page'],
 ]
 
@@ -37,7 +38,7 @@ for (const [url, ready] of PAGES) {
 }
 
 test('axe: the person page', async ({ page }) => {
-  await audit(page, '/people/u-nora', '.person-access')
+  await audit(page, '/people/u-crusher', '.person-access')
 })
 
 test('axe: an issue page', async ({ page }) => {
@@ -49,7 +50,8 @@ test('axe: the baseline editor with the attribute picker open (#61)', async ({ p
   await page.goto('/settings/baselines')
   await page.getByRole('button', { name: 'New baseline' }).click()
   await expect(page).toHaveURL(/\/settings\/baselines\/new$/)
-  await expect(page.getByText(/profile schema/)).toBeVisible()
+  await page.getByRole('button', { name: '+ Start from scratch' }).click()
+  await expect(page.getByRole('heading', { name: 'Who matches' })).toBeVisible()
   await page.getByRole('combobox', { name: 'Attribute 1' }).fill('dep')
   await expect(page.getByRole('option', { name: 'department' })).toBeVisible()
   await page.waitForTimeout(400)
@@ -61,7 +63,7 @@ test('axe: the baseline editor with the attribute picker open (#61)', async ({ p
 test('axe: open FilterMenu popover on /tests (#64)', async ({ page }) => {
   await page.goto('/tests')
   await expect(page.locator('tbody tr').first()).toBeVisible()
-  await page.getByRole('button', { name: /^Status/ }).click()
+  await page.locator('.toolbar').getByRole('button', { name: /^Status/ }).click()
   await expect(page.getByRole('listbox')).toBeVisible()
   await page.waitForTimeout(300)
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()

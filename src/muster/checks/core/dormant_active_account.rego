@@ -7,7 +7,6 @@
 #   id: dormant_active_account
 #   kind: type
 #   short: Dormant active account
-#   severity: medium
 #   step: idp_profile
 #   group: people
 #   updated: '2026-11-28'
@@ -37,7 +36,6 @@ deny contains finding if {
 		"subject": concat("", [acc.app, " account ", who]),
 		"item": acc.dormant_reason,
 		"people": _people(acc),
-		"severity": "medium",
 		"raw": acc.dormant_raw,
 	}
 }

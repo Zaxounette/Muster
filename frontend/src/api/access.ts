@@ -40,6 +40,8 @@ export const accessApi = {
   people: (signal?: AbortSignal) => request<PeopleResponse>('/people', { signal }),
 
   personDetail: (key: string) => request<PersonDetail>(`/people/detail${query({ key })}`),
+  personDetailById: (personId: string) =>
+    request<PersonDetail>(`/people/detail${query({ person_id: personId })}`),
 
   leavers: () => request<LeaversResponse>('/leavers'),
 

@@ -31,7 +31,6 @@ import { BrandMark, Wordmark } from './components/BrandMark'
 import type { SetupTarget } from './components/SetupChecklist'
 import { CapabilitiesContext } from './capabilitiesContext'
 import { SetupContext } from './setupContext'
-import { PersonDrawer } from './components/PersonDrawer'
 import { AppToast } from './components/Toast'
 import { formatRelative, formatTenantName } from './format'
 import { useOverview, useSetup, useTestsSummary } from './hooks'
@@ -91,6 +90,7 @@ export default function App() {
   // M1: the drawer's key is a grant id or "risk:<id>" (see subject.ts).
   const [grantId, setGrantId] = useState<string | null>(() => subjectFromQuery(new URLSearchParams(window.location.search)))
   const [reconciling, setReconciling] = useState(false)
+  const [connectorsAttentionCount, setConnectorsAttentionCount] = useState(0)
   const [toaster] = useState(() => createToaster())
   const [theme, setTheme] = useTheme()
 
@@ -183,6 +183,17 @@ export default function App() {
     setRcFocus(id)
   }
 
+  const openGracePeriods = useCallback((focusKey?: string | null, fromGroupId?: string | null) => {
+    const params = new URLSearchParams()
+    if (focusKey) params.set('focus', focusKey)
+    if (fromGroupId) params.set('from', fromGroupId)
+    pendingSearch.current = params.toString()
+    setReturnTab(tab)
+    setCommercialTabId(null)
+    setRcFocus(null)
+    setTab('grace-periods')
+  }, [tab])
+
   const notify = useCallback(
     (kind: 'ok' | 'error', text: string) => {
       if (kind === 'ok') toaster.success(text)
@@ -218,7 +229,8 @@ export default function App() {
         !(
           (key === 'lifecycle' &&
             ((urlPage === 'findings' && params.get(key) === 'movers') ||
-              (urlPage === 'grants' && ['movers', 'leavers'].includes(params.get(key) ?? '')))) ||
+              (urlPage === 'grants' && ['movers', 'leavers'].includes(params.get(key) ?? '')) ||
+              urlPage === 'people')) ||
           (key === 'show' && urlPage === 'people' && ['moved', 'left'].includes(params.get(key) ?? ''))
         )
       )
@@ -342,6 +354,25 @@ export default function App() {
     [me],
   )
 
+  useEffect(() => {
+    if (!authReady || !can('connectors:read')) return
+    let cancelled = false
+    api
+      .connectors()
+      .then((body) => {
+        if (cancelled) return
+        const attn =
+          (body.summary.degraded ?? 0) +
+          (body.summary.error ?? 0) +
+          (body.summary.misconfigured ?? 0)
+        setConnectorsAttentionCount(attn)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [authReady, can, version])
+
   const runReconcile = async () => {
     setReconciling(true)
     try {
@@ -402,18 +433,13 @@ export default function App() {
       ? 'findings'
       : tab
 
-  /** Users directory: open the tests filtered to this user. */
-  const openPerson = (person: PersonEntry) => {
-    setPersonFilter({
-      id: person.person_id,
-      name: person.name,
-      email: person.email,
-      notInIdp: person.flags.includes('not_in_idp'),
-    })
-    setTab(person.product === 'leavers' ? 'leaver-findings' : 'findings')
-    setRcFocus(null)
+  /** Person profile: open a specific test pre-filtered to this user. */
+  const openTestForPerson = (testId: string, person: PersonFilter) => {
     setPaneFor(null)
     setPaneId(null)
+    setPersonFilter(person)
+    setRcFocus(testId)
+    setTab('findings')
   }
 
   const activeCommercialTab: CommercialSettingsTab | null =
@@ -427,14 +453,14 @@ export default function App() {
   const signInOn = me?.auth_mode === 'team'
   const settingsTabs = SETTINGS_TABS.filter(
     (t) =>
-      (t === 'connectors' && can('connectors:read')) ||
+      t === 'grace-periods' ||
       (t === 'baselines' && can('spec:read')) ||
       (t === 'api-tokens' && can('api_tokens:write')),
   )
   const openSettings = () => {
     setReturnTab(activeTab)
     setCommercialTabId(null)
-    setTab(settingsTabs[0] ?? 'connectors')
+    setTab(settingsTabs[0] ?? 'grace-periods')
   }
   /** A setup step's button: open the settings page that does it. */
   const openSetupTarget = (target: SetupTarget) => {
@@ -459,6 +485,7 @@ export default function App() {
     ? { title: activeCommercialTab.title ?? activeCommercialTab.label, subtitle: activeCommercialTab.subtitle ?? '' }
     : { title: PAGES[activeTab].title, subtitle: PAGES[activeTab].subtitle }
   const rcOpen = Boolean(rcFocus) && (activeTab === 'findings' || activeTab === 'leaver-findings')
+  const personOpen = Boolean(urlPerson) && activeTab === 'people'
 
   return (
     <CapabilitiesContext.Provider value={{ capabilities, hasFeature }}>
@@ -475,6 +502,7 @@ export default function App() {
           signInOn={signInOn}
           setupData={setup.data}
           openFindings={openFindings}
+          connectorsAttentionCount={can('connectors:read') ? connectorsAttentionCount : 0}
           displayName={displayName}
           me={me}
           hasToken={hasToken}
@@ -484,12 +512,16 @@ export default function App() {
             setCommercialTabId(null)
             setPersonFilter(null)
             setRcFocus(null)
+            setPaneFor(null)
+            setPaneId(null)
             setBaselineEditId(null)
             setTab(next)
           }}
           onNavigateCommercial={(next) => {
             setPersonFilter(null)
             setRcFocus(null)
+            setPaneFor(null)
+            setPaneId(null)
             setBaselineEditId(null)
             setCommercialTabId(next.id)
           }}
@@ -500,8 +532,8 @@ export default function App() {
 
         <main className="main">
           <header className="page-head">
-            {/* On an issue page or full-width baseline editor the detail title is the one H1 (M4, D6). */}
-            {rcOpen || activeBaselineEditId ? (
+            {/* On an issue page, user profile, or full-width baseline editor the detail title is the one H1 (M4, D6). */}
+            {rcOpen || activeBaselineEditId || personOpen ? (
               <div />
             ) : (
               <div>
@@ -533,9 +565,27 @@ export default function App() {
                 )}
               </div>
             )}
+            {activeTab === 'setup' && setup.data && setup.data.necessary_open === 0 && (
+              <div className="page-actions">
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    pendingSearch.current = openFindings > 0 ? 'status=failing' : ''
+                    setCommercialTabId(null)
+                    setRcFocus(null)
+                    setTab('findings')
+                  }}
+                >
+                  {openFindings > 0
+                    ? `Open ${openFindings} failing ${openFindings === 1 ? 'test' : 'tests'} →`
+                    : 'Open tests →'}
+                </button>
+              </div>
+            )}
           </header>
 
-            {!inSettings && noConnector && activeTab !== 'setup' && (
+            {!inSettings && noConnector && activeTab !== 'setup' && activeTab !== 'connectors' && (
               <div className="no-connector" role="status">
                 <div>
                   <strong>No integration is set up.</strong>
@@ -544,8 +594,8 @@ export default function App() {
                     provider first, then each app.
                   </span>
                 </div>
-                {settingsTabs.includes('connectors') ? (
-                  <button type="button" className="btn primary small" onClick={openSettings}>
+                {can('connectors:read') ? (
+                  <button type="button" className="btn primary small" onClick={() => setTab('connectors')}>
                     Open Integrations
                   </button>
                 ) : (
@@ -566,10 +616,13 @@ export default function App() {
               signInOn={signInOn}
               noConnector={noConnector}
               setupData={setup.data}
+              testsTotal={testsSummary.data?.total ?? null}
               overviewData={overview.data}
               rcFocus={rcFocus}
               typeFocus={activeTypeFocus}
               personFilter={personFilter}
+              activePersonId={urlPerson}
+              activePersonEntry={paneFor}
               pendingSearch={pendingSearch}
               can={can}
               hasFeature={hasFeature}
@@ -580,9 +633,12 @@ export default function App() {
               setTypeFocus={setTypeFocus}
               setPersonFilter={setPersonFilter}
               setPaneFor={setPaneFor}
+              onClosePerson={closePane}
+              onOpenTestForPerson={openTestForPerson}
               openGrant={openGrant}
               openRootCause={openRootCause}
               openFindingType={openFindingType}
+              openGracePeriods={openGracePeriods}
               openSetupTarget={openSetupTarget}
             />
         </main>
@@ -599,17 +655,6 @@ export default function App() {
           setPersonFilter(null)
           setRcFocus(groupId)
           setTab(leaver ? 'leaver-findings' : 'findings')
-        }}
-      />
-      <PersonDrawer
-        key={paneFor?.key ?? 'none'}
-        person={paneFor}
-        onClose={closePane}
-        onOpenFindings={openPerson}
-        onOpenGrant={openGrant}
-        onOpenIssue={(id) => {
-          closePane()
-          openRootCause('baseline', id)
         }}
       />
       <AccountDrawer
