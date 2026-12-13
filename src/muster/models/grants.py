@@ -167,7 +167,6 @@ class Finding(Base):
     hop_kind: Mapped[str] = mapped_column(String(40))
     hop_name: Mapped[str] = mapped_column(String(80))
     kind: Mapped[str] = mapped_column(String(20), index=True)
-    severity: Mapped[str] = mapped_column(String(12), index=True)
     status: Mapped[str] = mapped_column(String(12), index=True, default="open")
     age_minutes: Mapped[int] = mapped_column(Integer, default=0)
     assignee: Mapped[str | None] = mapped_column(String(120))
@@ -178,7 +177,6 @@ class Finding(Base):
     last_seen: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
     root_kind: Mapped[str | None] = mapped_column(String(40))
     group_id: Mapped[str | None] = mapped_column(String(32), index=True)
-    computed_severity: Mapped[str | None] = mapped_column(String(12))
     closed_at: Mapped[datetime | None] = mapped_column()
     type_id: Mapped[str | None] = mapped_column(String(60), index=True)
 

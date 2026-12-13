@@ -50,7 +50,6 @@ def test_custom_rego_check_loads_into_catalog_and_evaluates(tmp_path: Path):
 #   id: contractor_in_prod_gcp
 #   kind: type
 #   short: Contractor in prod GCP
-#   severity: high
 #   step: app_state
 #   app: gcp
 #   updated: '2026-12-01'
@@ -82,7 +81,6 @@ deny contains finding if {
     cat = build_catalog({}, custom_dir=tmp_path)
     assert "contractor_in_prod_gcp" in cat
     assert cat["contractor_in_prod_gcp"].source == "custom"
-    assert cat["contractor_in_prod_gcp"].severity == "high"
 
     # 2. Evaluates via regopy and emits ConfigIssue
     engine = RegoEngine((tmp_path,))

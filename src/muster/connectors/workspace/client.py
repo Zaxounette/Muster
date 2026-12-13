@@ -154,9 +154,9 @@ def _wide_oauth_scopes(scopes: list[str]) -> list[str]:
 CLASSIFIED = "Google classifies the group as external (since Q2 2026); adding more external members fails"
 
 
-def google_issue(code: str, subject: str, item: str, severity: str | None = None,
+def google_issue(code: str, subject: str, item: str, *,
                  raw: str | None = None) -> ConfigIssue:
-    return ConfigIssue(code=code, subject=subject, severity=severity, app="workspace", raw=raw, item=item)
+    return ConfigIssue(code=code, subject=subject, app="workspace", raw=raw, item=item)
 
 
 class WorkspaceConnector:
@@ -1005,7 +1005,6 @@ class WorkspaceConnector:
                 "provisioning_admin_broken",
                 self._okta_api_admin,
                 "provisioning admin account is missing or deleted in Workspace",
-                "high",
                 raw=raw_json({"okta_api_admin": self._okta_api_admin, "found": False}),
             )]
         if admin_user.get("archived") or admin_user.get("suspended"):
@@ -1014,7 +1013,6 @@ class WorkspaceConnector:
                 "provisioning_admin_broken",
                 self._okta_api_admin,
                 f"provisioning admin account is {state} in Workspace",
-                "high",
                 raw=raw_json(admin_user),
             )]
         if context.active_emails and self._okta_api_admin not in context.active_emails:
@@ -1022,7 +1020,6 @@ class WorkspaceConnector:
                 "provisioning_admin_broken",
                 self._okta_api_admin,
                 "provisioning admin account is not active in the identity provider",
-                "high",
                 raw=raw_json(admin_user),
             )]
         admins = self.admin_assignments(users)
@@ -1039,7 +1036,6 @@ class WorkspaceConnector:
                 "provisioning_admin_broken",
                 self._okta_api_admin,
                 "provisioning admin account has no admin privilege in Workspace",
-                "high",
                 raw=raw_json({"user": admin_user, "admin_assignments": admins.get(self._okta_api_admin)}),
             )]
         return []
@@ -1779,7 +1775,6 @@ class WorkspaceConnector:
                     issues.append(google_issue(
                         "oauth_token_leaver", email,
                         f"{len(tokens)} active OAuth {'grant' if len(tokens) == 1 else 'grants'} ({names}) on {state_label} account",
-                        "high",
                         raw=raw,
                     ))
                 for tok in tokens:
@@ -1790,7 +1785,6 @@ class WorkspaceConnector:
                         issues.append(google_issue(
                             "oauth_high_privilege_grant", f"{label} ({email})",
                             f"account is {state_label if (is_suspended or is_departed) else 'unmanaged'} · scopes: {short_scopes}",
-                            "high",
                             raw=raw,
                         ))
                     elif not is_suspended and not is_departed:
@@ -1804,7 +1798,6 @@ class WorkspaceConnector:
                             issues.append(google_issue(
                                 "unapproved_wide_oauth_grant", f"{label} ({email})",
                                 f"active user holds unapproved wide OAuth grant · client {client_id or 'unknown'} · scopes: {short_scopes}",
-                                "high",
                                 raw=raw_json({"user": email, "token": tok, "tokens_response": raw}),
                             ))
         if self._reports_token is not None:
@@ -1840,7 +1833,6 @@ class WorkspaceConnector:
                         issues.append(google_issue(
                             "oauth_high_privilege_grant", label,
                             f"{owner_note} · scopes: {short_scopes}",
-                            "high",
                             raw=dwd_raw,
                         ))
         return issues

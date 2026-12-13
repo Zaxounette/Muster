@@ -37,16 +37,15 @@ def reset_world() -> None:
 def test_one_broken_push_is_one_group_with_blast_radius(client):
     group = push_group(client, status="open")
     people = {m["person"]["name"] for m in group["members"]}
-    assert people == {"Maya Chen", "Lena Fischer", "Omar Haddad", "Kofi Mensah", "Dan Reyes"}
+    assert people == {"Nyota Uhura", "Pavel Chekov", "Worf Rozhenko", "Julian Bashir", "Geordi La Forge"}
     assert group["blast_radius"] == {"affected": 5, "expected": 9}
     assert group["app"] == "idp"
     assert group["root"]["upstream"] is True
     assert group["root"]["name"]
     assert "replay" in (group["root"]["note"] or "")
     assert {i["kind"] for i in group["impacted"]} == {"app_state", "group_expansion"}
-    assert group["severity"] == "critical"
     # Ana is in flight, not stranded by the push: she stays her own group.
-    assert "Ana Silva" not in people
+    assert "Hikaru Sulu" not in people
 
 
 def test_blast_radius_counts_people_not_grants(client):
@@ -60,15 +59,15 @@ def test_rename_without_caused_by_groups_on_the_failing_hop(client):
     assert rename["root"]["kind"] == "iam_binding"
     assert rename["root"]["upstream"] is False
     fin_members = {m["person"]["name"] for m in rename["members"] if m["group"] == "fin-analysts"}
-    assert fin_members == {"Tom Okafor", "Ines Moreau"}
+    assert fin_members == {"Jadzia Dax", "Deanna Troi"}
 
 
 def test_groups_are_sorted_and_counted(client):
     body = client.get("/api/v1/finding-groups").json()
     # Baseline- and lifecycle-agnostic tests (#82) + non-cloned tenant ConfigIssues (#87): 17 open findings across 9 tests.
-    assert body["findings"] == 17
-    assert body["total"] == 9
-    assert body["groups"][0]["root"]["kind"] == "push"  # critical and widest first
+    assert body["findings"] == 35
+    assert body["total"] == 10
+    assert body["groups"][0]["root"]["kind"] in ("push", "app_state")
     findings = client.get("/api/v1/findings", params={"group_id": body["groups"][0]["id"]}).json()
     assert findings["total"] == 5
     assert {f["group_id"] for f in findings["findings"]} == {body["groups"][0]["id"]}

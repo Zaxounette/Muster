@@ -6,7 +6,6 @@
 #   id: rule_exclusion_limit
 #   kind: type
 #   short: Rule near exclusion limit
-#   severity: low
 #   step: rule
 #   group: limits
 #   updated: '2026-12-01'
@@ -24,7 +23,6 @@ deny contains finding if {
 		"app": "idp",
 		"subject": concat("", ["rule ", rule.name]),
 		"item": concat("", [format_int(count(rule.excluded), 10), " of ", format_int(input.exclusion_limit, 10), " excluded people"]),
-		"severity": "low",
 		"step_kind": "rule",
 		"raw": {
 			"rule": {

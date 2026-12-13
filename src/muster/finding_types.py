@@ -1,7 +1,7 @@
 """Finding-type catalog (user decision, 2026-11-16; v0.57.0).
 
-A finding type is data: a title, a description, fix steps, a default
-severity and its place in the chain, in general words. The core file holds
+A finding type is data: a title, a description, fix steps, and its place in
+the chain, in general words. The core file holds
 the types any vendor can have; a connector ships a file for the types only
 its vendor has. Connectors give type ids and the affected items, never
 words. Which connectors use a type comes from their declarations.
@@ -14,7 +14,7 @@ import logging
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -27,15 +27,11 @@ from .security import Principal, require_permission, require_write
 from .timeutil import iso_z
 from .wording import idp_title
 
-if TYPE_CHECKING:
-    from .models import AuditEvent
-
 log = logging.getLogger(__name__)
 
 CHECKS_DIR = Path(__file__).with_name("checks")
 CORE_FILE = CHECKS_DIR / "core"
 ACCESS_KINDS_DIR = CHECKS_DIR / "access_kinds"
-SEVERITIES = ("critical", "high", "medium", "low")
 STEPS = ("rule", "idp_profile", "idp_group", "push", "app_state")
 # M9: what a check protects, for Settings > Checks. A catalog may set `group`;
 # else it comes from the step.
@@ -50,7 +46,7 @@ CORE_USES = frozenset({
     "unexplained_member", "admin_role", "duplicate_app_accounts", "duplicate_people", "email_mismatch",
     "placeholder_email", "extra_app_member", "unused_grant", "admin_role_not_read",
     "attribute_missing", "config_not_read", "unprovisioned_account", "rehire_inherited_access",
-    "subaddress_leaver_shadow", "dormant_active_account",
+    "subaddress_leaver_shadow", "dormant_active_account", "ungoverned_group_membership",
 })
 
 
@@ -64,7 +60,6 @@ class FindingType:
     title: str
     description: str
     fix: tuple[str, ...]
-    severity: str | None  # the default; None for an access kind (computed per finding)
     step: str | None
     source: str  # "core" or the plugin id whose file defines it
     updated: str = ""  # the date its words last changed (YYYY-MM-DD)
@@ -75,6 +70,8 @@ class FindingType:
     group: str = ""
     # Optional explicit permanent 6-digit numeric Test ID (1..999999).
     test_id: int | None = None
+    # Whether this check is active by default when no per-tenant CheckSetting exists.
+    default_enabled: bool = True
 
     @property
     def note(self) -> str:
@@ -107,12 +104,10 @@ def _read_rego_entry(path: Path, source: str) -> FindingType:
         ("description", meta.description),
         ("fix", meta.fix),
         ("updated", meta.updated),
-    ) + ((("severity", meta.severity), ("step", meta.step)) if kind == "type" else ())
+    ) + ((("step", meta.step),) if kind == "type" else ())
     missing = [key for key, val in needed if not val]
     if missing:
         raise CatalogError(f"{where} has no {', '.join(missing)}")
-    if kind == "type" and meta.severity not in SEVERITIES:
-        raise CatalogError(f"{where}: severity must be one of {', '.join(SEVERITIES)}")
     if kind == "type" and meta.step not in STEPS:
         raise CatalogError(f"{where}: step must be one of {', '.join(STEPS)}")
     if len(meta.short) > 40:
@@ -127,7 +122,6 @@ def _read_rego_entry(path: Path, source: str) -> FindingType:
         meta.title,
         meta.description,
         meta.fix,
-        meta.severity if kind == "type" else None,
         meta.step if kind == "type" else None,
         source,
         _date(meta.updated, where),
@@ -135,6 +129,7 @@ def _read_rego_entry(path: Path, source: str) -> FindingType:
         meta.short,
         group,
         meta.test_id,
+        meta.default_enabled,
     )
 
 
@@ -174,12 +169,10 @@ def _read(path: Path, source: str) -> dict[str, FindingType]:
             where = f"{path.name}: {type_id}"
             if not isinstance(raw, dict):
                 raise CatalogError(f"{where} must be a mapping")
-            needed = ("title", "description", "fix", "updated") + (("severity", "step") if kind == "type" else ())
+            needed = ("title", "description", "fix", "updated") + (("step",) if kind == "type" else ())
             missing = [key for key in needed if not raw.get(key)]
             if missing:
                 raise CatalogError(f"{where} has no {', '.join(missing)}")
-            if kind == "type" and raw["severity"] not in SEVERITIES:
-                raise CatalogError(f"{where}: severity must be one of {', '.join(SEVERITIES)}")
             if kind == "type" and raw["step"] not in STEPS:
                 raise CatalogError(f"{where}: step must be one of {', '.join(STEPS)}")
             if type_id in out:
@@ -195,7 +188,7 @@ def _read(path: Path, source: str) -> dict[str, FindingType]:
             fix = raw["fix"] if isinstance(raw["fix"], list) else [raw["fix"]]
             out[type_id] = FindingType(
                 type_id, str(raw["title"]).strip(), " ".join(str(raw["description"]).split()),
-                tuple(str(s).strip() for s in fix), raw.get("severity") if kind == "type" else None,
+                tuple(str(s).strip() for s in fix),
                 raw.get("step") if kind == "type" else None, source, _date(raw["updated"], where), kind, short,
                 group)
     return out
@@ -276,7 +269,7 @@ def _row(ftype: FindingType, plugins: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": ftype.id, "kind": ftype.kind, "title": ftype.title,
         "description": ftype.description,
-        "fix": list(ftype.fix), "severity": ftype.severity, "step": ftype.step,
+        "fix": list(ftype.fix), "step": ftype.step,
         "updated": ftype.updated,
         "defined_in": _defined_in(ftype, plugins), "used_by": _who(ftype, plugins),
         "group": ftype.group or None, "short": ftype.short or None,
@@ -298,8 +291,7 @@ def list_finding_types(all: bool = False, _: Principal = Depends(require_permiss
     from .connectors.plugin import discover_plugins
 
     plugins = discover_plugins()
-    types = sorted((t for t in catalog().values() if t.kind == "type"),
-                   key=lambda t: (SEVERITIES.index(t.severity or "low"), t.title))
+    types = sorted((t for t in catalog().values() if t.kind == "type"), key=lambda t: t.title)
     rows = [_row(t, plugins) for t in types]
     shown = rows if all else [r for r in rows if r["used_by"]]
     kinds = [t for t in catalog().values() if t.kind == "access_kind"]
@@ -312,14 +304,18 @@ def list_finding_types(all: bool = False, _: Principal = Depends(require_permiss
 
 
 def disabled_checks(db: Session | None = None) -> set[str]:
-    """M9: the checks this tenant turned off."""
+    """M9: checks disabled for this tenant (explicitly off, or default_enabled=False and not turned on)."""
     from .config import settings
     from .db import get_session_factory
     from .models import CheckSetting
 
+    defaults_off = {t.id for t in catalog().values() if t.kind == "type" and not t.default_enabled}
+
     def read(session: Session) -> set[str]:
-        return set(session.scalars(select(CheckSetting.type_id).where(
-            CheckSetting.tenant == settings.tenant, CheckSetting.enabled.is_(False))))
+        rows = session.scalars(select(CheckSetting).where(CheckSetting.tenant == settings.tenant)).all()
+        explicit_off = {r.type_id for r in rows if not r.enabled}
+        explicit_on = {r.type_id for r in rows if r.enabled}
+        return (defaults_off - explicit_on) | explicit_off
 
     if db is not None:
         return read(db)
@@ -343,7 +339,7 @@ def set_check_enabled(type_id: str, body: CheckSwitch, request: Request, db: Ses
     if ftype is None or ftype.kind != "type":
         raise HTTPException(status_code=404, detail="no such check")
     row = db.get(CheckSetting, (settings.tenant, type_id))
-    before = row.enabled if row else True
+    before = row.enabled if row is not None else ftype.default_enabled
     if row is None:
         row = CheckSetting(tenant=settings.tenant, type_id=type_id)
         db.add(row)
@@ -358,11 +354,9 @@ def set_check_enabled(type_id: str, body: CheckSwitch, request: Request, db: Ses
 def finding_type_detail(type_id: str, db: Session = Depends(get_db),
                         _: Principal = Depends(require_permission("findings:read"))) -> dict[str, Any]:
     """Everything about one type that is not about one finding (v0.59.0)."""
-    from sqlalchemy import select
-
     from .config import settings
     from .connectors.plugin import discover_plugins
-    from .models import AuditEvent, Finding
+    from .models import Finding
 
     ftype = catalog().get(type_id)
     if ftype is None:
@@ -374,39 +368,19 @@ def finding_type_detail(type_id: str, db: Session = Depends(get_db),
     for finding, grant in rows:
         entry = by_group.setdefault(finding.group_id or "", {
             "id": finding.group_id, "group": grant.group_name, "app": grant.app, "affected": 0,
-            "severity": finding.severity,
             "product": "leavers" if grant.lifecycle == "leaver" else "baseline",
         })
         entry["affected"] += 1
-        if SEVERITIES.index(finding.severity) < SEVERITIES.index(entry["severity"]):
-            entry["severity"] = finding.severity
-    history = db.scalars(
-        select(AuditEvent).where(AuditEvent.tenant == settings.tenant,
-                                 AuditEvent.action.in_(("severity.recast", "severity.recast_removed")),
-                                 AuditEvent.target_type == "severity_type", AuditEvent.target_id == type_id)
-        .order_by(AuditEvent.created_at.desc()).limit(20)
-    ).all()
     return {
         **_row(ftype, discover_plugins()),
         # M9: a check that is off says so on its page.
         "enabled": ftype.kind != "type" or type_id not in disabled_checks(db),
         "now": {
             "open_findings": len(rows),
-            "root_causes": sorted(by_group.values(), key=lambda g: (SEVERITIES.index(g["severity"]), -g["affected"]))[:20],
+            "root_causes": sorted(by_group.values(), key=lambda g: (-g["affected"], g["group"] or ""))[:20],
             "root_cause_count": len(by_group),
             "first_seen": iso_z(min(f.first_seen for f, _ in rows)) if rows else None,
             "last_seen": iso_z(max(f.last_seen for f, _ in rows)) if rows else None,
         },
-        "history": [_history(e) for e in history],
+        "history": [],
     }
-
-
-def _history(event: AuditEvent) -> dict[str, Any]:
-    import json as _json
-
-    try:
-        detail = _json.loads(event.detail or "{}") if isinstance(event.detail, str) else (event.detail or {})
-    except ValueError:
-        detail = {}
-    return {"at": iso_z(event.created_at), "actor": event.actor_email, "action": event.action,
-            "from": detail.get("from") or detail.get("was"), "to": detail.get("to"), "reason": detail.get("reason")}

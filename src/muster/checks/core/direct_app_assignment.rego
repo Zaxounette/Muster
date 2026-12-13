@@ -6,7 +6,6 @@
 #   id: direct_app_assignment
 #   kind: type
 #   short: Direct app assignment
-#   severity: medium
 #   step: idp_group
 #   group: rules
 #   updated: '2026-11-28'

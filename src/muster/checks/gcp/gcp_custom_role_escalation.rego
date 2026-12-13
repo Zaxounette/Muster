@@ -7,7 +7,6 @@
 #   id: gcp_custom_role_escalation
 #   kind: type
 #   short: Escalatable custom IAM role
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-29'
 #   fix:
@@ -35,7 +34,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [b.role, " on ", b.scope]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["bound custom role includes ", concat(", ", b.custom_escalation_perms), ", allowing users to escalate past their baseline", b.cond_suffix]),
 		"raw": b.raw,

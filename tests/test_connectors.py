@@ -27,7 +27,7 @@ def test_okta_reads_people_groups_and_push_state():
             return httpx.Response(200, json=[{
                 "id": "u1",
                 "status": "ACTIVE",
-                "profile": {"firstName": "Maya", "lastName": "Chen", "email": "maya@acme.test",
+                "profile": {"firstName": "Nyota", "lastName": "Uhura", "email": "uhura@acme.test",
                             "department": "Eng", "jobLevel": "L4", "region": "us"},
             }])
         if path == "/api/v1/groups":
@@ -48,7 +48,7 @@ def test_okta_reads_people_groups_and_push_state():
     okta = OktaConnector("https://acme.okta.test", "token", "app1", client=client_for(handler))
     people = okta.people()
     assert [p.id for p in people] == ["u1"]
-    assert people[0].name == "Maya Chen"
+    assert people[0].name == "Nyota Uhura"
     assert people[0].status == "active"
     assert people[0].attributes["jobLevel"] == "L4"
     assert people[0].privilege == "Super Administrator"
@@ -176,7 +176,7 @@ def _slack_plugin(handler, **kwargs) -> SlackPlugin:
 
 
 def _person() -> Person:
-    return Person("u-maya", "Maya Chen", "maya@acme.test", "active", {})
+    return Person("u-uhura", "Nyota Uhura", "maya@acme.test", "active", {})
 
 
 def test_slack_plugin_degrades_to_seat_verification_without_scim():

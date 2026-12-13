@@ -6,7 +6,6 @@
 #   id: rule_cascade
 #   kind: type
 #   short: Rule depends on a rule
-#   severity: low
 #   step: rule
 #   updated: '2026-11-30'
 #   fix:

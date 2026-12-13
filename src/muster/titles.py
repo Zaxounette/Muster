@@ -49,7 +49,7 @@ def _count_label(count: int, users: bool) -> str:
 def issue_title(*, issue: str, kind: str, root_kind: str, root_name: str, app: str, group: str,
                 short: str | None, members: list[tuple[str, str, str | None]],
                 impacted: list[str] | None = None, baseline_id: str = "",
-                description: str | None = None) -> tuple[str, str]:
+                description: str | None = None, scenario: str = "active") -> tuple[str, str]:
     """(title, line). Generic, resource-free, count-free title and descriptor."""
     del group, members
     if kind == "connector_stale":
@@ -72,6 +72,11 @@ def issue_title(*, issue: str, kind: str, root_kind: str, root_name: str, app: s
         tool = tool_name(app)
         return ("Account not removed",
                 f"No baseline gives this account. Remove it in {tool}.")
+    if scenario == "leaver":
+        tool = tool_name(app)
+        if kind in ("retained_access", "stale_access", "stuck", "transient"):
+            return "Access not removed", f"{tool} still grants access after offboarding."
+        return "Leaver offboarding access", f"Cannot verify offboarding removal in {tool}."
     what = _break_what(kind, root_kind, root_name, app)
     line = f"{root_name} fails in {tool_name(app)}."
     if impacted:

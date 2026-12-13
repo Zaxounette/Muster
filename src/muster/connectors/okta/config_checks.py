@@ -116,9 +116,9 @@ def _okta_refusal(response: httpx.Response, path: str) -> str:
     return f"GET {path}: HTTP {response.status_code}" + (f" ({summary})" if summary else "")
 
 
-def okta_issue(code: str, subject: str, item: str, severity: str | None = None, *, step_kind: str | None = None,
+def okta_issue(code: str, subject: str, item: str, *, step_kind: str | None = None,
                people: tuple[str, ...] = (), raw: str | None = None) -> ConfigIssue:
-    return ConfigIssue(code=code, subject=subject, severity=severity, step_kind=step_kind, people=people,
+    return ConfigIssue(code=code, subject=subject, step_kind=step_kind, people=people,
                        raw=raw, item=item)
 
 

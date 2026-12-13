@@ -23,7 +23,13 @@ _CEL_KEYWORDS = frozenset({
 _CEL_MACROS = frozenset({"all", "exists", "exists_one", "filter", "map"})
 
 _TOP_KEYS = frozenset({
-    "tenant", "sla_minutes", "leaver_sla_minutes", "mover_overlap_minutes", "baselines", "personas",
+    "tenant",
+    "sla_minutes",
+    "leaver_sla_minutes",
+    "mover_overlap_minutes",
+    "connector_grace_minutes",
+    "baselines",
+    "personas",
 })
 _BASELINE_KEYS = frozenset({"id", "when", "grant"})
 _GRANT_KEYS = frozenset({
@@ -68,14 +74,16 @@ class Spec:
     leaver_sla: int | None = None
     # Minutes a mover's old access may overlap with the new before it is stuck.
     mover_overlap: int | None = None
+    # Optional per-connector grace period overrides in minutes (>= 0).
+    connector_grace_minutes: dict[str, int] = field(default_factory=dict)
 
     @property
     def leaver_sla_minutes(self) -> int:
-        return self.leaver_sla or self.sla_minutes
+        return self.leaver_sla if self.leaver_sla is not None else self.sla_minutes
 
     @property
     def mover_overlap_minutes(self) -> int:
-        return self.mover_overlap or self.sla_minutes
+        return self.mover_overlap if self.mover_overlap is not None else self.sla_minutes
 
 
 def load_spec(path: str | Path) -> Spec:
@@ -104,14 +112,25 @@ def parse_spec(data: dict[str, Any]) -> Spec:
     if not isinstance(tenant, str) or not tenant:
         raise SpecError("tenant is required")
     sla = data.get("sla_minutes", 60)
-    if isinstance(sla, bool) or not isinstance(sla, int) or sla <= 0:
-        raise SpecError("sla_minutes must be a positive integer")
+    if isinstance(sla, bool) or not isinstance(sla, int) or sla < 0:
+        raise SpecError("sla_minutes must be a non-negative integer")
     leaver_sla = data.get("leaver_sla_minutes")
-    if leaver_sla is not None and (isinstance(leaver_sla, bool) or not isinstance(leaver_sla, int) or leaver_sla <= 0):
-        raise SpecError("leaver_sla_minutes must be a positive integer")
+    if leaver_sla is not None and (isinstance(leaver_sla, bool) or not isinstance(leaver_sla, int) or leaver_sla < 0):
+        raise SpecError("leaver_sla_minutes must be a non-negative integer")
     overlap = data.get("mover_overlap_minutes")
-    if overlap is not None and (isinstance(overlap, bool) or not isinstance(overlap, int) or overlap <= 0):
-        raise SpecError("mover_overlap_minutes must be a positive integer")
+    if overlap is not None and (isinstance(overlap, bool) or not isinstance(overlap, int) or overlap < 0):
+        raise SpecError("mover_overlap_minutes must be a non-negative integer")
+    raw_conn_grace = data.get("connector_grace_minutes")
+    connector_grace: dict[str, int] = {}
+    if raw_conn_grace is not None:
+        if not isinstance(raw_conn_grace, dict):
+            raise SpecError("connector_grace_minutes must be a mapping")
+        for k, v in raw_conn_grace.items():
+            if not isinstance(k, str) or not k.strip():
+                raise SpecError("connector_grace_minutes keys must be non-empty strings")
+            if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                raise SpecError(f"connector_grace_minutes[{k!r}] must be a non-negative integer")
+            connector_grace[k.strip().lower()] = v
 
     baselines: list[Baseline] = []
     seen_ids: set[str] = set()
@@ -171,8 +190,57 @@ def parse_spec(data: dict[str, Any]) -> Spec:
 
     if not baselines:
         raise SpecError("spec has no baselines")
-    return Spec(tenant=tenant, sla_minutes=sla, baselines=tuple(baselines), raw=data,
-                leaver_sla=leaver_sla, mover_overlap=overlap)
+    return Spec(
+        tenant=tenant,
+        sla_minutes=sla,
+        baselines=tuple(baselines),
+        raw=data,
+        leaver_sla=leaver_sla,
+        mover_overlap=overlap,
+        connector_grace_minutes=connector_grace,
+    )
+
+
+def spec_to_dict(spec: Spec) -> dict[str, Any]:
+    """Serialize a Spec back into its canonical YAML-compatible mapping."""
+    out: dict[str, Any] = {
+        "tenant": spec.tenant,
+        "sla_minutes": spec.sla_minutes,
+    }
+    if spec.leaver_sla is not None:
+        out["leaver_sla_minutes"] = spec.leaver_sla
+    if spec.mover_overlap is not None:
+        out["mover_overlap_minutes"] = spec.mover_overlap
+    if spec.connector_grace_minutes:
+        out["connector_grace_minutes"] = dict(sorted(spec.connector_grace_minutes.items()))
+    baselines_out: list[dict[str, Any]] = []
+    for b in spec.baselines:
+        grants_out: list[dict[str, Any]] = []
+        for g in b.grants:
+            entry: dict[str, Any] = {"app": g.app, "group": g.group}
+            if g.path != "auto":
+                entry["path"] = g.path
+            if g.binding is not None:
+                entry["binding"] = g.binding
+            if g.scope is not None:
+                entry["scope"] = g.scope
+            if g.role is not None:
+                entry["role"] = g.role
+            if g.pool is not None:
+                entry["pool"] = g.pool
+            if g.principal_group is not None:
+                entry["principal_group"] = g.principal_group
+            if g.expected_ou is not None:
+                entry["expected_ou"] = g.expected_ou
+            grants_out.append(entry)
+        baselines_out.append({"id": b.id, "when": b.when, "grant": grants_out})
+    out["baselines"] = baselines_out
+    return out
+
+
+def spec_to_yaml(spec: Spec) -> str:
+    """Serialize a Spec into canonical YAML."""
+    return yaml.safe_dump(spec_to_dict(spec), sort_keys=False)
 
 
 # #38: a `when` is one line of conditions; 2000 characters is the API limit too.

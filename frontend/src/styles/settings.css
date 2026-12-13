@@ -447,3 +447,247 @@ td.bad-text {
 .tokens-note { margin: 0; }
 .tokens-row-actions { display: inline-flex; gap: 6px; }
 
+/* Grace Period Settings — Option 2A Split Inspector ----------------------- */
+
+.gp-page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.gp-inspector {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: 480px;
+}
+
+@media (max-width: 900px) {
+  .gp-inspector {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gp-nav {
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (max-width: 900px) {
+  .gp-nav {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+.gp-group-label {
+  padding: 0 10px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: var(--space-1);
+}
+
+.gp-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.gp-item:hover {
+  background: var(--neutral-bg);
+  color: var(--ink);
+}
+
+.gp-item.active {
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-weight: 600;
+}
+
+.gp-item.active .tag {
+  background: var(--panel);
+  color: var(--brand-ink);
+  border-color: var(--brand-line);
+}
+
+.gp-item .tool-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gp-item .tool-cell span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gp-pane {
+  padding: 22px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.gp-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 6px;
+}
+
+.gp-tile {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--brand-ink);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.gp-pane-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.gp-pane-desc {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-base);
+  max-width: 620px;
+}
+
+.gp-section-label {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: var(--space-2);
+}
+
+.gp-policy-card {
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+}
+
+.gp-readonly-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.gp-duration-val {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.gp-threshold-wrap {
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.gp-threshold-track {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+}
+
+.gp-bar-pending {
+  height: 8px;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+  background: var(--cause-line);
+  transition: width 0.18s ease;
+}
+
+.gp-bar-fail {
+  height: 8px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--drift);
+  opacity: 0.35;
+  flex: 1;
+}
+
+.gp-bar-fail-full {
+  border-radius: var(--radius-pill);
+}
+
+.gp-threshold-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+}
+
+.gp-threshold-caption {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.gp-threshold-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.gp-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.gp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.gp-dot-warn {
+  background: var(--warn);
+}
+
+.gp-dot-bad {
+  background: var(--drift);
+}
+
+.gp-tests-card {
+  box-shadow: none;
+}
+

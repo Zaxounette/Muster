@@ -137,7 +137,6 @@ def overview(
         else_=Finding.status,
     )
     status_counts: Counter[str] = Counter()
-    severity_counts: Counter[str] = Counter()
     open_groups: set[str] = set()
     cycles = tuple(lifecycle) if lifecycle is not None else None
 
@@ -149,16 +148,14 @@ def overview(
         if cycles is not None:
             base_where.append(cycle_col.in_(cycles))
         agg_rows = db.execute(
-            select(eff_status, Finding.severity, func.count())
+            select(eff_status, func.count())
             .select_from(Finding)
             .join(join_model, join_model.id == fk_col)
             .where(*base_where)
-            .group_by(eff_status, Finding.severity)
+            .group_by(eff_status)
         ).all()
-        for st, sev, cnt in agg_rows:
+        for st, cnt in agg_rows:
             status_counts[st] += cnt
-            if st == "open":
-                severity_counts[sev] += cnt
         group_rows = db.execute(
             select(Finding.group_id, Finding.id)
             .select_from(Finding)
@@ -195,7 +192,6 @@ def overview(
                 k: status_counts.get(k, 0)
                 for k in ("open", "acknowledged", "muted", "accepted")
             },
-            "by_severity": {k: severity_counts.get(k, 0) for k in ("critical", "high", "medium", "low")},
         },
         # Plan-gated steps: reported, never counted as findings.
         "coverage_gaps": _gap_counts(db),
@@ -325,8 +321,8 @@ def list_grants(
         if g.result == "drifted" and g.phase == "stuck":
             age = open_ages.get(g.id)
             if age is not None:
-                sla = sla_minutes_for(g.lifecycle, spec)
-                overdue = max(0, age - sla) if sla else age
+                sla = sla_minutes_for(g.lifecycle, spec, app=g.app)
+                overdue = max(0, age - sla) if sla is not None else age
         item["overdue_minutes"] = overdue
         grants_out.append(item)
     return {
@@ -371,21 +367,20 @@ def get_grant(
     # The top of the drawer (design critique, Next 7): one sentence, the SLA,
     # and the open finding the footer acts on.
     triage = phase_of(grant)
-    data["sla_minutes"] = sla_minutes_for(grant.lifecycle, get_spec(db)) if triage != "no_sla" else None
+    data["sla_minutes"] = sla_minutes_for(grant.lifecycle, get_spec(db), app=grant.app) if triage != "no_sla" else None
     now = utcnow()
     findings = db.scalars(
         select(Finding).where(Finding.grant_id == grant.id, Finding.status != "closed")
     ).all()
     finding = min(
         findings,
-        key=lambda f: ({"critical": 0, "high": 1, "medium": 2, "low": 3}.get(f.severity, 9), -(f.age_minutes or 0)),
+        key=lambda f: (-(f.age_minutes or 0), f.id),
         default=None,
     )
     data["finding"] = None if finding is None else {
         "id": finding.id,
         "group_id": finding.group_id or f"f-{finding.id}",
         "status": _effective_status(finding, now),
-        "severity": finding.severity,
         "assignee": finding.assignee,
         "note": finding.note,
         "age_minutes": finding.age_minutes,
@@ -416,11 +411,10 @@ def get_risk(
     })
     now = utcnow()
     findings = db.scalars(select(Finding).where(Finding.risk_id == risk.id, Finding.status != "closed")).all()
-    finding = min(findings, key=lambda f: ({"critical": 0, "high": 1, "medium": 2, "low": 3}.get(f.severity, 9),
-                                           -(f.age_minutes or 0)), default=None)
+    finding = min(findings, key=lambda f: (-(f.age_minutes or 0), f.id), default=None)
     data["finding"] = None if finding is None else {
         "id": finding.id, "group_id": finding.group_id or f"f-{finding.id}",
-        "status": _effective_status(finding, now), "severity": finding.severity, "assignee": finding.assignee,
+        "status": _effective_status(finding, now), "assignee": finding.assignee,
         "note": finding.note, "age_minutes": finding.age_minutes, "root_kind": finding.root_kind or finding.hop_kind,
     }
     from .finding_types import get as finding_type
@@ -434,7 +428,6 @@ def get_risk(
 def list_findings(
     db: Session = Depends(get_db),
     status: str = "open",
-    severity: str | None = None,
     kind: str | None = None,
     app: str | None = None,
     group_id: str | None = None,
@@ -491,21 +484,15 @@ def list_findings(
             (finding, grant) for finding, grant in findings
             if _effective_status(finding, now) == status
         ]
-    # Filter counts (design critique, Next 11): before the severity and app
-    # filters, so each option shows how many it would list.
+    # Filter counts (design critique, Next 11): before the app filter,
+    # so each option shows how many it would list.
     counts = {
-        "severity": dict(Counter(f.severity for f, _ in findings)),
         "app": dict(Counter(g.app for _, g in findings)),
     }
-    if severity:
-        findings = [(f, g) for f, g in findings if f.severity == severity]
     if app:
         findings = [(f, g) for f, g in findings if g.app == app]
     findings.sort(
-        key=lambda pair: (
-            {"critical": 0, "high": 1, "medium": 2, "low": 3}.get(pair[0].severity, 9),
-            -pair[0].age_minutes,
-        )
+        key=lambda pair: (-pair[0].age_minutes, pair[1].person_name)
     )
     total = len(findings)
     page = findings[offset:offset + limit] if limit is not None else findings[offset:]
@@ -679,16 +666,42 @@ def run_reconcile(
     request: Request,
     db: Session = Depends(get_db),
     scope: str = Query("full", pattern="^(fast|medium|full)$"),
+    from_inventory: bool = Query(False),
+    app: str | None = Query(None),
+    person_id: str | None = Query(None),
     principal: Principal = Depends(require_write("reconcile:run")),
 ) -> dict[str, Any]:
     try:
-        from .connector_store import world_for
+        from .inventory_db import evaluate_from_inventory, sync_world_to_inventory
 
-        world = world_for(db)
-        if world is None:
-            raise HTTPException(status_code=409,
-                                detail="No integration is set up. Add one in Settings > Integrations.")
-        summary = reconcile(db, get_spec(db), world, scope=scope)
+        spec = get_spec(db)
+        if from_inventory:
+            summary = evaluate_from_inventory(db, spec, scope=scope)
+        elif app is not None or person_id is not None:
+            from .connector_store import world_for
+
+            world = world_for(db)
+            if world is None:
+                raise HTTPException(status_code=409,
+                                    detail="No integration is set up. Add one in Settings > Integrations.")
+            sync_world_to_inventory(
+                db,
+                spec,
+                world,
+                scope=scope,
+                apps={app} if app else None,
+                person_ids={person_id} if person_id else None,
+            )
+            db.commit()
+            summary = evaluate_from_inventory(db, spec, scope=scope)
+        else:
+            from .connector_store import world_for
+
+            world = world_for(db)
+            if world is None:
+                raise HTTPException(status_code=409,
+                                    detail="No integration is set up. Add one in Settings > Integrations.")
+            summary = reconcile(db, spec, world, scope=scope)
     except Exception:
         db.rollback()
         raise
@@ -707,6 +720,9 @@ def run_reconcile(
             "status": summary.status,
             "grants": summary.grants,
             "open_findings": summary.open_findings,
+            "from_inventory": from_inventory,
+            "app": app,
+            "person_id": person_id,
         },
         request=request,
     )

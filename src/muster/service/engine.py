@@ -30,6 +30,7 @@ from ..evaluate import (
 from ..gaps import GapRecorder
 from ..history import HistoryRecorder
 from ..history import prune as prune_history
+from ..inventory_db import InventoryDbWorld, sync_world_to_inventory
 from ..leavers import collect_leavers, collect_movers
 from ..models import (
     ACCESS_LIFECYCLES,
@@ -65,7 +66,6 @@ from .helpers import (
     finding_id,
     kind_for,
     root_group_id,
-    severity_for,
 )
 
 log = logging.getLogger("muster.service")
@@ -210,6 +210,21 @@ def _reconcile_locked(
             ) or None
         results = evaluate(spec, world, apps=apps, usage_days=settings.usage_days, skip_targets=skip_targets)
         now = utcnow()
+        if not isinstance(world, InventoryDbWorld):
+            try:
+                with session.begin_nested():
+                    sync_world_to_inventory(
+                        session,
+                        spec,
+                        world,
+                        scope=scope,
+                        apps=apps,
+                        skip_targets=skip_targets,
+                        sync_run_id=run_id,
+                        now=now,
+                    )
+            except Exception:
+                log.exception("inventory db sync failed")
         try:
             results = apply_push_failures(results, active_push_failures(session, spec.tenant, now),
                                           active_person_push_failures(session, spec.tenant, now))
@@ -248,6 +263,7 @@ def _reconcile_locked(
                 join_issues,
                 privilege_unread_issues,
                 rehire_inherited_access_issues,
+                ungoverned_group_membership_issues,
                 unprovisioned_issues,
             )
 
@@ -270,6 +286,11 @@ def _reconcile_locked(
                     "rehire_inherited_access_issues",
                     lambda: rehire_inherited_access_issues(session, spec.tenant, spec),
                     ("rehire_inherited_access",),
+                ),
+                (
+                    "ungoverned_group_membership_issues",
+                    lambda: ungoverned_group_membership_issues(session, spec.tenant, spec),
+                    ("ungoverned_group_membership",),
                 ),
                 ("privilege_unread_issues", lambda: privilege_unread_issues(world), ("admin_role_not_read",)),
                 ("config_unread_issues", lambda: config_unread_issues(unread), ("config_not_read",)),
@@ -471,24 +492,16 @@ def _reconcile_locked(
                 finding.root_kind = culprit.caused_by or culprit.kind
                 finding.group_id = root_group_id(spec.tenant, result, finding.root_kind)
                 finding.kind = kind_for(result.region, phase, culprit)
-                finding.severity = severity_for(result.region, phase, culprit)
                 if leaver and culprit.status in ("drift", "warn"):
                     finding.kind = "retained_access"
-                    finding.severity = "critical" if phase == "stuck" else "high"
                 if result.lifecycle == "unmanaged":
                     finding.kind = "unmanaged_account"
-                    finding.severity = "medium"
                 if result.lifecycle == UNEXPLAINED:
                     finding.kind = "unexplained_member"
-                    finding.severity = "medium"
                 if result.lifecycle == CONFIG:
                     finding.kind = "directory_config"
-                if result.severity:
-                    finding.severity = result.severity
                 if mover and culprit.status in ("drift", "warn"):
                     finding.kind = "stale_access"
-                    finding.severity = "high" if phase == "stuck" else "medium"
-                finding.computed_severity = finding.severity
                 finding.type_id = (result.type_key.rsplit("|", 1)[-1] if result.type_key and result.lifecycle == CONFIG
                                    else "unexplained_member" if result.lifecycle == UNEXPLAINED else finding.kind)
                 finding.age_minutes = age
@@ -570,8 +583,16 @@ def _reconcile_locked(
         try:
             from ..groups.detail import record_run_evidence_snapshots
 
+            observed_by_app = world.observed_at_by_app() if isinstance(world, InventoryDbWorld) else None
             with session.begin_nested():
-                record_run_evidence_snapshots(session, spec, run_id, scope, run.finished_at)
+                record_run_evidence_snapshots(
+                    session,
+                    spec,
+                    run_id,
+                    scope,
+                    run.finished_at,
+                    observed_at_by_app=observed_by_app,
+                )
         except Exception:
             log.exception("run evidence snapshot failed")
 

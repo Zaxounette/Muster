@@ -6,7 +6,6 @@
 #   id: slack_guest_no_expiration
 #   kind: type
 #   short: Guest with no expiration
-#   severity: medium
 #   step: app_state
 #   updated: '2026-12-01'
 #   fix:

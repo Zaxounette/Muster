@@ -67,9 +67,9 @@ def test_266_hmac_key_leaver_and_aged_flags_and_skips_fresh_sa() -> None:
     gcp = GcpConnector(lambda: "tok", client=httpx.Client(transport=httpx.MockTransport(handler)))
     plugin = GcpPlugin(gcp, groups=None, expansion=None, organization="", asset_connector=gcp)  # type: ignore[arg-type]
     issues = [i for i in plugin.config_issues(_ctx("active@acme.test")) if i.code == "gcp_hmac_key_leaver_or_aged"]
-    assert [(i.subject, i.severity) for i in issues] == [
-        ("svc@prod-app.iam.gserviceaccount.com · prod-app", "high"),
-        ("leaver@acme.test · prod-app", "high"),
+    assert [i.subject for i in issues] == [
+        "svc@prod-app.iam.gserviceaccount.com · prod-app",
+        "leaver@acme.test · prod-app",
     ]
     assert json.loads(issues[0].raw or "{}")["accessId"] == "GOOG-AGED"
     assert get_type("gcp_hmac_key_leaver_or_aged").short == "Aged or leaver GCS HMAC key"

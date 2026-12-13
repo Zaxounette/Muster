@@ -6,7 +6,6 @@
 #   id: rule_invalid
 #   kind: type
 #   short: Invalid rule
-#   severity: high
 #   step: rule
 #   updated: '2026-11-30'
 #   fix:

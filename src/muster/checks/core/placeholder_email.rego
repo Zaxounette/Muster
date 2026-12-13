@@ -6,7 +6,6 @@
 #   id: placeholder_email
 #   kind: type
 #   short: Placeholder email
-#   severity: medium
 #   step: idp_profile
 #   updated: '2026-11-30'
 #   fix:

@@ -47,7 +47,6 @@ def test_leaver_subaddress_shadow_account_flagged_with_raw(session) -> None:
     assert len(issues) == 1
     issue = issues[0]
     assert issue.app == "slack"
-    assert issue.severity == "high"
     assert issue.subject == "slack account alice+slack@acme.test"
     assert "deprovisioned" in issue.item and "alice@acme.test" in issue.item
     payload = json.loads(issue.raw or "{}")
@@ -73,19 +72,18 @@ def test_active_duplicate_subaddress_shadow_seat_flagged(session) -> None:
 
     issues = [i for _, i in join_issues(session, TENANT) if i.code == "subaddress_leaver_shadow"]
     assert len(issues) == 1
-    assert issues[0].severity == "medium"
     assert "shadow +tag seat" in issues[0].item
     assert "bob@acme.test" in issues[0].item
 
 
 def test_normal_non_subaddressed_accounts_are_clean(session) -> None:
     session.add(DirectoryAccount(
-        id="idp:maya", tenant=TENANT, source="okta", app="idp", external_id="u-maya",
-        email="maya@acme.test", name="Maya Chen", status="active",
+        id="idp:maya", tenant=TENANT, source="okta", app="idp", external_id="u-uhura",
+        email="maya@acme.test", name="Nyota Uhura", status="active",
     ))
     session.add(DirectoryAccount(
         id="slack:maya", tenant=TENANT, source="slack", app="slack", external_id="U-MAYA",
-        email="maya@acme.test", name="Maya Chen", status="active",
+        email="maya@acme.test", name="Nyota Uhura", status="active",
     ))
     session.commit()
 

@@ -125,7 +125,6 @@ def _finding_to_config_issue(meta: RegoCheckMeta, item: dict[str, Any]) -> Confi
         people = (str(item["user_id"]),)
     else:
         people = ()
-    severity = str(item["severity"]).strip() if item.get("severity") else None
     raw_val = item.get("raw")
     if isinstance(raw_val, dict):
         raw = json.dumps(raw_val, sort_keys=True)
@@ -138,7 +137,6 @@ def _finding_to_config_issue(meta: RegoCheckMeta, item: dict[str, Any]) -> Confi
     return ConfigIssue(
         code=meta.id,
         subject=subject[:160],
-        severity=severity,
         step_kind=step_kind,
         app=app,
         item=detail[:200],

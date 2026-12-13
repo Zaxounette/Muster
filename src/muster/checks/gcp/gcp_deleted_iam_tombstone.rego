@@ -6,7 +6,6 @@
 #   id: gcp_deleted_iam_tombstone
 #   kind: type
 #   short: Deleted IAM tombstone
-#   severity: low
 #   step: app_state
 #   updated: '2026-11-28'
 #   fix:

@@ -6,7 +6,6 @@
 #   id: waived_leaver_excess_access
 #   kind: type
 #   short: Waived leaver excess access
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'

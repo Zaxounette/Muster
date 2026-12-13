@@ -7,8 +7,8 @@ test('a fresh install shows Setup in the sidebar, disables Retest all, and leads
   await page.goto('/')
   await expect(page).toHaveURL(/\/tests$/)
 
-  // Conditional Setup nav item shows progress while required setup steps are open.
-  const setupLink = page.getByRole('link', { name: /^Setup\s*\d of 3/ })
+  // Conditional Finish setup progress card shows while required setup steps are open.
+  const setupLink = page.getByRole('link', { name: /Finish setup/ })
   await expect(setupLink).toBeVisible()
 
   // Run reconcile is off, and says why. The API refuses with the same hint.
@@ -19,19 +19,19 @@ test('a fresh install shows Setup in the sidebar, disables Retest all, and leads
   expect(pass.status()).toBe(409)
   expect(await pass.text()).toContain('Settings > Integrations')
 
-  // Opening Setup shows the setup checklist.
+  // Opening Setup shows the 3-card summary strip and setup checklist.
   await setupLink.click()
   await expect(page).toHaveURL(/\/setup$/)
-  await expect(page.getByText('0 of 3 required steps done · 0 of 1 optional')).toBeVisible()
+  await expect(page.getByLabel('Setup summary').getByText('0 of 3')).toBeVisible()
   await expect(page.getByRole('heading', { name: /Connect at least one identity provider/ })).toBeVisible()
   // The choices come from the plugins, not the core.
   await expect(page.getByRole('button', { name: 'Connect Okta' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'After step 1' })).toBeDisabled()
   await expectEnglishTimes(page)
 
+  // Clicking Connect Okta opens ConnectorDrawer inline on /setup.
   await page.getByRole('button', { name: 'Connect Okta' }).click()
-  await expect(page.getByRole('heading', { name: 'Integrations' }).first()).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Available', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog')).toBeVisible()
 })
 
 test('empty lists say the cause, and the baselines can be confirmed', async ({ page }) => {
@@ -43,6 +43,6 @@ test('empty lists say the cause, and the baselines can be confirmed', async ({ p
   const before = await (await page.request.get('/api/v1/setup')).json()
   const reqDoneBefore = before.steps.filter((s: { necessary: boolean; done: boolean }) => s.necessary && s.done).length
   await page.getByRole('button', { name: 'Mark as reviewed' }).click()
-  await expect(page.getByText(`${reqDoneBefore + 1} of 3 required steps done`)).toBeVisible()
+  await expect(page.getByLabel('Setup summary').getByText(`${reqDoneBefore + 1} of 3`)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Mark as reviewed' })).toHaveCount(0)
 })

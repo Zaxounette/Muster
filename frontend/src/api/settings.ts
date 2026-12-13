@@ -12,6 +12,7 @@ import type {
   ConnectorSaveResult,
   ConnectorsResponse,
   DiscoverBaselinesResponse,
+  GracePeriodsResponse,
   LiveSpec,
   PublishResult,
   SetupState,
@@ -45,6 +46,8 @@ export const settingsApi = {
   specSource: () => request<{ path: string; yaml: string }>('/spec/source'),
 
   specLive: () => request<LiveSpec>('/spec'),
+
+  gracePeriods: (signal?: AbortSignal) => request<GracePeriodsResponse>('/grace-periods', { signal }),
 
   baselines: () => request<BaselinesResponse>('/baselines'),
   discoverBaselines: (minConfidence?: number, minCohortSize?: number) => {

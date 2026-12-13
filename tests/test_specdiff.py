@@ -34,7 +34,7 @@ def test_narrower_rule_reports_losses_as_a_high_risk():
                             'department == "Support" && jobLevel == "L2"')
     result = diff(proposed)
     assert result["summary"]["losses"] == 5 and result["summary"]["people_losing"] == 5
-    assert {row["person"]["name"] for row in result["losses"]} >= {"Maya Chen", "Ana Silva"}
+    assert {row["person"]["name"] for row in result["losses"]} >= {"Nyota Uhura", "Hikaru Sulu"}
     removal = next(r for r in result["risks"] if r["code"] == "removal")
     assert removal["level"] == "high" and "5 people lose" in removal["message"]
     support = next(b for b in result["baselines"] if b["id"] == "support-l1")
@@ -62,7 +62,7 @@ def test_new_grant_flags_plan_gaps_and_empty_groups():
         gap_requirements={"slack": ["Slack Business+ or Enterprise Grid, with an opt-in SCIM token"]},
     )
     result = diff(proposed, context)
-    assert {row["person"]["name"] for row in result["gains"]} >= {"Dan Reyes", "Hana Sato"}
+    assert {row["person"]["name"] for row in result["gains"]} >= {"Geordi La Forge", "B'Elanna Torres"}
     assert {"coverage_gap", "empty_group"} <= codes(result)
     gap = next(r for r in result["risks"] if r["code"] == "coverage_gap")
     assert gap["level"] == "low" and "Business+" in gap["message"]

@@ -183,5 +183,5 @@ def test_identity_join_recognizes_workspace_aliases(tmp_path) -> None:
 def test_demo_data_world_and_catalog_include_orphaned_api_token() -> None:
     ft = get_type("orphaned_api_token")
     assert ft is not None and ft.title and ft.fix
-    codes = {i.code for i in DemoDataWorld(leavers=True).config_issues(_ctx("maya.chen@acme.test"))}
+    codes = {i.code for i in DemoDataWorld(leavers=True).config_issues(_ctx("nyota.uhura@acme.test"))}
     assert "orphaned_api_token" in codes

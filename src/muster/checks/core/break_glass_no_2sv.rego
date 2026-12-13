@@ -6,7 +6,6 @@
 #   id: break_glass_no_2sv
 #   kind: type
 #   short: Super admin without 2SV
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'
@@ -23,7 +22,6 @@ deny contains finding if {
 	finding := {
 		"subject": u.email,
 		"item": "Workspace Super Admin has 2-step verification off",
-		"severity": "high",
 		"app": "workspace",
 		"raw": u.raw,
 	}

@@ -6,7 +6,6 @@
 #   id: group_who_can_add
 #   kind: type
 #   short: Members added past push
-#   severity: medium
 #   step: app_state
 #   group: rules
 #   updated: '2026-11-30'
@@ -16,9 +15,6 @@ package muster.checks.group_who_can_add
 
 import rego.v1
 
-_sev(g) := "high" if {
-	g.in_cloud == true
-} else := null
 
 _who_add(moderate, add) := "anyone in the group" if {
 	moderate == "ALL_MEMBERS"
@@ -38,7 +34,6 @@ deny contains finding if {
 	finding := {
 		"subject": g.key,
 		"item": concat("", [who_add, " can add members outside the push", g.bound]),
-		"severity": _sev(g),
 		"app": "workspace",
 		"raw": g.settings,
 	}

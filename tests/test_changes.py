@@ -19,9 +19,9 @@ from muster.db import get_session_factory
 from muster.models import ChangeEventRow, Watermark, utcnow
 from muster.service import reconcile
 
-MAYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:support-l1:workspace:auto:app-support-l1:u-maya"
-PRIYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:sales-emea:slack:auto:sales-emea:u-priya"
-HANA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:workspace:auto:eng-platform:u-hana"
+MAYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:support-l1:workspace:auto:app-support-l1:u-uhura"
+PRIYA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:sales-emea:slack:auto:sales-emea:u-kira"
+HANA = "7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:workspace:auto:eng-platform:u-torres"
 
 OKTA_ITEM = {
     "uuid": "7f0c1a2b-1111-2222-3333-444455556666",
@@ -31,7 +31,7 @@ OKTA_ITEM = {
     "actor": {"alternateId": "okta-admin@acme.test", "displayName": "okta-admin"},
     "outcome": {"result": "SUCCESS"},
     "target": [
-        {"type": "User", "alternateId": "maya.chen@acme.test"},
+        {"type": "User", "alternateId": "nyota.uhura@acme.test"},
         {"type": "UserGroup", "displayName": "app-support-l1"},
     ],
 }
@@ -61,7 +61,7 @@ def seeded() -> None:
 def test_okta_event_parsing_keeps_targets_and_exact_json():
     event = _okta_event(OKTA_ITEM)
     assert event.action == "group.user_membership.remove"
-    assert event.groups == ("app-support-l1",) and event.people == ("maya.chen@acme.test",)
+    assert event.groups == ("app-support-l1",) and event.people == ("nyota.uhura@acme.test",)
     assert event.occurred_at == datetime(2026, 11, 13, 9, 58)
     assert json.loads(event.raw)["uuid"] == OKTA_ITEM["uuid"]
 
@@ -90,14 +90,14 @@ def test_workspace_activity_parsing_keeps_group_and_user_events():
         "actor": {"email": "admin@acme.test"},
         "events": [
             {"name": "REMOVE_GROUP_MEMBER", "parameters": [
-                {"name": "USER_EMAIL", "value": "rafael.duarte@acme.test"},
+                {"name": "USER_EMAIL", "value": "miles.obrien@acme.test"},
                 {"name": "GROUP_EMAIL", "value": "eng-platform@acme.test"}]},
             {"name": "CHANGE_APPLICATION_SETTING", "parameters": [{"name": "SETTING_NAME", "value": "x"}]},
         ],
     }
     events = _workspace_events(activity)
     assert [e.action for e in events] == ["REMOVE_GROUP_MEMBER"]
-    assert events[0].people == ("rafael.duarte@acme.test",) and events[0].actor == "admin@acme.test"
+    assert events[0].people == ("miles.obrien@acme.test",) and events[0].actor == "admin@acme.test"
 
 
 class _Source:
@@ -143,13 +143,13 @@ def test_ingestion_stores_once_and_keeps_watermark_on_failure(clean_changes):
 
 
 def test_matching_rules():
-    row = ChangeEventRow(groups=json.dumps(["app-support-l1"]), people=json.dumps(["maya.chen@acme.test"]))
-    assert touches(row, "app-support-l1", "maya.chen@acme.test")
-    assert not touches(row, "app-support-l1", "ana.silva@acme.test")  # someone else's membership
+    row = ChangeEventRow(groups=json.dumps(["app-support-l1"]), people=json.dumps(["nyota.uhura@acme.test"]))
+    assert touches(row, "app-support-l1", "nyota.uhura@acme.test")
+    assert not touches(row, "app-support-l1", "hikaru.sulu@acme.test")  # someone else's membership
     group_only = ChangeEventRow(groups=json.dumps(["emea-oncall@acme.test"]), people="[]")
-    assert touches(group_only, "emea-oncall", "dan.reyes@acme.test")
-    person_only = ChangeEventRow(groups="[]", people=json.dumps(["rafael.duarte@acme.test"]))
-    assert touches(person_only, "eng-platform", "rafael.duarte@acme.test")
+    assert touches(group_only, "emea-oncall", "geordi.laforge@acme.test")
+    person_only = ChangeEventRow(groups="[]", people=json.dumps(["miles.obrien@acme.test"]))
+    assert touches(person_only, "eng-platform", "miles.obrien@acme.test")
 
 
 def test_grant_shows_raw_responses_and_the_likely_cause(client, clean_changes):

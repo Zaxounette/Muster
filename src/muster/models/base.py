@@ -32,53 +32,58 @@ def phase_of(grant: Grant | Risk) -> str:
     return "no_sla"
 
 
-# Per-tool and per-endpoint minimum SLA floors (minutes), bounded by vendor API
-# eventual consistency + 2x Muster poll interval (scheduler.py: fast=5m, medium=15m, full=60m).
-TOOL_MIN_SLA_MINUTES: dict[str, int] = {
-    "idp": 10,
-    "slack": 15,
-    "github": 15,
-    "workspace": 20,
-    "aws": 30,
-    "gcp": 45,
+# Per-tool and per-endpoint minimum grace-window floors (minutes).
+# Concept preserved; values reset to None ("Unknown") pending empirical
+# re-calibration against the 3-tier sync model (fast=2m, medium=15m, full=6h).
+TOOL_MIN_SLA_MINUTES: dict[str, int | None] = {
+    "idp": None,
+    "slack": None,
+    "github": None,
+    "workspace": None,
+    "aws": None,
+    "gcp": None,
 }
 
-STEP_MIN_SLA_MINUTES: dict[str, int] = {
-    "idp_profile": 10,
-    "idp_group": 10,
-    "rule": 10,
-    "push": 15,
-    "scim": 15,
-    "app_state": 15,
-    "app_presence": 15,
-    "usergroup": 15,
-    "group_expansion": 20,
-    "iam_binding": 45,
-    "federation": 45,
-    "federation_config": 45,
-    "unused_grant": 120,
+STEP_MIN_SLA_MINUTES: dict[str, int | None] = {
+    "idp_profile": None,
+    "idp_group": None,
+    "rule": None,
+    "push": None,
+    "scim": None,
+    "app_state": None,
+    "app_presence": None,
+    "usergroup": None,
+    "group_expansion": None,
+    "iam_binding": None,
+    "federation": None,
+    "federation_config": None,
+    "unused_grant": None,
 }
 
 
-def sla_floor_for(app: str = "", step: str = "", type_id: str = "") -> int:
-    """Minimum verifiable SLA floor (minutes) for a tool and endpoint/step."""
-    tool_floor = TOOL_MIN_SLA_MINUTES.get(app.lower(), 15 if app else 0)
-    step_floor = max(
-        STEP_MIN_SLA_MINUTES.get(step, 0),
-        STEP_MIN_SLA_MINUTES.get(type_id, 0),
-    )
+def sla_floor_for(app: str = "", step: str = "", type_id: str = "") -> int | None:
+    """Minimum verifiable grace-window floor (minutes) for a tool and step, or None if uncalibrated."""
+    candidates: list[int] = []
+    tool_val = TOOL_MIN_SLA_MINUTES.get(app.lower()) if app else None
+    if tool_val is not None and tool_val > 0:
+        candidates.append(tool_val)
+    for key in (step, type_id):
+        step_val = STEP_MIN_SLA_MINUTES.get(key)
+        if step_val is not None and step_val > 0:
+            candidates.append(step_val)
     try:
         from ..connectors.plugin import discover_plugins
 
         for p_spec in discover_plugins().values():
             if app in p_spec.apps or (app == "idp" and "directory" in p_spec.provides):
-                tool_floor = max(tool_floor, int(p_spec.min_sla_minutes or 0))
-                if step in p_spec.step_min_sla_minutes:
-                    step_floor = max(step_floor, int(p_spec.step_min_sla_minutes[step]))
+                if p_spec.min_sla_minutes and int(p_spec.min_sla_minutes) > 0:
+                    candidates.append(int(p_spec.min_sla_minutes))
+                if step in p_spec.step_min_sla_minutes and int(p_spec.step_min_sla_minutes[step]) > 0:
+                    candidates.append(int(p_spec.step_min_sla_minutes[step]))
     except Exception:
         # Plugin discovery is best-effort when computing static defaults outside an app context.
-        return max(tool_floor, step_floor)
-    return max(tool_floor, step_floor)
+        return max(candidates) if candidates else None
+    return max(candidates) if candidates else None
 
 
 def sla_minutes_for(
@@ -89,17 +94,18 @@ def sla_minutes_for(
     step: str = "",
     type_id: str = "",
 ) -> int | None:
-    """Effective SLA window (minutes) for a lifecycle, bounded by tool/step minimum floor."""
+    """Effective grace window (minutes) for a lifecycle, bounded by tool/step minimum floor when calibrated."""
+    conn_grace = spec.connector_grace_minutes.get(app.lower()) if app else None
     if lifecycle == "leaver":
-        base = spec.leaver_sla_minutes
+        base = max(spec.leaver_sla_minutes, conn_grace) if conn_grace is not None else spec.leaver_sla_minutes
     elif lifecycle == "mover":
         base = spec.mover_overlap_minutes
     elif lifecycle == "active":
-        base = spec.sla_minutes
+        base = conn_grace if conn_grace is not None else spec.sla_minutes
     else:
         return None
     floor = sla_floor_for(app=app, step=step, type_id=type_id)
-    return max(base, floor)
+    return max(base, floor) if floor is not None else base
 
 
 NO_BASELINE = "no-baseline"

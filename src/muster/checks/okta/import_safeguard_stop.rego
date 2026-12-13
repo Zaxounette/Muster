@@ -6,7 +6,6 @@
 #   id: import_safeguard_stop
 #   kind: type
 #   short: Import stopped
-#   severity: high
 #   step: idp_profile
 #   updated: '2026-11-30'
 #   fix:

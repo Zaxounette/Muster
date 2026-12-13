@@ -6,7 +6,6 @@
 #   id: oauth_high_privilege_grant
 #   kind: type
 #   short: Wide OAuth or DWD grant
-#   severity: high
 #   step: app_state
 #   group: apps
 #   updated: '2026-11-28'

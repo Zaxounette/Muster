@@ -1,40 +1,46 @@
-import { useCallback, useEffect, useState } from 'react'
-import {
-  Meter,
-  MeterIndicator,
-  MeterLabel,
-  MeterTrack,
-  MeterValue,
-} from '@ui-sdk/react/meter'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Input, InputClear, InputGroup } from '@ui-sdk/react/input'
 import { api, errorMessage } from '../api'
 import { useCapabilities } from '../capabilitiesContext'
-import { formatRelative } from '../format'
+import { connectorTests, isAttentionConnector, proven } from '../connectors'
+import { formatRelative, searchKey } from '../format'
 import { appLabel } from '../labels'
 import { toolForApp } from '../tools'
+import type { Connector, ConnectorsResponse } from '../types'
+import { ConnectorLogo, ConnectorStatusPill } from './ConnectorBits'
+import { ConnectorDrawer } from './ConnectorDrawer'
+import { CoverageGaps } from './CoverageGaps'
+import { EmptyState } from './EmptyState'
+import { ToolIcon } from './ToolIcon'
 
 function isDirectoryConnector(c: Connector): boolean {
   return Boolean(c.provides_directory ?? c.provides.includes('directory'))
 }
-import type { Connector, ConnectorsResponse } from '../types'
-import { proven } from '../connectors'
-import { ConnectorLogo, ConnectorStatusPill } from './ConnectorBits'
-import { ConnectorDrawer } from './ConnectorDrawer'
-import { CoverageGaps } from './CoverageGaps'
-import { ToolIcon } from './ToolIcon'
+
+type ConnectedFilter = 'all' | 'healthy' | 'attention'
 
 interface ConnectorsPanelProps {
   version: number
   onNotify: (kind: 'ok' | 'error', text: string) => void
+  onMutated?: () => void
 }
 
-export function ConnectorsPanel({ version, onNotify }: ConnectorsPanelProps) {
+export function ConnectorsPanel({ version, onNotify, onMutated }: ConnectorsPanelProps) {
   const { hasFeature } = useCapabilities()
   const [data, setData] = useState<ConnectorsResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [testing, setTesting] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [drawerTestsOpen, setDrawerTestsOpen] = useState(false)
+  const [filter, setFilter] = useState<ConnectedFilter>('all')
+  const [q, setQ] = useState('')
   const [reload, setReload] = useState(0)
+
+  const openDrawer = useCallback((id: string, testsOpen = false) => {
+    setSelected(id)
+    setDrawerTestsOpen(testsOpen)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -75,14 +81,33 @@ export function ConnectorsPanel({ version, onNotify }: ConnectorsPanelProps) {
           `${updated.label}: test read ${label === 'ok' ? 'passed' : label}`,
         )
         setReload((n) => n + 1)
+        onMutated?.()
       } catch (err) {
         onNotify('error', errorMessage(err))
       } finally {
         setTesting(null)
       }
     },
-    [onNotify],
+    [onNotify, onMutated],
   )
+
+  const enabled = useMemo(() => (data?.connectors ?? []).filter((c) => c.enabled), [data])
+  const available = useMemo(() => (data?.connectors ?? []).filter((c) => !c.enabled), [data])
+  const attentionList = useMemo(() => enabled.filter(isAttentionConnector), [enabled])
+  const healthyCount = useMemo(() => enabled.filter((c) => c.status === 'healthy').length, [enabled])
+
+  const shownConnected = useMemo(() => {
+    const needle = searchKey(q.trim())
+    return enabled.filter((c) => {
+      if (filter === 'healthy' && c.status !== 'healthy') return false
+      if (filter === 'attention' && !isAttentionConnector(c)) return false
+      if (!needle) return true
+      return (
+        searchKey(c.label).includes(needle) ||
+        c.apps.some((a) => searchKey(appLabel(a)).includes(needle))
+      )
+    })
+  }, [enabled, filter, q])
 
   if (error && !data) {
     return (
@@ -96,48 +121,211 @@ export function ConnectorsPanel({ version, onNotify }: ConnectorsPanelProps) {
   }
   if (!data) return loading ? <div className="panel-state">Loading integrations…</div> : null
 
-  const enabled = data.connectors.filter((c) => c.enabled)
-  const available = data.connectors.filter((c) => !c.enabled)
   const multiIdp = hasFeature('multi_idp')
   const activeIdp = !multiIdp ? (enabled.find(isDirectoryConnector) ?? null) : null
   const blockedIdpFor = (c: Connector) =>
     activeIdp && isDirectoryConnector(c) && activeIdp.id !== c.id
       ? { id: activeIdp.id, label: activeIdp.label }
       : null
-  const attention =
-    (data.summary.degraded ?? 0) + (data.summary.error ?? 0) + (data.summary.misconfigured ?? 0)
+  const attention = attentionList.length
+  const firstAttention = attentionList[0] ?? null
   const selectedConnector = data.connectors.find((c) => c.id === selected) ?? null
-
-  const enabledConnectors = data.connectors.filter((c) => c.enabled)
-  const untested = enabledConnectors.filter((c) => c.last_test === null).length
 
   return (
     <div className="connectors">
-      {(attention > 0 || untested > 0) && (
-        <p className="summary-line" role="status">
-          {attention > 0 && <strong>{attention === 1 ? '1 integration needs attention' : `${attention} integrations need attention`}</strong>}
-          {attention > 0 && untested > 0 && ' · '}
-          {untested > 0 && `${untested} not tested yet`}
-        </p>
+      {attention > 0 && firstAttention && (
+        <div className="attn-callout" role="status">
+          <div className="attn-callout-body">
+            <div className="attn-callout-title">
+              {attention === 1
+                ? '1 integration needs attention'
+                : `${attention} integrations need attention`}
+            </div>
+            <div className="attn-callout-sub">
+              {firstAttention.label}: {firstAttention.status_reason}
+            </div>
+          </div>
+          <div className="attn-callout-actions">
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => setFilter((cur) => (cur === 'attention' ? 'all' : 'attention'))}
+            >
+              {filter === 'attention' ? 'Show all connected' : 'Filter to errors'}
+            </button>
+            <button
+              type="button"
+              className="btn small primary"
+              onClick={() => openDrawer(firstAttention.id, false)}
+            >
+              Reconnect {firstAttention.label}
+            </button>
+          </div>
+        </div>
       )}
 
-      <section className="section">
-        <div className="section-head">
-          <h2>Connected</h2>
-          <p>What each integration can prove now, and when it last read data.</p>
+      <section className="card conn-connected-card" aria-label="Connected integrations">
+        <div className="card-head">
+          <h2 className="card-title">Connected</h2>
+          <span className="card-sub">Operational health across active integrations.</span>
+          <span className="count">{shownConnected.length}</span>
         </div>
-        <div className="connector-grid">
-          {enabled.map((connector) => (
-            <ConnectorCard
-              key={connector.id}
-              connector={connector}
-              canTest={data.can_test}
-              testing={testing === connector.id}
-              onTest={() => void runTest(connector.id)}
-              onOpen={() => setSelected(connector.id)}
+
+        <div className="toolbar">
+          <div role="group" aria-label="Filter connected integrations" className="filter-group">
+            <button
+              type="button"
+              className={`conn-filter-pill${filter === 'all' ? ' active' : ''}`}
+              onClick={() => setFilter('all')}
+            >
+              All ({enabled.length})
+            </button>
+            <button
+              type="button"
+              className={`conn-filter-pill${filter === 'healthy' ? ' active' : ''}`}
+              onClick={() => setFilter('healthy')}
+            >
+              Healthy ({healthyCount})
+            </button>
+            <button
+              type="button"
+              className={`conn-filter-pill${filter === 'attention' ? ' active' : ''}`}
+              onClick={() => setFilter('attention')}
+            >
+              Needs attention ({attention})
+            </button>
+          </div>
+
+          <InputGroup className="field grow search-field">
+            <span aria-hidden="true">⌕</span>
+            <Input
+              type="search"
+              aria-label="Search connected integrations"
+              placeholder="Search connected integrations…"
+              value={q}
+              onValueChange={(value) => setQ(value)}
             />
-          ))}
+            {q && (
+              <InputClear className="search-clear" aria-label="Clear search" onClick={() => setQ('')}>
+                ×
+              </InputClear>
+            )}
+          </InputGroup>
         </div>
+
+        {shownConnected.length === 0 ? (
+          <EmptyState
+            filtered={
+              enabled.length === 0
+                ? 'No integrations are connected yet. Select Connect on an available integration below.'
+                : 'No connected integrations match these filters.'
+            }
+          />
+        ) : (
+          <div className="table-wrap">
+            <table className="table conn-table">
+              <thead>
+                <tr>
+                  <th>Integration</th>
+                  <th>Capabilities proven</th>
+                  <th>Tests</th>
+                  <th>Last sync</th>
+                  <th>Status</th>
+                  <th className="align-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shownConnected.map((connector) => {
+                  const { ok, total } = proven(connector)
+                  const pct = total > 0 ? Math.round((100 * ok) / total) : 0
+                  const isErr = isAttentionConnector(connector)
+                  const tests = connectorTests(connector)
+                  const lastSync = connector.health?.last_success_at
+                    ? formatRelative(connector.health.last_success_at)
+                    : '—'
+                  const nextPoll = connector.schedule?.next_poll_at
+                    ? ` · next ${formatRelative(connector.schedule.next_poll_at)}`
+                    : ''
+
+                  return (
+                    <tr key={connector.id}>
+                      <td>
+                        <button
+                          type="button"
+                          className="conn-name-btn"
+                          onClick={() => openDrawer(connector.id, false)}
+                        >
+                          <span className="tool-cell">
+                            <ConnectorLogo connector={connector} size={18} />
+                            <span className="row-title">{connector.label}</span>
+                          </span>
+                        </button>
+                      </td>
+                      <td>
+                        {total > 0 ? (
+                          <div className="mini-meter-wrap">
+                            <div className="mini-meter" aria-hidden="true">
+                              <div
+                                className={`mini-meter-fill${isErr ? ' bad' : ''}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className={`mini-meter-text${isErr ? ' bad' : ''}`}>
+                              {ok} of {total}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
+                      <td>
+                        {tests.length > 0 ? (
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={() => openDrawer(connector.id, true)}
+                          >
+                            {tests.length} {tests.length === 1 ? 'test' : 'tests'}
+                          </button>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
+                      <td className="conn-sync-cell">
+                        {lastSync}
+                        {nextPoll}
+                      </td>
+                      <td>
+                        <ConnectorStatusPill status={connector.status} />
+                      </td>
+                      <td className="align-right">
+                        <span className="conn-row-actions">
+                          {data.can_test && (
+                            <button
+                              type="button"
+                              className="btn small ghost"
+                              onClick={() => void runTest(connector.id)}
+                              disabled={testing === connector.id}
+                            >
+                              {testing === connector.id ? 'Testing…' : 'Test read'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn small"
+                            onClick={() => openDrawer(connector.id, false)}
+                          >
+                            {isErr ? 'Reconnect' : 'Manage'}
+                          </button>
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       {available.length > 0 && (
@@ -154,14 +342,12 @@ export function ConnectorsPanel({ version, onNotify }: ConnectorsPanelProps) {
           </div>
           <div className="connector-grid">
             {available.map((connector) => (
-              <ConnectorCard
+              <AvailableConnectorCard
                 key={connector.id}
                 connector={connector}
-                canTest={false}
-                testing={false}
                 blockedByIdp={blockedIdpFor(connector)}
-                onTest={() => undefined}
-                onOpen={() => setSelected(connector.id)}
+                onOpen={() => openDrawer(connector.id, false)}
+                onOpenTests={() => openDrawer(connector.id, true)}
               />
             ))}
           </div>
@@ -177,11 +363,15 @@ export function ConnectorsPanel({ version, onNotify }: ConnectorsPanelProps) {
         canTest={data.can_test}
         testing={testing !== null && testing === selected}
         onTest={(id) => void runTest(id)}
-        onClose={() => setSelected(null)}
+        onClose={() => {
+          setSelected(null)
+          setDrawerTestsOpen(false)
+        }}
         canWrite={data.can_write}
         keyConfigured={data.secret_key_configured}
         fileRefsEnabled={data.file_refs_enabled}
         blockedByIdp={selectedConnector ? blockedIdpFor(selectedConnector) : null}
+        initialTestsOpen={drawerTestsOpen}
         onSaved={(updated, text) => {
           setData((current) =>
             current
@@ -190,6 +380,7 @@ export function ConnectorsPanel({ version, onNotify }: ConnectorsPanelProps) {
           )
           onNotify('ok', text)
           setReload((n) => n + 1)
+          onMutated?.()
         }}
         onError={(text) => onNotify('error', text)}
       />
@@ -197,21 +388,23 @@ export function ConnectorsPanel({ version, onNotify }: ConnectorsPanelProps) {
   )
 }
 
-interface ConnectorCardProps {
+interface AvailableConnectorCardProps {
   connector: Connector
-  canTest: boolean
-  testing: boolean
   blockedByIdp?: { id: string; label: string } | null
-  onTest: () => void
   onOpen: () => void
+  onOpenTests: () => void
 }
 
-function ConnectorCard({ connector, canTest, testing, blockedByIdp, onTest, onOpen }: ConnectorCardProps) {
-  const { ok, total } = proven(connector)
+function AvailableConnectorCard({
+  connector,
+  blockedByIdp,
+  onOpen,
+  onOpenTests,
+}: AvailableConnectorCardProps) {
   const missing = connector.settings.filter((s) => s.required && !s.configured)
-  const health = connector.health
+  const tests = connectorTests(connector)
   return (
-    <article className={`connector-card ${connector.enabled ? '' : 'muted-card'}`}>
+    <article className="connector-card muted-card">
       <header className="connector-card-head">
         <span className="connector-logo">
           <ConnectorLogo connector={connector} />
@@ -235,89 +428,39 @@ function ConnectorCard({ connector, canTest, testing, blockedByIdp, onTest, onOp
             {connector.source === 'entry_point' && <span>· third-party</span>}
           </span>
         </div>
-        <ConnectorStatusPill status={connector.status} />
+        {tests.length > 0 && (
+          <button
+            type="button"
+            className="pill brand conn-unlocks-pill"
+            onClick={onOpenTests}
+          >
+            Unlocks {tests.length} {tests.length === 1 ? 'test' : 'tests'}
+          </button>
+        )}
       </header>
 
       <p className="connector-desc">{connector.description}</p>
 
-      {connector.enabled ? (
-        <>
-          <dl className="connector-facts">
-            <div>
-              <dt>Last good read</dt>
-              <dd>{health?.last_success_at ? formatRelative(health.last_success_at) : '—'}</dd>
-            </div>
-            <div>
-              <dt>Last pass</dt>
-              <dd>
-                {health?.last_pass_at
-                  ? `${health.last_pass_ok} ok${health.last_pass_errors ? ` · ${health.last_pass_errors} failed` : ''}`
-                  : '—'}
-              </dd>
-            </div>
-            <div>
-              <dt>Next poll</dt>
-              <dd>
-                {connector.schedule?.next_poll_at
-                  ? formatRelative(connector.schedule.next_poll_at)
-                  : connector.schedule?.scheduler_enabled === false
-                    ? 'Scheduler off'
-                    : '—'}
-              </dd>
-            </div>
-          </dl>
-
-          {total > 0 && (
-            <Meter
-              className="meter"
-              value={ok}
-              max={total}
-              format={(value: number) => `${value} of ${total}`}
-            >
-              <div className="meter-head">
-                <MeterLabel className="meter-label">
-                  Capabilities proven{connector.last_test === null ? ' · not tested yet' : ''}
-                </MeterLabel>
-                <MeterValue className="meter-value" />
-              </div>
-              <MeterTrack className="meter-track">
-                <MeterIndicator className="meter-indicator" />
-              </MeterTrack>
-            </Meter>
-          )}
-          {connector.last_test === null && (
-            <p className="hint">Run a test read to verify each capability.</p>
-          )}
-        </>
-      ) : (
-        <>
-          <p className="hint">
-            {missing.length > 0
-              ? `Requires ${missing.map((s) => s.label ?? s.name).join(', ')}. Select Connect to configure.`
-              : 'Configured, not yet active. Select Connect to enable.'}
-          </p>
-          {blockedByIdp && (
-            <p className="hint">
-              Muster Team required for multiple IdPs — disable {blockedByIdp.label} to switch.
-            </p>
-          )}
-        </>
+      <p className="hint">
+        {missing.length > 0
+          ? `Requires ${missing.map((s) => s.label ?? s.name).join(', ')}. Select Connect to configure.`
+          : 'Configured, not yet active. Select Connect to enable.'}
+      </p>
+      {blockedByIdp && (
+        <p className="hint">
+          Muster Team required for multiple IdPs — disable {blockedByIdp.label} to switch.
+        </p>
       )}
 
       <footer className="connector-actions">
         <button
           type="button"
-          className={connector.enabled ? 'btn small ghost' : 'btn small primary'}
+          className="btn small primary"
           onClick={onOpen}
-          aria-label={connector.enabled ? undefined : `Connect ${connector.label}`}
+          aria-label={`Connect ${connector.label}`}
         >
-          {connector.enabled ? 'Details' : 'Connect'}
+          Connect
         </button>
-        {connector.enabled && canTest && (
-          <button type="button" className="btn small" onClick={onTest} disabled={testing}>
-            {testing ? 'Test in progress…' : 'Test read'}
-          </button>
-        )}
       </footer>
     </article>
   )

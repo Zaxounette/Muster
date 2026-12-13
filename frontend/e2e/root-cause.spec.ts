@@ -12,20 +12,21 @@ test('a root cause row opens its page: what happened, the fix, the people', asyn
   await expect(page).toHaveURL(/\/tests\/rc\/\d{3}(-\d{3})?$/)
 
   await expect(page.getByRole('heading', { name: 'Push failed' })).toBeVisible()
-  // M4: one H1 (the issue), one card: what happened (3 sentences at most), one fix list.
+  // M4 + Section 3.3/3.4: one H1, plain-text description below H1, attention bar + How to fix drawer.
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
-  await expect(page.getByRole('heading', { name: 'What happened', exact: true })).toBeVisible()
-  const card = page.locator('.rcp-issue')
-  await expect(card.locator('.rcp-summary')).toContainText(/failed to push this group|did not push this group/)
-  await expect(card.locator('.rcp-summary')).not.toContainText('healthy since')
-  // The steps for this issue come from the plugin; the core adds the last step. One list, 5 at most.
-  const fix = card.locator('.rcp-fix ol li')
-  await expect(fix.first()).toContainText('Push Groups')
-  await expect(fix.last()).toHaveText(/Select Retest now, or wait for the next sync/)
-  expect(await fix.count()).toBeLessThanOrEqual(5)
-  await expect(page.locator('.rcp-fix')).toHaveCount(1)
-  // #84: Observed state / raw payloads moved to Evidence tab, and overarching console button removed from header.
-  await expect(card.locator('details.rcp-evidence-box')).toHaveCount(0)
+  await expect(page.locator('.rcp-subtitle')).toBeVisible()
+  await expect(page.locator('.results-attn-head')).toBeVisible()
+
+  // Open the How to fix drawer and verify real remediation steps.
+  await page.getByRole('button', { name: /How to fix/ }).click()
+  const fixDrawer = page.getByRole('dialog')
+  await expect(fixDrawer).toBeVisible()
+  const fixSteps = fixDrawer.locator('.fix-step')
+  await expect(fixSteps.first()).toContainText('Push Groups')
+  await expect(fixSteps.last()).toHaveText(/Select Retest now, or wait for the next sync/)
+  expect(await fixSteps.count()).toBeLessThanOrEqual(5)
+  await page.keyboard.press('Escape')
+  await expect(fixDrawer).toHaveCount(0)
   await expect(page.locator('.rcp-rail')).toHaveCount(0)
 
   // People: a row opens the grant drawer; the page stays.

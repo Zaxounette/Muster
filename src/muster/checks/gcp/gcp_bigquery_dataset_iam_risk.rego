@@ -7,7 +7,6 @@
 #   id: gcp_bigquery_dataset_iam_risk
 #   kind: type
 #   short: BigQuery dataset ACL risk
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-29'
 #   fix:
@@ -33,7 +32,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [e.special, " · ", e.ds_name]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", [e.special, " has ", e.role, " on BigQuery dataset ", e.ds_name]),
 		"raw": e.raw,
@@ -46,7 +44,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", ["user:", e.user_email, " · ", e.ds_name]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["direct user ", e.user_email, " (", _user_note(e.user_email), ") has ", e.role, " on BigQuery dataset ", e.ds_name]),
 		"raw": e.raw,
@@ -62,7 +59,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [m_email, " via ", e.group_email, " · ", e.ds_name]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["path ", path, " (", e.role, "): member is not active in IdP"]),
 		"raw": object.union(e.raw, {"path": path}),

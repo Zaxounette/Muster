@@ -6,7 +6,6 @@
 #   id: import_failed
 #   kind: type
 #   short: Import failed
-#   severity: high
 #   step: idp_profile
 #   updated: '2026-11-30'
 #   fix:

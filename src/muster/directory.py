@@ -28,7 +28,17 @@ from .config import settings
 from .connectors.base import Person, World
 from .db import get_db
 from .evaluate import GrantResult, HopResult, LeaverInput
-from .models import ACCESS_LIFECYCLES, NO_BASELINE, DirectoryAccount, Finding, Grant, Risk, Watermark, utcnow
+from .models import (
+    ACCESS_LIFECYCLES,
+    NO_BASELINE,
+    DirectoryAccount,
+    Finding,
+    Grant,
+    Risk,
+    Watermark,
+    sla_minutes_for,
+    utcnow,
+)
 from .redaction import redact
 from .redaction import redact as redact_full
 from .security import Principal, require_permission
@@ -45,7 +55,6 @@ router = APIRouter(prefix="/api/v1", tags=["directory"])
 IDP = "idp"
 ACTIVE = "active"
 ACCOUNT = "account"
-SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
 # -- refresh ------------------------------------------------------------------------
@@ -187,12 +196,13 @@ def account_exit_results(session: Session, spec: Spec, leavers: list[LeaverInput
                     raw=row.raw,
                 ),
             )
+            leaver_sla = sla_minutes_for("leaver", spec, app=row.app)
             results.append(GrantResult(
                 id=f"{spec.tenant}:{ACCOUNT}:{row.app}:{person.id}", baseline_id=NO_BASELINE,
                 person_id=person.id, person_name=person.name, person_email=person.email,
                 app=row.app, group=ACCOUNT, chain=f"{row.app} account",
                 result="drifted" if active else "conformant",
-                phase=("transient" if age < spec.leaver_sla_minutes else "stuck") if active else None,
+                phase=("transient" if (leaver_sla is not None and age < leaver_sla) else "stuck") if active else None,
                 region=None, verification="app_presence", expected="removed",
                 actual="access remains" if active else "removed", age_minutes=age,
                 hops=hops, lifecycle="leaver",
@@ -231,15 +241,12 @@ def unmanaged_results(session: Session, spec: Spec, now: datetime,
             HopResult("app_presence", f"{row.app.title()} account", "ok",
                       f"account {row.external_id} is active", _read_at(row), raw=row.raw),
         ]
-        severity: str | None = None
         if callable(creator_fn) and row.email:
             creator = creator_fn(row.app, row.email)
             if creator is not None:
                 kind, detail, _when, ev_raw = creator
                 if kind in ("okta", "person"):
                     hops.append(HopResult("evidence", "Created by", "ok", detail, "audit log", raw=ev_raw))
-                    if kind == "person":
-                        severity = "high"
                 elif kind == "missing":
                     hops.append(HopResult("evidence", "Created by", "unk", detail, "audit log",
                                           proof_limit="usage_not_observed"))
@@ -252,7 +259,7 @@ def unmanaged_results(session: Session, spec: Spec, now: datetime,
             person_email=row.email, app=row.app, group=ACCOUNT, chain=f"{row.app} account",
             result="drifted", phase=None, region=None, verification="app_presence",
             expected=f"known to {the_idp()}", actual=f"not in {the_idp()}", age_minutes=0,
-            hops=tuple(hops), lifecycle="unmanaged", severity=severity,
+            hops=tuple(hops), lifecycle="unmanaged",
         ))
     return results
 
@@ -278,7 +285,7 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
             "key": key, "name": "", "email": "", "person_id": None, "idp_status": None,
             "accounts": [], "rows": [], "lifecycles": set(), "grants": 0,
             "findings": {
-                "open": 0, "worst": None, "baseline": 0, "leavers": 0,
+                "open": 0, "baseline": 0, "leavers": 0,
                 "lifecycle_past_sla": 0, "lifecycle_inside_sla": 0, "risks": 0,
             },
         })
@@ -328,7 +335,7 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
     from .subjects import finding_rows
 
     open_rows = finding_rows(db, tenant, Finding.status == "open")
-    for finding, grant in open_rows:
+    for _finding, grant in open_rows:
         if not_a_person(grant):
             continue
         item = entry(key_for(grant.person_id, grant.person_email))
@@ -342,8 +349,6 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
                 counts["lifecycle_inside_sla"] += 1
         else:
             counts["risks"] += 1
-        if counts["worst"] is None or SEVERITY_RANK.get(finding.severity, 9) < SEVERITY_RANK.get(counts["worst"], 9):
-            counts["worst"] = finding.severity
 
     for item in people.values():
         apps = [a for a in item["accounts"] if a["app"] != IDP]
@@ -359,6 +364,9 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
         item["lifecycle"] = _lifecycle(item.pop("lifecycles"))
         item["flags"] = flags
         item["account_mark"] = None
+        if not item["person_id"] and item["accounts"]:
+            first_acc = item["accounts"][0]
+            item["person_id"] = f"acct:{first_acc['app']}:{first_acc['external_id']}"[:80]
         item["name"] = item["name"] or item["email"] or item["key"]
         # Where "Open findings" goes: Leavers Watch only when all of the
         # person's open findings are there.
@@ -367,7 +375,11 @@ def _merge(db: Session) -> tuple[dict[str, dict[str, Any]], list[DirectoryAccoun
 
 
 def _public(item: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in item.items() if k != "rows"}
+    from .person_page import person_summary_fields
+
+    base = {k: v for k, v in item.items() if k != "rows"}
+    base.update(person_summary_fields(item.get("rows", [])))
+    return base
 
 
 def _people_sort_key(p: dict[str, Any]) -> tuple[int, str]:
@@ -412,22 +424,40 @@ def list_people(db: Session = Depends(get_db),
 
 
 @router.get("/people/detail")
-def person_detail(key: str = Query(..., min_length=1, max_length=400), db: Session = Depends(get_db),
-                  _: Principal = Depends(require_permission("findings:read"))) -> dict[str, Any]:
+def person_detail(
+    key: str | None = Query(None, min_length=1, max_length=400),
+    person_id: str | None = Query(None, min_length=1, max_length=200),
+    db: Session = Depends(get_db),
+    _: Principal = Depends(require_permission("findings:read")),
+) -> dict[str, Any]:
     """One person: the attributes and the groups or teams each tool reads."""
+    if not key and not person_id:
+        raise HTTPException(status_code=422, detail="key or person_id is required")
     people, _rows = _merge(db)
-    item = people.get(key)
+    item: dict[str, Any] | None = None
+    if person_id:
+        item = next((p for p in people.values() if p.get("person_id") == person_id), None)
+        if item is None:
+            item = people.get(person_id)
+    if item is None and key:
+        item = people.get(key)
+        if item is None:
+            item = next((p for p in people.values() if p.get("person_id") == key), None)
     if item is None:
         raise HTTPException(status_code=404, detail="person not found")
     tools = []
-    for row in sorted(item["rows"], key=lambda r: (r.app != IDP, r.app)):
+    for row in sorted(item["rows"], key=lambda r: (r.app != IDP, r.app, r.external_id)):
         tools.append({
             "app": row.app, "source": row.source, "external_id": row.external_id,
             "status": row.status, "last_seen": iso_z(row.last_seen),
+            "privilege": row.privilege.strip() if row.privilege else None,
             "attributes": [{"name": n, "value": v} for n, v in json.loads(row.attributes or "[]")],
             "groups": None if row.groups is None else json.loads(row.groups),
             **({"source_idp": row.source_idp} if row.source_idp else {}),
         })
     # M8 (P5): expected access with its arrival, and open risks, above the accounts.
-    from .person_page import person_story
-    return {**_public(item), "tools": tools, **person_story(db, item.get("person_id"))}
+    from .person_page import build_person_profile, person_story
+
+    story = person_story(db, item.get("person_id"))
+    profile = build_person_profile(item["rows"], story.get("risks"))
+    return {**_public(item), "tools": tools, "profile": profile, **story}

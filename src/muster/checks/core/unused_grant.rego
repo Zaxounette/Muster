@@ -7,7 +7,6 @@
 #   id: unused_grant
 #   kind: type
 #   short: Access not used
-#   severity: low
 #   step: app_state
 #   updated: '2026-11-30'
 #   fix:

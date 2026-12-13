@@ -13,10 +13,10 @@ def test_overview_matches_evaluated_tenant(client):
     # M1: access only. The 5 S1 and S2 items are risks, not access.
     assert body["grants"]["total"] == 26
     assert body["grants"]["by_result"]["conformant"] > 0
-    assert body["findings"]["open"] == 17
-    assert body["findings"]["by_status"]["open"] == 17
-    # Baseline- and lifecycle-agnostic tests (#82) collapse per-lifecycle/region splits.
-    assert body["findings"]["open_groups"] == 9
+    assert body["findings"]["open"] == 35
+    assert body["findings"]["by_status"]["open"] == 35
+    # Baseline- and lifecycle-agnostic tests (#82) + ungoverned_group_membership (095).
+    assert body["findings"]["open_groups"] == 10
     # Yui's Slack plan has no SCIM: a coverage gap, not a finding.
     assert body["coverage_gaps"] == {"grants": 1, "kinds": 1}
     assert body["findings"]["by_status"]["muted"] == 0
@@ -44,24 +44,24 @@ def test_grant_detail_404(client):
 
 
 def test_failing_hops_carry_root_cause_links(client):
-    maya = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:support-l1:workspace:auto:app-support-l1:u-maya").json()
+    maya = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:support-l1:workspace:auto:app-support-l1:u-uhura").json()
     app_state = next(h for h in maya["hops"] if h["kind"] == "app_state")
     assert app_state["caused_by"] == "push"
     assert any(h["kind"] == "push" for h in maya["hops"])
 
-    dan = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:group:eng-platform:u-dan").json()
+    dan = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:eng-platform:gcp:group:eng-platform:u-geordi").json()
     members = next(h for h in dan["hops"] if h["kind"] == "group_expansion")
     assert members["caused_by"] == "push"
 
-    priya = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:sales-emea:slack:auto:sales-emea:u-priya").json()
+    priya = client.get("/api/v1/grants/7f3c8e20-4b91-4d3a-9c6e-1f2a3b4c5d6e:sales-emea:slack:auto:sales-emea:u-kira").json()
     assert all(h["caused_by"] is None for h in priya["hops"])
 
 
 def test_findings_filters(client):
-    critical = client.get("/api/v1/findings", params={"severity": "critical"}).json()
-    assert critical["total"] == 5  # maya/lena/omar/kofi (mapping miss) and dan (partial push)
+    systemic = client.get("/api/v1/findings", params={"kind": "systemic"}).json()
+    assert systemic["total"] == 6
 
-    slack = client.get("/api/v1/findings", params={"app": "slack"}).json()
+    slack = client.get("/api/v1/findings", params={"app": "slack", "issues": "breaks"}).json()
     assert slack["total"] == 1  # priya (deleted user); yui is a plan gap, not a finding
 
 

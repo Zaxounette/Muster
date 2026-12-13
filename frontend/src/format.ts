@@ -59,6 +59,32 @@ export function formatAge(minutes: number | null | undefined): string {
   return hours ? `${days}d ${hours}h` : `${days}d`
 }
 
+/**
+ * Format a grace period duration in minutes.
+ * Zero renders strictly as 'Immediate' (never '0h', 'Immediate (0h)', or '(0m)').
+ */
+export function formatGraceDuration(minutes: number | null | undefined): string {
+  if (minutes == null) return '—'
+  const rounded = Math.round(minutes)
+  if (rounded <= 0) return 'Immediate'
+  if (rounded < 60) return `${rounded}m`
+  const hours = Math.floor(rounded / 60)
+  const rest = rounded % 60
+  return rest > 0 ? `${hours}h ${rest}m` : `${hours}h`
+}
+
+/** Long-form grace period duration for detail headings ('4 hours', '45 minutes', 'Immediate'). */
+export function formatGraceDurationLong(minutes: number | null | undefined): string {
+  if (minutes == null) return '—'
+  const rounded = Math.round(minutes)
+  if (rounded <= 0) return 'Immediate'
+  if (rounded < 60) return `${rounded} ${rounded === 1 ? 'minute' : 'minutes'}`
+  const hours = Math.floor(rounded / 60)
+  const rest = rounded % 60
+  if (rest === 0) return `${hours} ${hours === 1 ? 'hour' : 'hours'}`
+  return `${hours}h ${rest}m`
+}
+
 export function titleCase(value: string): string {
   return value
     .replace(/[_-]+/g, ' ')

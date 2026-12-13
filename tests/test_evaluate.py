@@ -27,7 +27,7 @@ def test_every_grant_is_evaluated():
 def test_a_person_can_hold_two_baselines_on_the_same_app():
     """Overlapping baselines each produce their own grant and verdict."""
     dan_workspace = [
-        r for r in RESULTS if r.person_name == "Dan Reyes" and r.app == "workspace"
+        r for r in RESULTS if r.person_name == "Geordi La Forge" and r.app == "workspace"
     ]
     by_baseline = {r.id.split(":")[1]: r for r in dan_workspace}
     assert set(by_baseline) == {"eng-platform", "emea-oncall"}
@@ -39,7 +39,7 @@ def test_a_person_can_hold_two_baselines_on_the_same_app():
 
 
 def test_systemic_push_miss_is_stuck_and_critical():
-    maya = find("Maya Chen", "workspace")
+    maya = find("Nyota Uhura", "workspace")
     assert maya.result == "drifted"
     assert maya.phase == "stuck"
     assert maya.region == "systemic"
@@ -48,32 +48,32 @@ def test_systemic_push_miss_is_stuck_and_critical():
 
 
 def test_recent_gap_is_transient():
-    ana = find("Ana Silva", "workspace")
+    ana = find("Hikaru Sulu", "workspace")
     assert ana.result == "drifted"
     assert ana.phase == "transient"
     assert ana.region is None
 
 
 def test_conformant_grant_has_no_phase():
-    sam = find("Sam Ortiz", "workspace")
+    sam = find("Jean-Luc Picard", "workspace")
     assert sam.result == "conformant"
     assert sam.phase is None
     assert sam.verification == "verified_at_app"
 
 
 def test_plan_gated_grant_is_unverifiable_not_conformant():
-    yui = find("Yui Tanaka", "slack")
+    yui = find("Seven of Nine", "slack")
     assert yui.result == "unverifiable"
     assert yui.verification == "unverifiable"
 
 
 def test_expanded_membership_proves_effective_access():
-    hana = find("Hana Sato", "gcp", "group")
+    hana = find("B'Elanna Torres", "gcp", "group")
     assert hana.result == "conformant"
     assert hana.verification == "verified_at_app"
     assert any(h.kind == "group_expansion" for h in hana.hops)
 
-    dan = find("Dan Reyes", "gcp", "group")
+    dan = find("Geordi La Forge", "gcp", "group")
     assert dan.result == "drifted"
     assert dan.verification == "verified_at_app"
     expansion = next(h for h in dan.hops if h.kind == "group_expansion")
@@ -81,14 +81,14 @@ def test_expanded_membership_proves_effective_access():
 
 
 def test_in_flight_binding_is_not_app_verified():
-    leo = find("Leo Martins", "gcp", "group")
+    leo = find("Montgomery Scott", "gcp", "group")
     assert leo.result == "drifted"
     assert leo.phase == "transient"
     assert leo.verification == "config_and_logs"
 
 
 def test_renamed_group_is_config_drift():
-    tom = find("Tom Okafor", "gcp", "federation")
+    tom = find("Jadzia Dax", "gcp", "federation")
     assert tom.result == "drifted"
     assert tom.region == "config"
     assert tom.phase == "stuck"
@@ -96,13 +96,13 @@ def test_renamed_group_is_config_drift():
 
 
 def test_manual_edit_is_out_of_band():
-    raf = find("Rafael Duarte", "workspace")
+    raf = find("Miles O'Brien", "workspace")
     assert raf.result == "drifted"
     assert raf.region == "out-of-band"
 
 
 def test_federation_without_sts_logs_is_still_conformant_but_caveated():
-    hana = find("Hana Sato", "gcp", "federation")
+    hana = find("B'Elanna Torres", "gcp", "federation")
     assert hana.result == "conformant"
     assert hana.verification == "config_and_logs"
     assert any(h.kind == "evidence" and h.status == "unk" for h in hana.hops)

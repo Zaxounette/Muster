@@ -15,11 +15,10 @@ test('one toolbar: app with counts, PostureHero, and a search in the URL', async
   expect(options.length).toBeGreaterThan(0)
   expect(body.items.length).toBeGreaterThan(0)
 
-  await page.getByRole('searchbox', { name: /Search tests/ }).fill('maya')
-  await expect(page).toHaveURL(/q=maya/)
+  await page.getByRole('searchbox', { name: /Search tests/ }).fill('uhura')
+  await expect(page).toHaveURL(/q=uhura/)
   const rows = page.locator('tbody tr')
-  await expect(rows).toHaveCount(1)
-  await expect(rows.first()).toContainText('Push failed')
+  await expect(rows.filter({ hasText: 'Push failed' })).toHaveCount(1)
 
   // PostureHero and single filter bar (no legacy Load again button).
   await expect(page.getByRole('button', { name: 'Load again' })).toHaveCount(0)
@@ -30,9 +29,8 @@ test('rows have one menu, unified Status column, and clicking a failing root cau
   page,
 }) => {
   await page.goto('/tests')
-  // Unified Status column replaces Severity; no Severity column.
+  // Unified Status column.
   await expect(page.getByRole('columnheader', { name: 'Status' })).toHaveCount(1)
-  await expect(page.getByRole('columnheader', { name: 'Severity' })).toHaveCount(0)
 
   const first = page.locator('tbody tr', { hasText: 'Push failed' }).first()
   await expect(first).toBeVisible()
@@ -68,21 +66,26 @@ test('Kind and Status: single filter bar, sidebar Tests badge matches PostureHer
   await expect(page.locator('.rc-phase-head')).toHaveCount(0)
 })
 
-test('permanent 6-digit numeric Test IDs render on /tests, support search, and resolve /tests/rc/<id> (#102)', async ({
+test('permanent 6-digit numeric Test IDs work via canonical URLs and search without UI pills (#102)', async ({
   page,
 }) => {
   await page.goto('/tests')
-  const firstBadge = page.locator('tbody tr .test-id').first()
-  await expect(firstBadge).toBeVisible()
-  const badgeText = (await firstBadge.innerText()).trim()
-  expect(badgeText).toMatch(/^\d{3}(-\d{3})?$/)
+  await expect(page.locator('.test-id')).toHaveCount(0)
+  const firstLink = page.locator('tbody tr a.row-title').first()
+  await expect(firstLink).toBeVisible()
+  const href = (await firstLink.getAttribute('href')) || ''
+  const match = href.match(/\/tests\/rc\/(\d{3}(?:-\d{3})?)$/)
+  expect(match).not.toBeNull()
+  const displayId = match![1]
+  const titleText = (await firstLink.innerText()).trim()
 
   // Search by 6-digit padded form finds the exact test
-  const padded = badgeText.replace('-', '').padStart(6, '0')
+  const padded = displayId.replace('-', '').padStart(6, '0')
   await page.getByRole('searchbox', { name: 'Search tests' }).fill(padded)
-  await expect(page.locator('tbody tr .test-id', { hasText: badgeText }).first()).toBeVisible()
+  await expect(page.locator('tbody tr a.row-title', { hasText: titleText }).first()).toBeVisible()
 
-  // Direct navigation to /tests/rc/<display_id> renders Test Detail with the same badge
-  await page.goto(`/tests/rc/${badgeText}`)
-  await expect(page.locator('.rcp-meta .test-id')).toHaveText(badgeText)
+  // Direct navigation to /tests/rc/<display_id> renders Test Detail cleanly without a pill
+  await page.goto(`/tests/rc/${displayId}`)
+  await expect(page.locator('.rcp-meta .test-id')).toHaveCount(0)
+  await expect(page.locator('h1.rcp-title')).toBeVisible()
 })

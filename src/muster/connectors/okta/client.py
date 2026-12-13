@@ -748,7 +748,6 @@ class OktaConnector:
                     "inactive_admin_role",
                     person.email or person.name or person.id,
                     f"{person.status} in Okta; still holds {person.privilege}",
-                    severity="high",
                     people=(person.id,),
                     raw=raw_json({
                         "id": person.id,
@@ -801,7 +800,6 @@ class OktaConnector:
                 "unknown_inbound_idp",
                 name,
                 f"active {idp_type} inbound Identity Provider",
-                "high",
                 step_kind="idp_profile",
                 raw=raw_json(idp),
             ))
@@ -845,7 +843,6 @@ class OktaConnector:
                     "dormant_service_credential",
                     name,
                     "; ".join(reasons),
-                    "high",
                     step_kind="idp_profile",
                     people=(uid,) if uid else (),
                     raw=raw_json({"token": safe_tok}),
@@ -913,7 +910,6 @@ class OktaConnector:
                             "direct_app_assignment",
                             email,
                             f"direct (scope=USER) assignment on Okta app {app_id} survives role/department moves",
-                            severity="medium",
                             raw=raw_json(u),
                         ))
         return issues
@@ -947,7 +943,7 @@ class OktaConnector:
             issues.append(okta_issue(
                 "custom_type_attribute", f"user type {name}",
                 f"no {', '.join(read)}" + (f" (rules: {', '.join(readers)})" if readers else ""),
-                "high", step_kind="idp_profile", people=type_people,
+                step_kind="idp_profile", people=type_people,
                 raw=raw_json({"type": user_type, "missing": sorted(missing)})))
         return issues
 
@@ -963,7 +959,7 @@ class OktaConnector:
         for rule in rules:
             name = rule.get("name") or rule.get("id") or "?"
             if rule.get("status") == "INVALID":
-                issues.append(okta_issue("rule_invalid", f"rule {name}", "status INVALID", "high", raw=raw_json(rule)))
+                issues.append(okta_issue("rule_invalid", f"rule {name}", "status INVALID", raw=raw_json(rule)))
             count = len(targets_by_rule.get(rule.get("id"), ()))
             norm_rules.append({"name": name, "target_count": count, "raw": rule})
             expression = ((rule.get("conditions") or {}).get("expression") or {}).get("value") or ""
@@ -971,7 +967,7 @@ class OktaConnector:
                     for ref in match.split(",")}
             if rule.get("status") == "ACTIVE" and refs & (filled - targets_by_rule.get(rule.get("id"), set())):
                 issues.append(okta_issue("rule_cascade", f"rule {name}", "reads a group that another rule fills",
-                                         "low", raw=raw_json(rule)))
+                                         raw=raw_json(rule)))
         issues.extend(_evaluate_okta_rego(
             {"rules": norm_rules, "target_limit": self.TARGET_LIMIT, "rule_limit": self.RULE_LIMIT},
             only={"rule_targets", "rule_capacity"},

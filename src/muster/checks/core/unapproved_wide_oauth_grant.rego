@@ -7,7 +7,6 @@
 #   id: unapproved_wide_oauth_grant
 #   kind: type
 #   short: Unapproved wide OAuth grant
-#   severity: high
 #   step: app_state
 #   group: apps
 #   updated: '2026-11-28'

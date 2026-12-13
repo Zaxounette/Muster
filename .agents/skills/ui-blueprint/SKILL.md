@@ -119,7 +119,7 @@ Always map every screen or feature to one of the **4 canonical blueprints** belo
     </div>
   </header>
 
-  {/* Tabs for Test Detail (Results | Evidence | History), or 2-column Builder + Sticky Preview/Publish for Baseline Editor */}
+  {/* Tabs for Test Detail (Results | Evidence | History), or centered 860px single-column Sentence Flow (Stage 1 Starter -> Stage 2 Visual/YAML Editor + Action Bar + Preview card) for Baseline Editor */}
 </div>
 ```
 

@@ -7,7 +7,6 @@
 #   id: baseline_group_app_mastered
 #   kind: type
 #   short: Baseline group is app-mastered
-#   severity: high
 #   step: rule
 #   updated: '2026-12-01'
 #   fix:
@@ -25,7 +24,6 @@ deny contains finding if {
 		"app": "idp",
 		"subject": g.name,
 		"item": "group type is APP_GROUP; Okta group rules cannot manage its membership",
-		"severity": "high",
 		"step_kind": "rule",
 		"raw": g.raw,
 	}

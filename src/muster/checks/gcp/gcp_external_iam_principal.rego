@@ -7,7 +7,6 @@
 #   id: gcp_external_iam_principal
 #   kind: type
 #   short: External IAM principal
-#   severity: high
 #   step: app_state
 #   updated: '2026-11-28'
 #   fix:
@@ -70,7 +69,6 @@ deny contains finding if {
 	finding := {
 		"app": "gcp",
 		"subject": concat("", [b.member, " · ", b.role, " on ", b.scope]),
-		"severity": "high",
 		"step_kind": "app_state",
 		"item": concat("", ["external principal outside ", input.workspace_domain, " with ", b.role, " on ", b.scope, b.cond_suffix]),
 		"raw": b.raw,

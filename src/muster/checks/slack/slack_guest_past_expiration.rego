@@ -6,7 +6,6 @@
 #   id: slack_guest_past_expiration
 #   kind: type
 #   short: Guest past expiration
-#   severity: high
 #   step: app_state
 #   updated: '2026-12-01'
 #   fix:

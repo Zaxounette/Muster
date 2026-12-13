@@ -7,7 +7,6 @@
 #   id: unprovisioned_account
 #   kind: type
 #   short: Not provisioned by IdP
-#   severity: medium
 #   step: app_state
 #   group: people
 #   updated: '2026-11-25'

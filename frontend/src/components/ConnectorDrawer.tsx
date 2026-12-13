@@ -10,6 +10,7 @@ import {
   DrawerTitle,
 } from '@ui-sdk/react/drawer'
 import { api } from '../api'
+import { connectorTests } from '../connectors'
 import { formatDateTime, formatRelative } from '../format'
 import type { Connector, ConnectorBootstrap, ConnectorCapability, ConnectorCheck } from '../types'
 import { ConnectorLogo, ConnectorStatusPill } from './ConnectorBits'
@@ -78,6 +79,7 @@ interface ConnectorDrawerProps {
   keyConfigured?: boolean
   fileRefsEnabled?: boolean
   blockedByIdp?: { id: string; label: string } | null
+  initialTestsOpen?: boolean
   onSaved?: (connector: Connector, text: string) => void
   onError?: (text: string) => void
 }
@@ -92,6 +94,7 @@ export function ConnectorDrawer({
   keyConfigured = false,
   fileRefsEnabled = false,
   blockedByIdp = null,
+  initialTestsOpen = false,
   onSaved,
   onError,
 }: ConnectorDrawerProps) {
@@ -318,6 +321,41 @@ export function ConnectorDrawer({
                   </button>
                 )}
               </div>
+
+              {(() => {
+                const tests = connectorTests(connector)
+                if (tests.length === 0) return null
+                const verb = connector.enabled ? 'Powers' : 'Unlocks'
+                return (
+                  <details
+                    key={`tests-${connector.id}-${initialTestsOpen ? 'open' : 'closed'}`}
+                    className="tests-tray"
+                    open={initialTestsOpen}
+                  >
+                    <summary>
+                      <span className="tests-tray-left">
+                        <span className="tests-tray-chev" aria-hidden="true">
+                          ▸
+                        </span>
+                        <span>
+                          {verb} {tests.length} verification {tests.length === 1 ? 'test' : 'tests'}
+                        </span>
+                      </span>
+                      <span className="pill brand">
+                        {tests.length} {tests.length === 1 ? 'test' : 'tests'}
+                      </span>
+                    </summary>
+                    <ul className="tests-tray-list">
+                      {tests.map((item, idx) => (
+                        <li key={item.id ?? `${item.title}-${idx}`} className="tests-tray-item">
+                          <span>{item.title}</span>
+                          <span className="tag">{item.kind}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )
+              })()}
 
               {!connector.enabled && (
                 <>

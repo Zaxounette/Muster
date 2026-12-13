@@ -7,7 +7,6 @@
 #   id: oauth_token_leaver
 #   kind: type
 #   short: OAuth token on leaver
-#   severity: high
 #   step: app_state
 #   group: apps
 #   updated: '2026-11-28'

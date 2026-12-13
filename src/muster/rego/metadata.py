@@ -9,7 +9,6 @@ above `package ...` with YAML key/value lines prefixed by `# `:
     # custom:
     #   id: my_check_id
     #   short: Short label
-    #   severity: medium
     #   step: app_state
     #   group: apps
     #   updated: 2026-12-01
@@ -49,7 +48,6 @@ class RegoCheckMeta:
     description: str
     fix: tuple[str, ...]
     updated: Any
-    severity: str | None = None
     step: str | None = None
     short: str = ""
     group: str = ""
@@ -57,6 +55,7 @@ class RegoCheckMeta:
     app: str = ""  # default integration/app for custom Rego checks
     executable: bool = False
     test_id: int | None = None
+    default_enabled: bool = True
 
 
 def has_deny_rule(text: str) -> bool:
@@ -137,7 +136,6 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
     if kind not in ("type", "access_kind"):
         raise RegoMetadataError(f"{where}: custom.kind must be 'type' or 'access_kind'")
 
-    severity = str(custom["severity"]).strip() if custom.get("severity") else None
     step = str(custom["step"]).strip() if custom.get("step") else None
     short = str(custom.get("short") or "").strip()
     group = str(custom.get("group") or "").strip()
@@ -150,6 +148,9 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
             raise RegoMetadataError(f"{where}: custom.test_id/code must be an integer in 1..999999")
         test_id = raw_code
 
+    raw_default_enabled = custom.get("default_enabled")
+    default_enabled = True if raw_default_enabled is None else bool(raw_default_enabled)
+
     return RegoCheckMeta(
         id=check_id,
         package=package,
@@ -158,7 +159,6 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
         description=description,
         fix=fix,
         updated=updated,
-        severity=severity,
         step=step,
         short=short,
         group=group,
@@ -166,6 +166,7 @@ def parse_rego_text(text: str, path: Path) -> RegoCheckMeta:
         app=app,
         executable=has_deny_rule(text),
         test_id=test_id,
+        default_enabled=default_enabled,
     )
 
 

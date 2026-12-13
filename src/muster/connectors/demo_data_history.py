@@ -34,20 +34,20 @@ from .base import NON_VERDICT_KINDS
 # Days since each person was hired. The support L1 wave and Ana are new hires:
 # their grants start with the drift itself (see GRANT_STARTS_WITH_DRIFT).
 HIRED_DAYS_AGO: dict[str, float] = {
-    "u-maya": 0.2, "u-ana": 0.2, "u-lena": 0.2, "u-omar": 0.2, "u-kofi": 0.2,
-    "u-dan": 412, "u-leo": 128, "u-raf": 305, "u-hana": 690, "u-priya": 94,
-    "u-tom": 520, "u-sam": 233, "u-yui": 31, "u-ines": 47,
+    "u-uhura": 0.2, "u-sulu": 0.2, "u-chekov": 0.2, "u-worf": 0.2, "u-bashir": 0.2,
+    "u-geordi": 412, "u-scotty": 128, "u-obrien": 305, "u-torres": 690, "u-kira": 94,
+    "u-dax": 520, "u-picard": 233, "u-seven": 31, "u-troi": 47,
 }
 
 # Grants whose current drift is also their beginning: a new hire whose access
 # never arrived, a baseline added recently, a binding granted recently.
 GRANT_STARTS_WITH_DRIFT: set[tuple[str, str, str, str]] = {
-    ("workspace", "auto", "app-support-l1", "u-maya"),
-    ("workspace", "auto", "app-support-l1", "u-ana"),
-    ("workspace", "auto", "app-support-l1", "u-lena"),
-    ("workspace", "auto", "app-support-l1", "u-omar"),
-    ("workspace", "auto", "app-support-l1", "u-kofi"),
-    ("workspace", "auto", "emea-oncall", "u-dan"),  # baseline added; Dan was never added
+    ("workspace", "auto", "app-support-l1", "u-uhura"),
+    ("workspace", "auto", "app-support-l1", "u-sulu"),
+    ("workspace", "auto", "app-support-l1", "u-chekov"),
+    ("workspace", "auto", "app-support-l1", "u-worf"),
+    ("workspace", "auto", "app-support-l1", "u-bashir"),
+    ("workspace", "auto", "emea-oncall", "u-geordi"),  # baseline added; Dan was never added
 }
 
 
@@ -65,22 +65,22 @@ class Episode:
 
 # Grants that are healthy now but broke before. Keys: (app, path, group, person).
 EPISODES: dict[tuple[str, str, str, str], list[Episode]] = {
-    ("workspace", "auto", "people-ops", "u-sam"): [
+    ("workspace", "auto", "people-ops", "u-picard"): [
         Episode(12.3, 190, "push", "Group Push mapping in ERROR; Push Now replayed it", "systemic"),
     ],
-    ("workspace", "auto", "eng-platform", "u-leo"): [
+    ("workspace", "auto", "eng-platform", "u-scotty"): [
         Episode(2.4, 310, "app_state", "Member removed in Workspace by an admin; reconcile re-added",
                 "out-of-band", "removed"),
     ],
-    ("gcp", "group", "eng-platform", "u-hana"): [
+    ("gcp", "group", "eng-platform", "u-torres"): [
         Episode(26.0, 45, "iam_binding", "Binding removed during a policy rewrite; restored", "config"),
         Episode(9.1, 75, "group_expansion", "Nested group detached; re-attached", "config"),
     ],
-    ("workspace", "auto", "eng-platform", "u-raf"): [
+    ("workspace", "auto", "eng-platform", "u-obrien"): [
         Episode(40.5, 120, "app_state", "Account suspended by mistake; reactivated", "out-of-band",
                 "suspended"),
     ],
-    ("slack", "auto", "sales-emea", "u-priya"): [
+    ("slack", "auto", "sales-emea", "u-kira"): [
         Episode(18.2, 55, "scim", "SCIM 429 rate limit during a bulk import; recovered", "systemic",
                 "pending"),
     ],
@@ -309,7 +309,7 @@ SYNTHETIC_INCIDENTS = (
         "slack", "synthetic-slack-web-api-degraded", "Slack Web API: degraded performance (demo)",
         "major", 6.5, 125,
         "Synthetic incident for the development tenant: users.list and usergroups.list timed out.",
-        (("slack", "auto", "sales-emea", "u-priya"),),
+        (("slack", "auto", "sales-emea", "u-kira"),),
     ),
     # No impact: every read succeeded during this incident, so history must not change.
     SyntheticIncident(

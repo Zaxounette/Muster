@@ -6,7 +6,6 @@
 #   id: inactive_admin_role
 #   kind: type
 #   short: Inactive admin role
-#   severity: high
 #   step: app_state
 #   group: people
 #   updated: '2026-11-28'
@@ -23,7 +22,6 @@ deny contains finding if {
 	finding := {
 		"subject": u.email,
 		"item": concat("", [u.state, " in Workspace; still holds ", u.privilege]),
-		"severity": "high",
 		"app": "workspace",
 		"raw": {"user": u.raw, "admin": u.admin_info},
 	}

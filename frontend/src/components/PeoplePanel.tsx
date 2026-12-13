@@ -5,13 +5,14 @@ import { ErrorBox } from './ErrorBox'
 import { formatRelative, searchKey } from '../format'
 import { idpName, theIdp } from '../idp'
 import { label } from '../labels'
-import { NAVIGATE_EVENT } from '../router'
+import { NAVIGATE_EVENT, useUrlParam } from '../router'
 import { accountTool, accountToolName } from '../tools'
 import type { PeopleResponse, PersonAccount, PersonEntry } from '../types'
 import { EmptyState } from './EmptyState'
 import { FilterMenu } from './FilterMenu'
 import { PostureHero, type PostureBucket } from './PostureHero'
 import { TestStatusPill } from './StatusChip'
+import { StatusPill } from './StatusPill'
 import { ToolIcon } from './ToolIcon'
 
 type LifecycleFilterBucket = 'active' | 'offboarding' | 'offboarded' | 'unmanaged'
@@ -110,8 +111,21 @@ function accountIcon(account: PersonAccount) {
   return accountTool(account.app, account.source)
 }
 
-function readShowParam(): string | null {
-  return new URLSearchParams(window.location.search).get('show')
+function accountAppKey(account: PersonAccount): string {
+  const tool = accountTool(account.app, account.source)
+  return tool !== 'generic' ? tool : account.app
+}
+
+function parseCsvParam(raw: string): string[] {
+  if (!raw.trim()) return []
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+function toCsvParam(items: string[]): string {
+  return items.join(',')
 }
 
 interface PeoplePanelProps {
@@ -128,26 +142,41 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
   const [data, setData] = useState<PeopleResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
-  const [q, setQ] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string[]>([])
-  const [lifecycleFilter, setLifecycleFilter] = useState<string[]>(() =>
-    readShowParam() === 'left' ? ['offboarding', 'offboarded'] : [],
-  )
+  const [q, setQ] = useUrlParam('q', '')
+  const [statusParam, setStatusParam] = useUrlParam('status', '')
+  const [lifecycleParam, setLifecycleParam] = useUrlParam('lifecycle', '')
+  const [appParam, setAppParam] = useUrlParam('app', '')
+  const [showParam, setShowParam] = useUrlParam('show', '')
+
+  const statusFilter = useMemo(() => parseCsvParam(statusParam), [statusParam])
+  const lifecycleFilter = useMemo(() => {
+    const parsed = parseCsvParam(lifecycleParam)
+    if (parsed.length > 0) return parsed
+    return showParam === 'left' ? ['offboarding', 'offboarded'] : []
+  }, [lifecycleParam, showParam])
+  const appFilter = useMemo(() => parseCsvParam(appParam), [appParam])
+
+  const setStatusFilter = (next: string[]) => setStatusParam(toCsvParam(next))
+  const setLifecycleFilter = (next: string[]) => {
+    if (showParam) setShowParam('')
+    setLifecycleParam(toCsvParam(next))
+  }
+  const setAppFilter = (next: string[]) => setAppParam(toCsvParam(next))
 
   useEffect(() => {
-    const syncFromUrl = () => {
-      const show = readShowParam()
-      if (show === 'left') {
-        setLifecycleFilter(['offboarding', 'offboarded'])
+    const syncShow = () => {
+      const show = new URLSearchParams(window.location.search).get('show')
+      if (show === 'left' && !new URLSearchParams(window.location.search).get('lifecycle')) {
+        setShowParam('left')
       }
     }
-    window.addEventListener(NAVIGATE_EVENT, syncFromUrl)
-    window.addEventListener('popstate', syncFromUrl)
+    window.addEventListener(NAVIGATE_EVENT, syncShow)
+    window.addEventListener('popstate', syncShow)
     return () => {
-      window.removeEventListener(NAVIGATE_EVENT, syncFromUrl)
-      window.removeEventListener('popstate', syncFromUrl)
+      window.removeEventListener(NAVIGATE_EVENT, syncShow)
+      window.removeEventListener('popstate', syncShow)
     }
-  }, [])
+  }, [setShowParam])
 
   useEffect(() => {
     let cancelled = false
@@ -190,6 +219,25 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
     return counts
   }, [allPeople])
 
+  const appOptions = useMemo(() => {
+    const counts = new Map<string, { value: string; label: string; count: number }>()
+    for (const p of allPeople) {
+      const seen = new Set<string>()
+      for (const account of p.accounts) {
+        const key = accountAppKey(account)
+        if (seen.has(key)) continue
+        seen.add(key)
+        const existing = counts.get(key)
+        if (existing) {
+          existing.count += 1
+        } else {
+          counts.set(key, { value: key, label: accountLabel(account), count: 1 })
+        }
+      }
+    }
+    return [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+  }, [allPeople])
+
   const people = useMemo(() => {
     const needle = searchKey(q.trim())
     return allPeople
@@ -198,20 +246,36 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
         const lb = lifecycleFilterBucket(p)
         if (statusFilter.length > 0 && !statusFilter.includes(sb)) return false
         if (lifecycleFilter.length > 0 && !lifecycleFilter.includes(lb)) return false
+        if (appFilter.length > 0 && !p.accounts.some((a) => appFilter.includes(accountAppKey(a)))) {
+          return false
+        }
         if (!needle) return true
-        return searchKey(p.name).includes(needle) || searchKey(p.email).includes(needle)
+        return (
+          searchKey(p.name).includes(needle) ||
+          searchKey(p.email).includes(needle) ||
+          (p.department ? searchKey(p.department).includes(needle) : false) ||
+          (p.title ? searchKey(p.title).includes(needle) : false) ||
+          (p.standing_privileges ?? []).some((priv) => searchKey(priv).includes(needle)) ||
+          (p.search_attributes ? searchKey(p.search_attributes).includes(needle) : false)
+        )
       })
       .sort((a, b) => sortRank(a) - sortRank(b) || a.name.localeCompare(b.name))
-  }, [allPeople, q, statusFilter, lifecycleFilter])
+  }, [allPeople, q, statusFilter, lifecycleFilter, appFilter])
 
   if (error) return <ErrorBox error={error} onRetry={() => setReload((n) => n + 1)} />
   if (!data) return <div className="panel-state">Loading users…</div>
 
-  const hasFilters = statusFilter.length > 0 || lifecycleFilter.length > 0 || q.trim().length > 0
+  const hasFilters =
+    statusFilter.length > 0 ||
+    lifecycleFilter.length > 0 ||
+    appFilter.length > 0 ||
+    q.trim().length > 0
 
   const clearFilters = () => {
-    setStatusFilter([])
-    setLifecycleFilter([])
+    setStatusParam('')
+    setLifecycleParam('')
+    setAppParam('')
+    setShowParam('')
     setQ('')
   }
 
@@ -242,8 +306,8 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
         isFiltered={hasFilters}
         eyebrow="Directory Verification Posture"
         unitLabel="users passing"
-        failingSub="Past SLA or open risk"
-        pendingSub="Within SLA window"
+        failingSub="Overdue or open risk"
+        pendingSub="Within grace window"
         passingSub="Access matches baselines"
         ariaLabel="Users summary"
       />
@@ -269,6 +333,14 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
               selected={lifecycleFilter}
               onChange={setLifecycleFilter}
             />
+            {appOptions.length > 0 && (
+              <FilterMenu
+                label="App"
+                options={appOptions}
+                selected={appFilter}
+                onChange={setAppFilter}
+              />
+            )}
             {hasFilters && (
               <button type="button" className="link-btn" onClick={clearFilters}>
                 Clear filters
@@ -280,7 +352,7 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
             <Input
               type="search"
               aria-label="Search users"
-              placeholder="Search users…"
+              placeholder="Search users, department, role, or app…"
               value={q}
               onValueChange={(value) => setQ(value)}
             />
@@ -306,6 +378,7 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
               <thead>
                 <tr>
                   <th>User</th>
+                  <th>Lifecycle</th>
                   <th>Accounts</th>
                   <th>Status</th>
                 </tr>
@@ -316,7 +389,6 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
                   const bucket = personStatusBucket(person)
                   const grouped = groupAccounts(person.accounts)
                   const notManagedHelp = `An app has this account, but ${theIdp()} does not. No baseline applies to it.`
-                  const openCount = person.findings.open
                   return (
                     <tr key={person.key} className="person-tr" onClick={() => onOpenPerson(person)}>
                       <td>
@@ -328,19 +400,22 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
                             onOpenPerson(person)
                           }}
                         >
-                          <span className="person-name-row">
-                            <span className="row-title">{person.name}</span>
-                            {badge && (
-                              <span
-                                className={`pill ${badge.tone}`}
-                                title={badge.kind === 'unmanaged' ? notManagedHelp : undefined}
-                              >
-                                {badge.label}
-                              </span>
-                            )}
-                          </span>
+                          <span className="row-title">{person.name}</span>
                           <span className="list-sub">{person.email || 'no email'}</span>
                         </button>
+                      </td>
+                      <td>
+                        {badge ? (
+                          <span title={badge.kind === 'unmanaged' ? notManagedHelp : undefined}>
+                            <StatusPill
+                              tone={badge.tone}
+                              label={badge.label}
+                              dot={badge.tone === 'warn'}
+                            />
+                          </span>
+                        ) : (
+                          <StatusPill tone="ok" label="Active" />
+                        )}
                       </td>
                       <td>
                         <div className="person-accounts">
@@ -371,17 +446,10 @@ export function PeoplePanel({ version, onOpenPerson }: PeoplePanelProps) {
                         </div>
                       </td>
                       <td>
-                        <span className="person-status-cell">
-                          <TestStatusPill
-                            status={bucket}
-                            phase={bucket === 'pending' ? 'transient' : bucket === 'failing' ? 'stuck' : undefined}
-                          />
-                          {openCount > 0 && (
-                            <span className="list-sub">
-                              {openCount} {openCount === 1 ? 'issue' : 'issues'}
-                            </span>
-                          )}
-                        </span>
+                        <TestStatusPill
+                          status={bucket}
+                          phase={bucket === 'pending' ? 'transient' : bucket === 'failing' ? 'stuck' : undefined}
+                        />
                       </td>
                     </tr>
                   )

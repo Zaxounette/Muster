@@ -313,3 +313,223 @@ table.pane-table {
 .pane-risks li .link-btn {
   margin-left: auto;
 }
+
+
+/* Full-page User Profile (Concept A) --------------------------------------- */
+
+.person-page .tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.person-meta-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.person-priv-fact {
+  color: var(--drift);
+  font-weight: 600;
+}
+
+.person-card-table {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  overflow-x: auto;
+}
+
+.person-card-table .data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.person-card-table .data-table th {
+  text-align: left;
+  padding: 10px 16px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.person-card-table .data-table td {
+  padding: 11px 16px;
+  font-size: var(--text-sm);
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: middle;
+}
+
+.person-card-table .data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.person-tool-parent.expandable {
+  cursor: pointer;
+}
+
+.person-tool-parent.expandable:hover td {
+  background: var(--surface-2);
+}
+
+.person-tool-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: inherit;
+  text-align: left;
+}
+
+.person-tool-caret {
+  display: inline-block;
+  width: 12px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.person-acct-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.person-resource-row {
+  cursor: pointer;
+}
+
+.person-resource-row:hover td {
+  background: var(--surface-2);
+}
+
+.person-card-table .data-table td.person-resource-cell {
+  padding-left: 38px;
+}
+
+.person-tree-branch {
+  color: var(--muted);
+  margin-right: 8px;
+  user-select: none;
+}
+
+.person-resource-link {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.person-resource-row:hover .person-resource-link {
+  color: var(--brand-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.person-account-hint {
+  margin-left: 6px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.person-type-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.person-status-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.person-row-arrow {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.person-resource-row:hover .person-row-arrow {
+  color: var(--brand-ink);
+}
+
+.person-card-table .data-table td.person-unreadable-cell {
+  padding-left: 38px;
+  color: var(--muted);
+  font-style: italic;
+  font-size: var(--text-xs);
+}
+
+.person-attr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.person-attr-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-btn);
+  background: var(--surface-2);
+}
+
+.person-attr-pill {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.person-attr-pill.active {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.person-attr-search {
+  min-width: 200px;
+}
+
+.person-priv-cell {
+  color: var(--drift);
+  font-weight: 600;
+}

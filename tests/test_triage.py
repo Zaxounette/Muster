@@ -41,13 +41,13 @@ def test_overview_leads_with_what_needs_action(client):
     stuck = [g for g in groups if g["phase"] == "stuck"]
     assert na["stuck"] == len(stuck)
     assert na["transient"] == sum(g["phase"] == "transient" for g in groups)
-    assert na["critical"] == sum(g["severity"] == "critical" for g in stuck)
     assert na["people"] == len({m["person"]["id"] for g in stuck for m in g["members"]})
     assert len(na["top"]) == min(5, len(stuck))
     assert {t["id"] for t in na["top"]} <= {g["id"] for g in stuck}
-    severities = [t["severity"] for t in na["top"]]
-    rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-    assert severities == sorted(severities, key=rank.get)  # worst first
+    assert na["top"] == sorted(
+        na["top"],
+        key=lambda t: (-t["blast_radius"]["affected"], -t["oldest_age_minutes"], t["title"]),
+    )
     for t in na["top"]:
         assert "members" not in t  # a summary, not the whole root cause
 
@@ -141,7 +141,7 @@ def test_root_cause_page_has_summary_fix_and_related(client):
     """Root cause page (design critique, Next 10)."""
     client.post("/api/v1/reconcile")
     groups = client.get("/api/v1/finding-groups").json()["groups"]
-    push = next(g for g in groups if g["root"]["kind"] == "push")
+    push = next(g for g in groups if g["root"]["kind"] == "push" and g["kind"] == "systemic")
     d = client.get(f"/api/v1/finding-groups/{push['id']}").json()
     assert "push this group" in d["summary"].lower()
     assert d["remedy"]["plugin"] == "demo_data"
@@ -189,13 +189,12 @@ def test_remedy_comes_from_plugins_and_links_are_https_only(client, monkeypatch)
 
 
 def test_list_counts_ignore_their_own_filters(client):
-    """Filter counts (design critique, Next 11): before severity and app."""
+    """Filter counts (design critique, Next 11): before app."""
     client.post("/api/v1/reconcile")
     for path, key in (("/api/v1/finding-groups", "groups"), ("/api/v1/findings", "findings")):
         everything = client.get(path).json()
-        assert sum(everything["counts"]["severity"].values()) == len(everything[key])
         assert sum(everything["counts"]["app"].values()) == len(everything[key])
-        sev = next(iter(everything["counts"]["severity"]))
-        narrowed = client.get(path, params={"severity": sev}).json()
+        app = next(iter(everything["counts"]["app"]))
+        narrowed = client.get(path, params={"app": app}).json()
         assert narrowed["counts"] == everything["counts"]
-        assert len(narrowed[key]) == everything["counts"]["severity"][sev]
+        assert len(narrowed[key]) == everything["counts"]["app"][app]

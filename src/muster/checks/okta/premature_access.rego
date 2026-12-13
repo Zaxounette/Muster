@@ -6,7 +6,6 @@
 #   id: premature_access
 #   kind: type
 #   short: Active before hire date
-#   severity: high
 #   step: idp_profile
 #   group: people
 #   updated: '2026-11-28'

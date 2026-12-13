@@ -6,7 +6,6 @@
 #   id: suspended_in_privileged_group
 #   kind: type
 #   short: Suspended in privileged group
-#   severity: high
 #   step: app_state
 #   group: rules
 #   updated: '2026-11-28'
@@ -28,7 +27,6 @@ deny contains finding if {
 	finding := {
 		"subject": m.email,
 		"item": concat("", [_state(m.user), " in Workspace; still in ", g.key, m.via, g.bound]),
-		"severity": "high",
 		"app": "workspace",
 		"raw": {"group": g.key, "path": m.path, "user": m.user},
 	}

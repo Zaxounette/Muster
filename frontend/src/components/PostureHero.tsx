@@ -35,7 +35,7 @@ export function PostureHero({
   unitLabel = 'tests conformant',
   subline = null,
   failingSub: failingSubProp,
-  pendingSub = 'Within SLA window',
+  pendingSub = 'Within grace window',
   passingSub = 'Conformant tests',
   ariaLabel = 'Posture summary',
 }: PostureHeroProps) {
@@ -44,7 +44,7 @@ export function PostureHero({
   const immediateRisks = stuck > 0 && stuck < failing ? failing - stuck : 0
   const failingSub =
     failingSubProp ??
-    (immediateRisks > 0 ? `${stuck} past SLA · ${immediateRisks} immediate risks` : 'Past SLA or immediate risk')
+    (immediateRisks > 0 ? `${stuck} overdue · ${immediateRisks} immediate risks` : 'Overdue or immediate risk')
 
   const toggle = (target: 'failing' | 'pending' | 'passing') => {
     onSelectBucket(activeBucket === target ? 'all' : target)

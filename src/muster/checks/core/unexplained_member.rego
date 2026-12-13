@@ -6,7 +6,6 @@
 #   id: unexplained_member
 #   kind: type
 #   short: Unexpected member
-#   severity: medium
 #   step: idp_group
 #   updated: '2026-11-30'
 #   fix:

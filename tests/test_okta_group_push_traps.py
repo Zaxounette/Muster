@@ -45,7 +45,6 @@ def test_okta_types_catalog_includes_new_traps():
         assert code in OKTA_FINDING_TYPES
         entry = cat[code]
         assert len(entry.short) <= 40
-        assert entry.severity in ("low", "medium", "high", "critical")
         assert entry.fix
 
 

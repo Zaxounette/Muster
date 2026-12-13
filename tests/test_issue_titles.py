@@ -40,9 +40,9 @@ def test_the_title_rules():
                        app="slack", group="sales", short=None, members=member)[0] == "Access not removed"
     title, line = issue_title(issue="risk", kind="directory_config", root_kind="idp_profile",
                               root_name="Late deactivation", app="idp", group="", short="Late deactivation",
-                              members=[("u-g", "Gustavo Lima", "deactivated 3 days after the end date")])
+                              members=[("u-g", "Benjamin Sisko", "deactivated 3 days after the end date")])
     assert title == "Late deactivation"
-    assert "Gustavo Lima" not in title and "Gustavo Lima" not in line
+    assert "Benjamin Sisko" not in title and "Benjamin Sisko" not in line
     many = [("u1", "Ana", None), ("u2", "Bo", None), ("u3", "Cy", None)]
     assert issue_title(issue="risk", kind="directory_config", root_kind="app_state", root_name="x", app="slack",
                        group="", short="Admin without exception", members=many)[0] == "Admin without exception"

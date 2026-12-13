@@ -32,6 +32,59 @@
   flex-direction: column;
   gap: 2px;
 }
+
+.setup-rail-card {
+  display: block;
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-btn);
+  padding: 10px 11px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+  width: 100%;
+}
+
+.setup-rail-card:hover {
+  border-color: var(--brand);
+}
+
+.setup-rail-card.active {
+  box-shadow: 0 0 0 1.5px var(--brand);
+}
+
+.setup-rail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--brand-ink);
+  margin-bottom: 6px;
+}
+
+.setup-rail-frac {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.setup-rail-track {
+  height: 5px;
+  background: var(--brand-ring);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.setup-rail-fill {
+  height: 100%;
+  background: var(--brand);
+  border-radius: var(--radius-pill);
+  transition: width 0.2s ease;
+}
 .nav-item {
   display: flex;
   align-items: center;
@@ -300,6 +353,14 @@ main > section.card + section.card {
 }
 
 @media (max-width: 1199px) {
+  .setup-rail-card {
+    padding: 8px 6px;
+  }
+
+  .setup-rail-top {
+    justify-content: center;
+  }
+
   .sync-status {
     align-items: center;
     padding: var(--space-1) 0 var(--space-2);

@@ -160,7 +160,6 @@ Each `.rego` file declares a `# METADATA` header above `package muster.checks.<i
 # custom:
 #   id: missing_department
 #   short: Missing department
-#   severity: medium
 #   step: idp_profile
 #   group: people
 #   updated: 2026-12-01
