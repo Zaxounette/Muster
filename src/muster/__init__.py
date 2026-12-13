@@ -2,4 +2,4 @@
 
 # Same value as pyproject.toml (tests/test_version.py). Change it only in a
 # release pull request.
-__version__ = "0.3.0-alpha.2"
+__version__ = "0.4.0-alpha.1"
